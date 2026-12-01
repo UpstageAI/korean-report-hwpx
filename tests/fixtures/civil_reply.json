@@ -1,0 +1,22 @@
+{
+  "org": "○○구",
+  "to": "민원 신청인",
+  "via": "○○동장",
+  "title": "질의민원 처리기한 안내",
+  "is_disposition": false,
+  "is_refusal": false,
+  "body": [
+    {"type": "p", "text": "처리기한을 문의해 주셔서 감사합니다."},
+    {"type": "l1", "role": "conclusion", "text": "법령 해석을 요청하는 질의민원은 특별한 사유가 없으면 14일 이내에 처리합니다."},
+    {"type": "l1", "role": "basis", "text": "「민원 처리에 관한 법률 시행령」 제14조에 따른 처리기간은 다음과 같습니다."},
+    {"type": "l2", "text": "법령 설명·해석 질의"},
+    {"type": "l3", "text": "14일 이내"},
+    {"type": "l2", "text": "제도·절차 질의"},
+    {"type": "l3", "text": "7일 이내"}
+  ],
+  "end_mark": "끝.",
+  "attachments": ["질의민원 처리기간 안내 1부"],
+  "sender": "○○구청장",
+  "doc_no": {"issue": "○○과-○○", "issue_date": "2026-12-01"},
+  "contact": {"dept": "○○과", "disclosure": "공개"}
+}

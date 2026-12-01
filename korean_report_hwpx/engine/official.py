@@ -28,6 +28,8 @@ def item_label(pat, c):
 
 class OfficialComposer(Composer):
     """기안문(별지 제1호서식)composer. compose.Composer를 상속하고 규칙·조립을 overrides."""
+    DOCUMENT_LABEL = "기안문"
+    CIVIL_REPLY = False
     PRESS_SPACING = False   # 기안문: 문단 간격은 고정값(gap_pt=6.0), 보도자료용 _문단위간격.json·빈 줄 미적용
 
     def __init__(self, org, doc, logo_path=None):
@@ -101,7 +103,9 @@ class OfficialComposer(Composer):
         #   현재 구조상 별도 줄로 처리)
         body_ended_table = self._본문끝사항(body_out) if not atts else False
         if not 끝표시_포함:
-            if body_ended_table:
+            if self.CIVIL_REPLY and not any(body_out):
+                out.extend(self._끝표시(False, False))
+            elif body_ended_table:
                 out.append(self._빈줄(5.0))
                 out.extend(self._끝표시(True, False))
             else:
@@ -122,7 +126,7 @@ class OfficialComposer(Composer):
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + f'<hp:run charPrIDRef="0">{sec}</hp:run>', out[0], count=1)
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
-        B.save(dst, self.header, section, self.images, html.unescape(prv)[:1000], "기안문")
+        B.save(dst, self.header, section, self.images, html.unescape(prv)[:1000], self.DOCUMENT_LABEL)
         return dst
 
     # ── 두문 ──
@@ -149,7 +153,7 @@ class OfficialComposer(Composer):
 
         # (경유)  {via}
         via = self.doc.get("via", "")
-        if via:
+        if via or self.CIVIL_REPLY:
             vlbl = self._hl.get("labels", {}).get("via", "(경유)")
             vgap = self._hl.get("label_gap", "  ")
             pp2 = self.para_pr("JUSTIFY", int(L.get("line", 160)))
@@ -197,7 +201,7 @@ class OfficialComposer(Composer):
                 return 0
             return int(level * (indent / 2.0) * pt * X.PT)   # 2타 = 한글 1자 = pt×100 HWPUNIT
 
-        single_top = sum(1 for b in (self.doc.get("body") or []) if b.get("type") == "l1") == 1
+        single_top = not self.CIVIL_REPLY and sum(1 for b in (self.doc.get("body") or []) if b.get("type") == "l1") == 1
 
         def _process(blocks):
             for b in blocks:
@@ -370,9 +374,9 @@ class OfficialComposer(Composer):
         sender = self.doc.get("sender", "")
         to = self.doc.get("to", "")
         recipients = self.doc.get("recipients") or []
-        approval = self.doc.get("approval", {})
-        doc_no = self.doc.get("doc_no", {})
-        contact = self.doc.get("contact", {})
+        approval = self.doc.get("approval") or {}
+        doc_no = self.doc.get("doc_no") or {}
+        contact = self.doc.get("contact") or {}
 
         # 1. sender 가운데 정렬 큰 글씨
         # 실제 sender 규칙: _공통.json의 sender 키
@@ -418,7 +422,14 @@ class OfficialComposer(Composer):
         opinion = ap.get("opinion_text", "(의견 있음)")
         titles = [f"{drafter.get('mark', '')}{drafter.get('title', '')}"] + \
                  [f"{r.get('title', '')}{opinion if r.get('opinion') else ''}" for r in reviewers] + [approver.get("title", "")]
+        if self.CIVIL_REPLY:
+            titles[0] = titles[0] or "기안자"
+            titles[-1] = titles[-1] or "결재권자"
+            if not reviewers:
+                titles.insert(1, "검토자")
         names = [drafter.get("name", "") or ""] + [r.get("name", "") or "" for r in reviewers] + [approver.get("name", "") or ""]
+        if self.CIVIL_REPLY and not reviewers:
+            names.insert(1, "")
         k = max(1, len(titles)); w = W // k
         h1 = int(float(fl.get("pt", 11.0)) * X.PT * 1.5) + 200
         rows, H, r = [], 0, 0
@@ -428,20 +439,30 @@ class OfficialComposer(Composer):
         # 기안자·검토자·결재권자: 직위 (서명은 성명이 있으면 뒤에)
         rows.append("".join(self.cell(i, r, w, h1, para(f"{t}  {n}".rstrip(), cpa), none) for i, (t, n) in enumerate(zip(titles, names)))); H += h1; r += 1
         coords = approval.get("coordinators", [])
-        txt = f"{ap.get('coordinator_label', '협조자')}{ap.get('label_gap', '  ')}{' / '.join(c.get('title', '') for c in coords)}" if coords else ap.get("coordinator_label", "협조자")
+        coord_titles = [c.get("title", "") for c in coords]
+        if self.CIVIL_REPLY:
+            coord_titles = [title.strip() for title in coord_titles if title and title.strip()]
+        txt = f"{ap.get('coordinator_label', '협조자')}{ap.get('label_gap', '  ')}{' / '.join(coord_titles)}" if coord_titles else ap.get("coordinator_label", "협조자")
         rows.append(self.cell(0, r, W, h1, para(txt, cpa), none, colspan=k)); H += h1; r += 1
-        issue = f"{fl.get('issue', '시행')}  {doc_no.get('issue', '')} ({_정규화날짜(doc_no.get('issue_date', ''))})"
-        if doc_no.get("receive"):
-            recv = f"{fl.get('receive', '접수')}  {doc_no.get('receive', '')} ({_정규화날짜(doc_no.get('receive_date', ''))})"
+        if self.CIVIL_REPLY:
+            issue, recv, addr, staff, cnt = civil_reply_footer(doc_no, contact, fl)
+        else:
+            issue = f"{fl.get('issue', '시행')}  {doc_no.get('issue', '')} ({_정규화날짜(doc_no.get('issue_date', ''))})"
+            recv = f"{fl.get('receive', '접수')}  {doc_no['receive']} ({_정규화날짜(doc_no.get('receive_date', ''))})" if doc_no.get("receive") else ""
+            addr = f"{fl.get('zip', '우')} {contact.get('zip', '')}  {contact.get('address', '')}{fl.get('sep', '  /  ')}{contact.get('homepage', '')}"
+            cnt = (f"{fl.get('phone', '전화번호')} {contact.get('phone', '')}  {fl.get('fax', '팩스번호')} {contact.get('fax', '')}"
+                   f"{fl.get('sep', '  /  ')}{contact.get('email', '')}{fl.get('sep', '  /  ')}{contact.get('disclosure', '')}")
+        if recv:
             half = max(1, k // 2)
             rows.append(self.cell(0, r, w * half, h1, para(issue), none, colspan=half) + self.cell(half, r, W - w * half, h1, para(recv), none, colspan=k - half))
         else:
             rows.append(self.cell(0, r, W, h1, para(issue), none, colspan=k))
         H += h1; r += 1
-        addr = f"{fl.get('zip', '우')} {contact.get('zip', '')}  {contact.get('address', '')}{fl.get('sep', '  /  ')}{contact.get('homepage', '')}"
         rows.append(self.cell(0, r, W, h1, para(addr), none, colspan=k)); H += h1; r += 1
-        cnt = (f"{fl.get('phone', '전화번호')} {contact.get('phone', '')}  {fl.get('fax', '팩스번호')} {contact.get('fax', '')}"
-               f"{fl.get('sep', '  /  ')}{contact.get('email', '')}{fl.get('sep', '  /  ')}{contact.get('disclosure', '')}")
+        if self.CIVIL_REPLY:
+            rows.append(self.cell(0, r, W, h1, para(staff), none, colspan=k))
+            H += h1
+            r += 1
         rows.append(self.cell(0, r, W, h1, para(cnt), bottom, colspan=k)); H += h1; r += 1
         return self._표블록(rows, r, k, W, H, none, page_break="TABLE")
 
@@ -470,6 +491,31 @@ def _정규화날짜(s):
     return s
 
 
+def civil_reply_footer(doc_no, contact, labels=None):
+    labels = labels or {}
+    sep = labels.get("sep", "  /  ")
+
+    def value(fields, key):
+        return str(fields.get(key) or "").strip()
+
+    def join(*parts, gap="  "):
+        return gap.join(filter(None, parts))
+
+    def number(key, label):
+        date = _정규화날짜(value(doc_no, f"{key}_date"))
+        details = join(value(doc_no, key), f"({date})" if date else "", gap=" ")
+        return join(labels.get(key, label), details)
+
+    address = join(join(labels.get("zip", "우"), value(contact, "zip"), gap=" "),
+                   value(contact, "address"))
+    address = join(address, value(contact, "homepage"), gap=sep)
+    staff = join("담당 부서", value(contact, "dept"), "담당자", value(contact, "name"))
+    phone = join(labels.get("phone", "전화번호"), value(contact, "phone"), gap=" ")
+    fax = join(labels.get("fax", "팩스번호"), value(contact, "fax"), gap=" ")
+    contacts = join(join(phone, fax), value(contact, "email"), value(contact, "disclosure"), gap=sep)
+    return number("issue", "시행"), number("receive", "접수"), address, staff, contacts
+
+
 def _check_amount_needed(text):
     """금액 표기 점검: 금\\d 또는 \\d{1,3}(,\\d{3})+원 형태 뒤에 (금…원) 한글 병기가 없으면 True.
     제2조②: 금액에는 한글 병기를 붙여야 함."""
@@ -492,3 +538,14 @@ def compose(org, doc, dst, logo_path=None):
     c = OfficialComposer(org, doc, logo_path=logo_path)
     c.build(dst)
     return c
+
+
+class CivilReplyComposer(OfficialComposer):
+    DOCUMENT_LABEL = "민원 회신문"
+    CIVIL_REPLY = True
+
+
+def compose_civil_reply(org, doc, dst, logo_path=None):
+    composer = CivilReplyComposer(org, doc, logo_path=logo_path)
+    composer.build(dst)
+    return composer
