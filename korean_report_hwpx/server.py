@@ -1718,7 +1718,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         contact = s.get("contact", {}) or {}
         if doc_type == "civil_reply":
             issue, receive, address, staff, contacts = O.civil_reply_footer(dn, contact)
-            md_lines.extend((issue, receive, staff, address, contacts))
+            md_lines.extend((issue, receive, address, staff, contacts))  # HWPX 결문과 같은 순서
         else:
             issue_d = _정규화날짜(dn.get("issue_date", ""))
             receive_d = _정규화날짜(dn.get("receive_date", ""))

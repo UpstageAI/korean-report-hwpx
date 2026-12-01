@@ -85,3 +85,21 @@ def test_civil_reply_filename_sanitizes_org(tmp_path):
     assert path.name == "○○구_민원_실__민원 회신문_회신.hwpx"
     with ZipFile(path) as hwpx:
         assert '○○구/민원:실?*' in hwpx.read("Preview/PrvText.txt").decode("utf-8")
+
+
+def test_markdown_footer_order_matches_hwpx(tmp_path):
+    # CodeSolar #22: 마크다운 결문 줄 순서가 HWPX(시행 → 주소 → 담당 → 연락처)와 같아야 한다
+    contact = {"address": "중앙로 1", "dept": "민원과", "name": "홍길동", "phone": "02-1", "disclosure": "공개"}
+    result = build_document({"title": "회신", "doc_no": {"issue": "민원-1"}, "contact": contact},
+                            "civil_reply", out_path=str(tmp_path), export_markdown=True)
+    with ZipFile(result["hwpx"]) as hwpx:
+        section = ET.fromstring(hwpx.read("Contents/section0.xml"))
+    hwpx_lines = [node.text for node in section.findall(".//{*}t") if node.text]
+    md_lines = Path(result["md"]).read_text(encoding="utf-8").splitlines()
+    keys = ("시행  민원-1", "우  중앙로 1", "담당 부서  민원과  담당자  홍길동", "전화번호 02-1")
+
+    def order(lines):
+        return [next(i for i, line in enumerate(lines) if line.startswith(k)) for k in keys]
+
+    assert order(hwpx_lines) == sorted(order(hwpx_lines))
+    assert order(md_lines) == sorted(order(md_lines))
