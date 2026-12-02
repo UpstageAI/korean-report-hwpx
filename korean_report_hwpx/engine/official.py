@@ -19,6 +19,13 @@ def _common():
 _HANGUL_ORDER = "가나다라마바사아자차카타파하"
 
 
+_BOLD = re.compile(r"(?<!\*)\*\*(?!\*)(?=\S)([^\n]+?)(?<=\S)(?<!\*)\*\*(?!\*)")
+
+
+def plain_body_text(text):
+    return _BOLD.sub(r"\1", text)
+
+
 def item_label(pat, c):
     """항목 번호 패턴(규칙 body.numbering의 "1." "가." "1)" "가)" "(1)" "(가)" "①" "㉮")과 순번 c(1부터)로 라벨 문자열(뒤 공백 포함). HWPX·마크다운 공통 (Claude 10-14)"""
     h = _HANGUL_ORDER[(c - 1) % len(_HANGUL_ORDER)]
@@ -114,7 +121,7 @@ class OfficialComposer(Composer):
                 for i in range(len(out) - 1, -1, -1):
                     if isinstance(out[i], str) and "</hp:t>" in out[i] and "<hp:tbl" not in out[i]:
                         k = out[i].rfind("</hp:t>")
-                        out[i] = out[i][:k] + html.escape(gap + txt) + out[i][k:]
+                        out[i] = out[i][:k] + X.escape(gap + txt, quote=True) + out[i][k:]
                         break
 
         # ── 결문 ──
@@ -169,6 +176,19 @@ class OfficialComposer(Composer):
 
     # ── 본문 ──
 
+    def _body_segments(self, text, normal, font, pt, spacing=0, *, keep_tail=False):
+        parts = _BOLD.split(text)
+        if len(parts) == 1:
+            return [(normal, text)]
+        bold = self.char(font, pt, spacing, bold=True)
+        # 마지막 본문에 덧붙이는 "끝."은 일반 글자 속성을 사용한다.
+        return [(bold if i % 2 else normal, part) for i, part in enumerate(parts)
+                if part or (keep_tail and i == len(parts) - 1)]
+
+    def _body_paragraph(self, pp, text, font, pt, spacing=0, bold=False):
+        cp = self.char(font, pt, spacing, bold=bold)
+        return self.p(pp, self._body_segments(text, cp, font, pt, spacing, keep_tail=True))
+
     def _본문(self):
         """body 블록을 렌더링. 금액 한글 병기 경고는 server.build_document가 _check_amount_needed로 낸다."""
         out = []
@@ -219,14 +239,21 @@ class OfficialComposer(Composer):
                         num_width = int(pt * X.PT * (0.55 * sum(1 for ch in prefix_no_space if ord(ch) < 0x3000) + 1.0 * sum(1 for ch in prefix_no_space if ord(ch) >= 0x3000)))
                         tab_w = max(100, H - num_width)
                         tab_xml = f'<hp:tab width="{tab_w}" leader="0" type="1"/>'
-                        text_content = prefix_no_space + tab_xml + C.esc(text.lstrip())   # 탭 뒤 공백 없음
+                        prefix_xml = prefix_no_space + tab_xml
                         tab_id = self._tabs_pr([H])
                         pp = self.para_pr("JUSTIFY", line, indent=-H, left=left, word=False, tab_ids=[tab_id])
                     else:
-                        text_content = C.esc(text.lstrip())
+                        prefix_xml = ""
                         pp = self.para_pr("JUSTIFY", line, indent=0, left=0, word=False)
                     cp = self.char(font, pt)
-                    out.append(X.para_xml(pp, X.run_xml(cp, f"<hp:t>{text_content}</hp:t>")))
+                    segments = self._body_segments(text.lstrip(), cp, font, pt, keep_tail=True)
+                    if prefix_xml and segments[0][0] != cp:
+                        segments.insert(0, (cp, ""))
+                    runs = []
+                    for cid, part in segments:
+                        runs.append(X.run_xml(cid, f"<hp:t>{prefix_xml}{C.esc(part)}</hp:t>"))
+                        prefix_xml = ""
+                    out.append(X.para_xml(pp, "".join(runs)))
                 elif typ == "table":
                     out.append(self._표(b))
                 elif typ == "lines":
@@ -234,28 +261,23 @@ class OfficialComposer(Composer):
                 elif typ == "note":
                     txt = b.get("text", "")
                     pp = self.para_pr("JUSTIFY", line)
-                    cp = self.char(font, pt)
-                    out.append(self.p(pp, [(cp, f"* {txt}")]))
+                    out.append(self._body_paragraph(pp, f"* {txt}", font, pt))
                 elif typ == "ref":
                     txt = b.get("text", "")
                     pp = self.para_pr("JUSTIFY", line)
-                    cp = self.char(font, pt)
-                    out.append(self.p(pp, [(cp, f"※ {txt}")]))
+                    out.append(self._body_paragraph(pp, f"※ {txt}", font, pt))
                 elif typ == "caption":
                     cap = b.get("text", "")
                     pp = self.para_pr("CENTER", line)
-                    cp = self.char("맑은 고딕", min(13.0, pt), -2, True)
-                    out.append(self.p(pp, [(cp, f"< {cap} >")]))
+                    out.append(self._body_paragraph(pp, f"< {cap} >", "맑은 고딕", min(13.0, pt), -2, bold=True))
                 elif typ == "h":
                     txt = b.get("text", "")
                     pp = self.para_pr("JUSTIFY", line, keep=True, word=False)
-                    cp = self.char(font, pt, bold=True)
-                    out.append(self.p(pp, [(cp, txt)]))
+                    out.append(self._body_paragraph(pp, txt, font, pt, bold=True))
                 elif typ in ("p", "plain"):
                     txt = b.get("text", "")
                     pp = self.para_pr("JUSTIFY", line)
-                    cp = self.char(font, pt)
-                    out.append(self.p(pp, [(cp, txt)]))
+                    out.append(self._body_paragraph(pp, txt, font, pt))
                 # 하위 body 재귀
                 if "body" in b:
                     _process(b["body"])
@@ -268,7 +290,7 @@ class OfficialComposer(Composer):
         rows = block.get("rows", [])
         if not rows:
             return ""
-        return self.table(rows)
+        return self.table(rows, plain_text=plain_body_text, cell_segments=self._body_segments)
 
     def _줄们(self, lines):
         """lines 블록 렌더링: 각 줄을 별도 문단."""
@@ -277,9 +299,8 @@ class OfficialComposer(Composer):
         font = self._body.get("font", "휴먼명조")
         line = int(self._body.get("line", 160))
         pp = self.para_pr("JUSTIFY", line)
-        cp = self.char(font, pt)
         for ln in lines:
-            out.append(self.p(pp, [(cp, ln)]))
+            out.append(self._body_paragraph(pp, ln, font, pt))
         return out
 
     def _본문끝사항(self, body_out):

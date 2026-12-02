@@ -43,10 +43,26 @@ def wrap(text, pt, spacing, first_w, rest_w, ratio=100, w=W, keep_word=True):
         if cur and width((cur + wd).rstrip(" "), pt, spacing, ratio, w) > limit:
             lines.append(cur); cur = wd; limit = rest_w
             # 한 어절이 줄보다 길면 글자 단위로 자름
-            while width(cur.rstrip(" "), pt, spacing, ratio, w) > limit:
-                k = len(cur)
-                while k > 1 and width(cur[:k], pt, spacing, ratio, w) > limit: k -= 1
-                lines.append(cur[:k]); cur = cur[k:]
+            text_end = len(cur.rstrip(" "))
+            start = 0
+            while start < text_end:
+                # Exponential probing bounds the search by one line's width.
+                low, high = 1, 2
+                remaining = text_end - start
+                while high < remaining and width(cur[start:start + high], pt, spacing, ratio, w) <= limit:
+                    low, high = high, high * 2
+                high = min(high, remaining)
+                if high == remaining and width(cur[start:text_end], pt, spacing, ratio, w) <= limit:
+                    break
+                while low < high:
+                    middle = (low + high + 1) // 2
+                    if width(cur[start:start + middle], pt, spacing, ratio, w) <= limit:
+                        low = middle
+                    else:
+                        high = middle - 1
+                lines.append(cur[start:start + low])
+                start += low
+            cur = cur[start:]
         else:
             cur += wd
     if cur: lines.append(cur)

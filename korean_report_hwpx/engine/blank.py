@@ -101,8 +101,9 @@ def section_xml(paras):
 
 def content_hpf(images, title="보도자료"):
     """images: [(id, href, media-type)]"""
-    items = "".join(f'<opf:item id="{i}" href="{h}" media-type="{m}" isEmbeded="1"/>' for i, h, m in images)
-    return (XML + f'<opf:package {NS} version="" unique-identifier="" id=""><opf:metadata><opf:title>{title}</opf:title><opf:language>ko</opf:language>'
+    items = "".join(f'<opf:item id="{X.escape(i, quote=True)}" href="{X.escape(h, quote=True)}" '
+                    f'media-type="{X.escape(m, quote=True)}" isEmbeded="1"/>' for i, h, m in images)
+    return (XML + f'<opf:package {NS} version="" unique-identifier="" id=""><opf:metadata><opf:title>{X.escape(title)}</opf:title><opf:language>ko</opf:language>'
             '<opf:meta name="creator" content="text"/><opf:meta name="subject" content="text"/><opf:meta name="description" content="text"/>'
             '<opf:meta name="lastsaveby" content="text"/><opf:meta name="keyword" content="text"/></opf:metadata>'
             '<opf:manifest><opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>' + items +

@@ -11,6 +11,7 @@
   logo_path·slogan_path를 주면 그 자리에 그림을 넣는다."""
 import copy, html, json, random, re, struct
 from pathlib import Path
+from .. import http_security
 from . import fit as F
 from . import blank as B
 from . import xml as X
@@ -23,7 +24,7 @@ WIDTHS = json.loads((Path(__file__).parent / "widths.json").read_text("utf-8"))
 MARK_W = {"□": 1.0, "■": 1.0, "ㅇ": 1.0, "○": 1.0, "◦": 1.0, "❍": 1.0, "※": 1.0, "-": 0.5, "*": 0.5, "": 0}
 LANGS = ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user")
 HU_MM = 283.465
-esc = lambda s: html.escape(s, quote=False).replace("\u00a0", "<hp:nbSpace/>")   # 묶음 빈칸
+esc = lambda s: X.escape(s).replace("\u00a0", "<hp:nbSpace/>")   # 묶음 빈칸
 DASHES = re.compile("[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 LEAD_MARK = re.compile(r"^[\s\u00a0\u3000\-·•∙ㅇ○◦❍□■▪◇◆]+")
 UNIT = r"(?:\d|원|명|건|%|개|억|만|천|곳|대|종|배|년|월|일|시간|회|가구|세대|kg|km|㎡|㎞)"
@@ -455,8 +456,11 @@ class Composer:
         return self.p(pp, [(self.char("맑은 고딕", 13.0, -2, True), f"< {t} >")])
 
     # ── 표 ──
-    def table(self, rows, head=None):
+    def table(self, rows, head=None, *, plain_text=None, cell_segments=None):
         rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), str(c)) for c in r] for r in rows]
+        source_rows = rows
+        if plain_text is not None:
+            rows = [[plain_text(c) for c in r] for r in rows]
         if head is None: head = len(rows) > 1 and all(len(c.replace("\n", "")) <= 12 for c in rows[0]) and not all(len(r[0]) <= 8 and len(r) == 2 and len(r[1]) > 20 for r in rows)
         label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
         ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
@@ -561,7 +565,15 @@ class Composer:
                 else:
                     align = "CENTER"
                 lines = v.split("\n") or [""]
-                ps = "".join(self.p(self.para_pr(align, 130), [(cp, ln)]) for ln in lines)
+                if cell_segments is None:
+                    ps = "".join(self.p(self.para_pr(align, 130), [(cp, ln)]) for ln in lines)
+                else:
+                    source = source_rows[ri]
+                    lines = (source[ci] if ci < len(source) else "").split("\n")
+                    font = th.get("font") or "맑은 고딕"
+                    pt = tpt if is_head else min(tpt, 11.0)
+                    ps = "".join(self.p(self.para_pr(align, 130), cell_segments(ln, cp, font, pt, -2))
+                                 for ln in lines)
                 cw = ws[ci]
                 tcs.append((ps, cw, hb if is_head else bb, ci, cell_h))
             cells_xml = "".join(X.tc_xml(bf, ps, ci, ri, cw, cell_h, X.TBL_MARGIN, header=1 if (head and ri == 0) else 0, has_margin=0)   # 모든 행 동일 셀 여백
@@ -631,7 +643,11 @@ class Composer:
 
     # ── 그림 ──
     def add_image(self, path):
-        b = Path(path).expanduser().read_bytes(); ext = Path(path).suffix.lower().lstrip(".").replace("jpeg", "jpg")
+        if http_security.current_http.get() is not None:
+            path, b = http_security.asset_bytes(path)
+        else:
+            b = Path(path).expanduser().read_bytes()
+        ext = Path(path).suffix.lower().lstrip(".").replace("jpeg", "jpg")
         bid = f"image{len(self.images) + 1}"; self.images.append((bid, ext, b))
         w, h = _img_size(b); return bid, w, h
 

@@ -20,7 +20,8 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__
+from . import __version__, http_security
+from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
 from .engine import compose as C
@@ -228,6 +229,7 @@ CIVIL_REPLY_RULES = """[민원 회신문 — doc_type="civil_reply"]
 - 이 회신이 처분을 통지하면 is_disposition=true, 민원 내용을 거부하면 is_refusal=true를 준다. 처분에는 행정심판·행정소송 가능 여부, 청구 기관·방법과 기간을 확인해 적는다(행정절차법 제26조, 행정심판법 제58조).
 - 일반적인 행정심판 기간은 처분을 안 날부터 90일, 처분일부터 180일이다(행정심판법 제27조). 취소소송은 원칙적으로 안 날부터 90일, 처분일부터 1년이다(행정소송법 제20조). 특별법·예외 및 기산점을 확인한 문구를 role=appeal 블록에 적는다.
 - body의 type=l1, l2, l3는 각각 1., 가., 1)로 번호를 붙인다. 금액은 금113,560원(금일십일만삼천오백육십원)처럼 적는다.
+- 핵심 문구는 **굵게** 가능(한 문단 1~2곳)
 - end_mark에 "끝."을 입력한다. 생성기는 본문 끝 또는 마지막 붙임에 "끝."을 한 번 배치한다. 원고 본문의 마지막 문장과 띄어 쓴 "끝."도 인식한다."""
 
 SCHEMA["civil_reply"] = {
@@ -323,6 +325,7 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
 TEXT_TYPES = ("h", "l1", "l2", "l3", "note", "ref", "p", "plain", "caption")
 ALL_TYPES = TEXT_TYPES + ("table", "box", "image")
 LEAD = re.compile(r"^[\s\u3000]*(?:(?![○〇]{2})[○〇ㅇ◦∘•●·‧*]+[\s\u3000]+|[\-‐–—―]+[\s\u3000]*|[□■◆◇❍▪▶►☞※]+[\s\u3000]*)+")   # ○○부 같은 가림 표기(○ 2개 이상)는 남김
+LETTER_LEAD = re.compile(LEAD.pattern.replace("●·‧*", "●·‧"))
 DASH = re.compile(r"[‐–—―]")
 VERB_END = re.compile(r"(니다|했다|한다|이다|된다|있다|없다|였다|밝혔다)\.?\s*(붙임\s?\d+|참고\s?\d+)?\s*$")
 
@@ -343,6 +346,8 @@ def _block_shape_error(where, b, t):
 
 def _normalize(structure, t):
     """기호·대시·앞 공백 제거, 블록 형식 검증. (정리된 구조, 고칠 점) 반환. 원본은 바꾸지 않는다."""
+    remote = http_security.current_http.get() is not None
+    validate_structure(structure or {}, check_image=http_security.asset_path if remote else None)
     s = json.loads(json.dumps(structure or {})); w = []
     if not isinstance(s.get("body", []), list):
         raise ValueError(f"body는 블록 배열이어야 함(받은 값: {type(s['body']).__name__}) — get_writing_guide(doc_type='{t}')의 schema 참고")
@@ -350,8 +355,10 @@ def _normalize(structure, t):
     elif len(s["title"]) > 40: w.append(f"제목이 깁니다({len(s['title'])}자) — 40자 안쪽 권장(긴 제목은 두 줄·축소됨)")
     s.setdefault("body", [])
     if not s["body"]: w.append("body가 비어 있음")
-    text_types = TEXT_TYPES + ("l4", "l5", "l6") if t == "civil_reply" else TEXT_TYPES
-    all_types = text_types + ("table", "lines") if t == "civil_reply" else ALL_TYPES
+    letter = t in LETTER_TYPES
+    text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
+    all_types = text_types + ("table", "lines") if letter else ALL_TYPES
+    lead_pattern = LETTER_LEAD if letter else LEAD
     for where, b in _walk(s):
         if not isinstance(b, dict):
             raise ValueError(_block_shape_error(where, b, t))
@@ -362,7 +369,7 @@ def _normalize(structure, t):
             if not isinstance(txt, str) or not txt.strip(): w.append(f"{where}: text가 비어 있음"); continue
             new = DASH.sub("-", txt)
             if typ not in ("caption",):
-                stripped = LEAD.sub("", new) if typ != "h" else new.strip()
+                stripped = lead_pattern.sub("", new) if typ != "h" else new.strip()
                 if stripped != new.strip(): w.append(f"{where}: 앞 기호·공백 제거함('{txt[:8]}…') — text에 기호를 넣지 말 것")
                 new = stripped
             b["text"] = new.strip()
@@ -371,7 +378,8 @@ def _normalize(structure, t):
         elif typ == "box":
             if not b.get("lines"): w.append(f"{where}: box.lines가 비어 있음")
         elif typ == "image":
-            if not b.get("path") or not Path(str(b["path"])).expanduser().exists(): w.append(f"{where}: image.path 파일이 없음")
+            if not remote and (not b.get("path") or not Path(str(b["path"])).expanduser().exists()):
+                w.append(f"{where}: image.path 파일이 없음")
     apps = s.get("appendix") or []
     for a, ap in enumerate(apps):
         if not ap.get("heading"): w.append(f"appendix[{a}]: heading(참고·붙임 제목)이 비어 있음")
@@ -805,9 +813,11 @@ def _as_structure(structure):
     if isinstance(structure, dict):
         return structure
     if isinstance(structure, str):
+        if len(structure) > MAX_BYTES or len(structure.encode("utf-8", "surrogatepass")) > MAX_BYTES:
+            raise ValueError("structure 2 MiB 상한 초과")
         try:
             s = json.loads(structure)
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, RecursionError) as e:
             raise ValueError(f"structure는 JSON 객체(또는 그 문자열)여야 함: {e}") from e
         if not isinstance(s, dict):
             raise ValueError(f"structure는 JSON 객체(또는 그 문자열)여야 함: 파싱 결과가 dict가 아님 ({type(s).__name__})")
@@ -857,12 +867,34 @@ def _civil_inline_end(s):
     return None
 
 
+_LETTER_MARKDOWN = (
+    ("제목 (#)", re.compile(r"^[^\S\n]*#{1,6}(?=\s|$)", re.MULTILINE)),
+    ("목록 (- )", re.compile(r"^[^\S\n]*-[^\S\n]+", re.MULTILINE)),
+    ("링크 ([…](…))", re.compile(r"\[[^\]\n]+\]\([^\n]+?\)")),
+)
+
+
+def _letter_markdown_warnings(value, path=""):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from _letter_markdown_warnings(child, f"{path}.{key}" if path else key)
+    elif isinstance(value, list):
+        for i, child in enumerate(value):
+            yield from _letter_markdown_warnings(child, f"{path}[{i}]")
+    elif isinstance(value, str):
+        for label, pattern in _LETTER_MARKDOWN:
+            if pattern.search(value):
+                yield f"{path}: 마크다운 {label} 표시를 일반 문장으로 바꾸세요"
+
+
+
 def check(structure, doc_type="report", style="standard", ministry=""):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
     s, w = _normalize(structure, t)
     if t in LETTER_TYPES:
         _validate_official(s, required=t == "official")
+        w.extend(_letter_markdown_warnings(structure))
     if t == "civil_reply":
         return t, s, w + _civil_reply_checks(s)
     w = w + _style_warnings(s, t, style)
@@ -934,6 +966,8 @@ def _default_file_name(name, doc_type, title):
 def _dst(ministry, title, out_path, doc_type):
     name = ministry or "공통"
     base = _default_file_name(name, doc_type, title)
+    if http_security.current_http.get() is not None:
+        return http_security.output_path(out_dir().resolve(), out_path, base)
     if not out_path:
         p = out_dir() / base
     else:
@@ -1500,6 +1534,13 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, □ 글꼴 HY헤드라인M).
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
+    remote = http_security.current_http.get()
+    if remote is not None:
+        if polish:
+            raise ValueError("HTTP 모드에서는 polish를 사용할 수 없음")
+        for image in (logo_path, slogan_path):
+            if image:
+                http_security.asset_path(image)
     structure = _as_structure(structure)
     doc_type = _infer_doc_type(structure, doc_type)
     if style not in STYLES:
@@ -1553,22 +1594,50 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
             result["warnings"] = w
-    _build(t, org, render, dst, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
-    # 저장용 구조는 변환 전 원본 유지
-    dst.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
+    def write_documents(target):
+        _build(t, org, render, target, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
+        # 저장용 구조는 변환 전 원본 유지
+        target.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
+        if export_markdown:
+            return _export_markdown(s_for_md, target, "standard", t)
+        return ""
+
+    if remote is None:
+        md_path = write_documents(dst)
+    else:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory(dir=dst.parent) as staging:
+            target = Path(staging) / dst.name
+            md_path = write_documents(target)
+            files = [target.with_suffix(".json")]
+            if md_path:
+                files.append(Path(md_path))
+                md_path = str(dst.with_suffix(".md"))
+            files.append(target)
+            url = remote.publish(files, dst)
+        if url:
+            result["download_url"] = url
+            result["안내"] = "사용자에게 download_url 링크를 그대로 보여 주면 한글(HWPX) 파일을 받을 수 있다"
     result["hwpx"] = str(dst)
-    md_path = ""
-    if export_markdown:
-        md_path = _export_markdown(s_for_md, dst, "standard", t)
-    if md_path: result["md"] = md_path
+    if md_path:
+        result["md"] = md_path
     return result
+
+
+def _http_app(host, allow_hosts, token, public_url=""):
+    """Streamable HTTP(/mcp) 및 만료되는 파일별 다운로드 링크."""
+    token = (token or "").strip()
+    settings = http_security.transport_settings(host, allow_hosts, token)
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", host=host, transport_security=settings)
+    return http_security.wrap_app(app, settings, token, http_security.Downloads(public_url, out_dir))
 
 
 def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
     """구조 JSON을 GFM 마크다운으로 변환하여 HWPX 옆 .md 파일로 저장.
     간소화 모드면 번호 부여·표 번호 적용 후 변환.
     doc_type: 'report' | 'press_release' | 'official'."""
-    md_path = Path(str(hwpx_path).replace(".hwpx", ".md"))
+    md_path = Path(hwpx_path).with_suffix(".md")
     # 간소화 모드: 엔진과 동일하게 번호 부여 후 변환
     if style == "simplified" and doc_type not in LETTER_TYPES:
         s = _simplify_numbers(s)
@@ -1611,7 +1680,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "ref":
                 lines.append(f"> ※ {b.get('text', '').strip()}")
             elif typ in ("p", "plain"):
-                prefix = b.get("text", "") if typ == "plain" or doc_type == "civil_reply" else ""
+                prefix = b.get("text", "") if typ == "plain" or doc_type in LETTER_TYPES else ""
                 lines.append(f"{'  ' * level}{prefix}")
             elif typ == "caption":
                 lines.append(f"\n**{b.get('text', '').strip()}**\n")
@@ -1622,7 +1691,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "box":
                 for line in b.get("lines", []):
                     lines.append(f"> {line}")
-            elif typ == "lines" and doc_type == "civil_reply":
+            elif typ == "lines" and doc_type in LETTER_TYPES:
                 lines.extend(b.get("lines") or [])
             elif typ == "appx_h":
                 lines.append(f"\n## {b.get('text', '').strip()}\n")
@@ -1763,11 +1832,33 @@ def main():
     import argparse
     p = argparse.ArgumentParser(prog="korean-report-hwpx", description="한국 공문서(보고서·보도자료·기안문) 기관 서식 HWPX 생성 MCP 서버")
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8002)))
+    p.add_argument("--port", type=int)
+    p.add_argument("--allow-host", action="append", default=[], help="외부 접속 허용 호스트(터널 주소 등), '*'는 검사 끔")
+    p.add_argument("--public-url", default=os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", ""),
+                   help="외부에서 이 서버에 닿는 주소(예: https://xxx.trycloudflare.com). 주면 결과에 download_url을 넣는다")
     a = p.parse_args()
     if a.http:
+        import sys
+        from copy import deepcopy
+
         import uvicorn
-        uvicorn.run(mcp.streamable_http_app(streamable_http_path="/mcp", host=a.host), host=a.host, port=a.port)
+
+        try:
+            port = a.port if a.port is not None else int(os.environ.get("PORT") or 8002)
+            if not 0 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            p.error("PORT 또는 --port는 0~65535 사이 정수여야 함")
+        token = (os.environ.get("KOREAN_REPORT_HWPX_HTTP_TOKEN") or "").strip()
+        try:
+            app = _http_app(a.host, a.allow_host, token, a.public_url)
+        except ValueError as exc:
+            p.error(str(exc))
+        print(f"원격 실행: http://{a.host}:{port}/mcp (Bearer 인증 {'켬' if token else '끔'}, 다운로드 링크 {'켬' if a.public_url else '끔'})", file=sys.stderr)
+        log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
+        log_config.setdefault("filters", {})["download_paths"] = {"()": http_security.DownloadAccessFilter}
+        log_config["loggers"]["uvicorn.access"]["filters"] = ["download_paths"]
+        uvicorn.run(app, host=a.host, port=port, log_config=log_config)
     else:
         mcp.run("stdio")
 

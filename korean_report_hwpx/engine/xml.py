@@ -1,6 +1,16 @@
 """HWPX XML 조각 — 표(tbl)·칸(tc)·테두리(borderFill)·문단(p)의 공통 뼈대와 수치 상수. 작성 Mia(윤승미)
 자리마다 다른 속성(treatAsChar·pageBreak·inMargin·header…)은 매개변수로 받고, 문자열은 기존 출력과 바이트 단위로 같다.
 표·그림 id는 호출하는 쪽(compose._rid)이 만든다."""
+import html
+import re
+
+_INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def escape(value, *, quote=False):
+    return html.escape(_INVALID_XML.sub("", value), quote=quote)
+
+
 PT = 100                              # 1pt = 100 HWPUNIT
 TEXT_PAD = 200                        # 표·상자 폭 = 본문 폭 - 좌우 여유
 CELL_MARGIN = 141                     # 칸 안쪽 기본 여백(0.5mm)
