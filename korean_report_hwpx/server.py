@@ -1557,11 +1557,69 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     # 저장용 구조는 변환 전 원본 유지
     dst.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
     result["hwpx"] = str(dst)
+    _add_download_url(result, dst)
     md_path = ""
     if export_markdown:
         md_path = _export_markdown(s_for_md, dst, "standard", t)
     if md_path: result["md"] = md_path
     return result
+
+
+def _files_key():
+    """원격 다운로드 경로의 비밀 조각. 서버 시작 때 정하고 링크에만 넣는다."""
+    return os.environ.get("KOREAN_REPORT_HWPX_FILES_KEY", "")
+
+
+def _add_download_url(result, dst):
+    """원격(HTTP) 실행이고 공개 주소가 정해져 있으면, 만든 파일을 받을 링크를 결과에 넣는다."""
+    base = os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", "").rstrip("/")
+    key = _files_key()
+    if not base or not key:
+        return
+    from urllib.parse import quote
+    if Path(dst).resolve().parent != out_dir().resolve():
+        result["download_note"] = "out_path가 기본 저장 폴더 밖이라 다운로드 링크를 만들지 않았다"
+        return
+    result["download_url"] = f"{base}/files/{key}/{quote(Path(dst).name)}"
+    result["안내"] = "사용자에게 download_url 링크를 그대로 보여 주면 한글(HWPX) 파일을 받을 수 있다"
+
+
+def _http_app(host, allow_hosts, token):
+    """Streamable HTTP(/mcp) + 만든 파일 내려받기(/files/<key>/<파일명>). token이 있으면 /mcp에 Bearer 인증."""
+    import hmac
+    from urllib.parse import unquote
+    from mcp.server.transport_security import TransportSecuritySettings
+    if "*" in allow_hosts:
+        sec = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    else:
+        sec = TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_origins=[],
+                                        allowed_hosts=["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", *allow_hosts])
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", host=host, transport_security=sec)
+    expected = f"Bearer {token}".encode() if token else None
+
+    async def plain(send, status, body, ctype=b"text/plain; charset=utf-8", extra=()):
+        await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", ctype), *extra]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def asgi(scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/files/"):
+            parts = scope["path"].split("/")
+            key = _files_key()
+            if len(parts) != 4 or not key or not hmac.compare_digest(parts[2], key):
+                return await plain(send, 404, b"not found")
+            name = Path(unquote(parts[3])).name
+            f = out_dir() / name
+            if f.suffix.lower() not in (".hwpx", ".md") or not f.is_file():
+                return await plain(send, 404, b"not found")
+            from urllib.parse import quote
+            disp = f"attachment; filename*=UTF-8''{quote(name)}".encode()
+            ctype = b"application/hwp+zip" if f.suffix.lower() == ".hwpx" else b"text/markdown; charset=utf-8"
+            return await plain(send, 200, f.read_bytes(), ctype, [(b"content-disposition", disp)])
+        if expected and scope["type"] == "http":
+            if not hmac.compare_digest(dict(scope.get("headers") or []).get(b"authorization", b""), expected):
+                return await plain(send, 401, b"unauthorized", extra=[(b"www-authenticate", b"Bearer")])
+        await app(scope, receive, send)
+    return asgi
 
 
 def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
@@ -1764,10 +1822,19 @@ def main():
     p = argparse.ArgumentParser(prog="korean-report-hwpx", description="한국 공문서(보고서·보도자료·기안문) 기관 서식 HWPX 생성 MCP 서버")
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8002)))
+    p.add_argument("--allow-host", action="append", default=[], help="외부 접속 허용 호스트(터널 주소 등), '*'는 검사 끔")
+    p.add_argument("--public-url", default=os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", ""),
+                   help="외부에서 이 서버에 닿는 주소(예: https://xxx.trycloudflare.com). 주면 결과에 download_url을 넣는다")
     a = p.parse_args()
     if a.http:
-        import uvicorn
-        uvicorn.run(mcp.streamable_http_app(streamable_http_path="/mcp", host=a.host), host=a.host, port=a.port)
+        import uvicorn, secrets
+        if a.public_url:
+            os.environ["KOREAN_REPORT_HWPX_PUBLIC_URL"] = a.public_url
+            os.environ.setdefault("KOREAN_REPORT_HWPX_FILES_KEY", secrets.token_urlsafe(16))
+        token = os.environ.get("KOREAN_REPORT_HWPX_HTTP_TOKEN") or None
+        import sys as _sys
+        print(f"원격 실행: http://{a.host}:{a.port}/mcp (Bearer 인증 {'켬' if token else '끔'}, 다운로드 링크 {'켬' if a.public_url else '끔'})", file=_sys.stderr)
+        uvicorn.run(_http_app(a.host, a.allow_host, token), host=a.host, port=a.port)
     else:
         mcp.run("stdio")
 
