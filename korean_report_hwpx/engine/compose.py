@@ -11,6 +11,7 @@
   logo_path·slogan_path를 주면 그 자리에 그림을 넣는다."""
 import copy, html, json, random, re, struct
 from pathlib import Path
+from .. import http_security
 from . import fit as F
 from . import blank as B
 from . import xml as X
@@ -23,7 +24,7 @@ WIDTHS = json.loads((Path(__file__).parent / "widths.json").read_text("utf-8"))
 MARK_W = {"□": 1.0, "■": 1.0, "ㅇ": 1.0, "○": 1.0, "◦": 1.0, "❍": 1.0, "※": 1.0, "-": 0.5, "*": 0.5, "": 0}
 LANGS = ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user")
 HU_MM = 283.465
-esc = lambda s: html.escape(s, quote=False).replace("\u00a0", "<hp:nbSpace/>")   # 묶음 빈칸
+esc = lambda s: X.escape(s).replace("\u00a0", "<hp:nbSpace/>")   # 묶음 빈칸
 DASHES = re.compile("[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 LEAD_MARK = re.compile(r"^[\s\u00a0\u3000\-·•∙ㅇ○◦❍□■▪◇◆]+")
 UNIT = r"(?:\d|원|명|건|%|개|억|만|천|곳|대|종|배|년|월|일|시간|회|가구|세대|kg|km|㎡|㎞)"
@@ -642,7 +643,11 @@ class Composer:
 
     # ── 그림 ──
     def add_image(self, path):
-        b = Path(path).expanduser().read_bytes(); ext = Path(path).suffix.lower().lstrip(".").replace("jpeg", "jpg")
+        if http_security.current_http.get() is not None:
+            path, b = http_security.asset_bytes(path)
+        else:
+            b = Path(path).expanduser().read_bytes()
+        ext = Path(path).suffix.lower().lstrip(".").replace("jpeg", "jpg")
         bid = f"image{len(self.images) + 1}"; self.images.append((bid, ext, b))
         w, h = _img_size(b); return bid, w, h
 

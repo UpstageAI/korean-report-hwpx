@@ -20,7 +20,8 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__
+from . import __version__, http_security
+from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
 from .engine import compose as C
@@ -345,6 +346,8 @@ def _block_shape_error(where, b, t):
 
 def _normalize(structure, t):
     """기호·대시·앞 공백 제거, 블록 형식 검증. (정리된 구조, 고칠 점) 반환. 원본은 바꾸지 않는다."""
+    remote = http_security.current_http.get() is not None
+    validate_structure(structure or {}, check_image=http_security.asset_path if remote else None)
     s = json.loads(json.dumps(structure or {})); w = []
     if not isinstance(s.get("body", []), list):
         raise ValueError(f"body는 블록 배열이어야 함(받은 값: {type(s['body']).__name__}) — get_writing_guide(doc_type='{t}')의 schema 참고")
@@ -375,7 +378,8 @@ def _normalize(structure, t):
         elif typ == "box":
             if not b.get("lines"): w.append(f"{where}: box.lines가 비어 있음")
         elif typ == "image":
-            if not b.get("path") or not Path(str(b["path"])).expanduser().exists(): w.append(f"{where}: image.path 파일이 없음")
+            if not remote and (not b.get("path") or not Path(str(b["path"])).expanduser().exists()):
+                w.append(f"{where}: image.path 파일이 없음")
     apps = s.get("appendix") or []
     for a, ap in enumerate(apps):
         if not ap.get("heading"): w.append(f"appendix[{a}]: heading(참고·붙임 제목)이 비어 있음")
@@ -809,9 +813,11 @@ def _as_structure(structure):
     if isinstance(structure, dict):
         return structure
     if isinstance(structure, str):
+        if len(structure) > MAX_BYTES or len(structure.encode("utf-8", "surrogatepass")) > MAX_BYTES:
+            raise ValueError("structure 2 MiB 상한 초과")
         try:
             s = json.loads(structure)
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, RecursionError) as e:
             raise ValueError(f"structure는 JSON 객체(또는 그 문자열)여야 함: {e}") from e
         if not isinstance(s, dict):
             raise ValueError(f"structure는 JSON 객체(또는 그 문자열)여야 함: 파싱 결과가 dict가 아님 ({type(s).__name__})")
@@ -960,6 +966,8 @@ def _default_file_name(name, doc_type, title):
 def _dst(ministry, title, out_path, doc_type):
     name = ministry or "공통"
     base = _default_file_name(name, doc_type, title)
+    if http_security.current_http.get() is not None:
+        return http_security.output_path(out_dir().resolve(), out_path, base)
     if not out_path:
         p = out_dir() / base
     else:
@@ -1526,6 +1534,13 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, □ 글꼴 HY헤드라인M).
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
+    remote = http_security.current_http.get()
+    if remote is not None:
+        if polish:
+            raise ValueError("HTTP 모드에서는 polish를 사용할 수 없음")
+        for image in (logo_path, slogan_path):
+            if image:
+                http_security.asset_path(image)
     structure = _as_structure(structure)
     doc_type = _infer_doc_type(structure, doc_type)
     if style not in STYLES:
@@ -1579,80 +1594,50 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
             result["warnings"] = w
-    _build(t, org, render, dst, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
-    # 저장용 구조는 변환 전 원본 유지
-    dst.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
+    def write_documents(target):
+        _build(t, org, render, target, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
+        # 저장용 구조는 변환 전 원본 유지
+        target.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
+        if export_markdown:
+            return _export_markdown(s_for_md, target, "standard", t)
+        return ""
+
+    if remote is None:
+        md_path = write_documents(dst)
+    else:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory(dir=dst.parent) as staging:
+            target = Path(staging) / dst.name
+            md_path = write_documents(target)
+            files = [target.with_suffix(".json")]
+            if md_path:
+                files.append(Path(md_path))
+                md_path = str(dst.with_suffix(".md"))
+            files.append(target)
+            url = remote.publish(files, dst)
+        if url:
+            result["download_url"] = url
+            result["안내"] = "사용자에게 download_url 링크를 그대로 보여 주면 한글(HWPX) 파일을 받을 수 있다"
     result["hwpx"] = str(dst)
-    _add_download_url(result, dst)
-    md_path = ""
-    if export_markdown:
-        md_path = _export_markdown(s_for_md, dst, "standard", t)
-    if md_path: result["md"] = md_path
+    if md_path:
+        result["md"] = md_path
     return result
 
 
-def _files_key():
-    """원격 다운로드 경로의 비밀 조각. 서버 시작 때 정하고 링크에만 넣는다."""
-    return os.environ.get("KOREAN_REPORT_HWPX_FILES_KEY", "")
-
-
-def _add_download_url(result, dst):
-    """원격(HTTP) 실행이고 공개 주소가 정해져 있으면, 만든 파일을 받을 링크를 결과에 넣는다."""
-    base = os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", "").rstrip("/")
-    key = _files_key()
-    if not base or not key:
-        return
-    from urllib.parse import quote
-    if Path(dst).resolve().parent != out_dir().resolve():
-        result["download_note"] = "out_path가 기본 저장 폴더 밖이라 다운로드 링크를 만들지 않았다"
-        return
-    result["download_url"] = f"{base}/files/{key}/{quote(Path(dst).name)}"
-    result["안내"] = "사용자에게 download_url 링크를 그대로 보여 주면 한글(HWPX) 파일을 받을 수 있다"
-
-
-def _http_app(host, allow_hosts, token):
-    """Streamable HTTP(/mcp) + 만든 파일 내려받기(/files/<key>/<파일명>). token이 있으면 /mcp에 Bearer 인증."""
-    import hmac
-    from urllib.parse import unquote
-    from mcp.server.transport_security import TransportSecuritySettings
-    if "*" in allow_hosts:
-        sec = TransportSecuritySettings(enable_dns_rebinding_protection=False)
-    else:
-        sec = TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_origins=[],
-                                        allowed_hosts=["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", *allow_hosts])
-    app = mcp.streamable_http_app(streamable_http_path="/mcp", host=host, transport_security=sec)
-    expected = f"Bearer {token}".encode() if token else None
-
-    async def plain(send, status, body, ctype=b"text/plain; charset=utf-8", extra=()):
-        await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", ctype), *extra]})
-        await send({"type": "http.response.body", "body": body})
-
-    async def asgi(scope, receive, send):
-        if scope["type"] == "http" and scope["path"].startswith("/files/"):
-            parts = scope["path"].split("/")
-            key = _files_key()
-            if len(parts) != 4 or not key or not hmac.compare_digest(parts[2], key):
-                return await plain(send, 404, b"not found")
-            name = Path(unquote(parts[3])).name
-            f = out_dir() / name
-            if f.suffix.lower() not in (".hwpx", ".md") or not f.is_file():
-                return await plain(send, 404, b"not found")
-            from urllib.parse import quote
-            disp = f"attachment; filename*=UTF-8''{quote(name)}".encode()
-            ctype = b"application/hwp+zip" if f.suffix.lower() == ".hwpx" else b"text/markdown; charset=utf-8"
-            return await plain(send, 200, f.read_bytes(), ctype, [(b"content-disposition", disp)])
-        if expected and scope["type"] == "http":
-            if not hmac.compare_digest(dict(scope.get("headers") or []).get(b"authorization", b""), expected):
-                return await plain(send, 401, b"unauthorized", extra=[(b"www-authenticate", b"Bearer")])
-        await app(scope, receive, send)
-    return asgi
+def _http_app(host, allow_hosts, token, public_url=""):
+    """Streamable HTTP(/mcp) 및 만료되는 파일별 다운로드 링크."""
+    token = (token or "").strip()
+    settings = http_security.transport_settings(host, allow_hosts, token)
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", host=host, transport_security=settings)
+    return http_security.wrap_app(app, settings, token, http_security.Downloads(public_url, out_dir))
 
 
 def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
     """구조 JSON을 GFM 마크다운으로 변환하여 HWPX 옆 .md 파일로 저장.
     간소화 모드면 번호 부여·표 번호 적용 후 변환.
     doc_type: 'report' | 'press_release' | 'official'."""
-    md_path = Path(str(hwpx_path).replace(".hwpx", ".md"))
+    md_path = Path(hwpx_path).with_suffix(".md")
     # 간소화 모드: 엔진과 동일하게 번호 부여 후 변환
     if style == "simplified" and doc_type not in LETTER_TYPES:
         s = _simplify_numbers(s)
@@ -1847,20 +1832,33 @@ def main():
     import argparse
     p = argparse.ArgumentParser(prog="korean-report-hwpx", description="한국 공문서(보고서·보도자료·기안문) 기관 서식 HWPX 생성 MCP 서버")
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8002)))
+    p.add_argument("--port", type=int)
     p.add_argument("--allow-host", action="append", default=[], help="외부 접속 허용 호스트(터널 주소 등), '*'는 검사 끔")
     p.add_argument("--public-url", default=os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", ""),
                    help="외부에서 이 서버에 닿는 주소(예: https://xxx.trycloudflare.com). 주면 결과에 download_url을 넣는다")
     a = p.parse_args()
     if a.http:
-        import uvicorn, secrets
-        if a.public_url:
-            os.environ["KOREAN_REPORT_HWPX_PUBLIC_URL"] = a.public_url
-            os.environ.setdefault("KOREAN_REPORT_HWPX_FILES_KEY", secrets.token_urlsafe(16))
-        token = os.environ.get("KOREAN_REPORT_HWPX_HTTP_TOKEN") or None
-        import sys as _sys
-        print(f"원격 실행: http://{a.host}:{a.port}/mcp (Bearer 인증 {'켬' if token else '끔'}, 다운로드 링크 {'켬' if a.public_url else '끔'})", file=_sys.stderr)
-        uvicorn.run(_http_app(a.host, a.allow_host, token), host=a.host, port=a.port)
+        import sys
+        from copy import deepcopy
+
+        import uvicorn
+
+        try:
+            port = a.port if a.port is not None else int(os.environ.get("PORT") or 8002)
+            if not 0 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            p.error("PORT 또는 --port는 0~65535 사이 정수여야 함")
+        token = (os.environ.get("KOREAN_REPORT_HWPX_HTTP_TOKEN") or "").strip()
+        try:
+            app = _http_app(a.host, a.allow_host, token, a.public_url)
+        except ValueError as exc:
+            p.error(str(exc))
+        print(f"원격 실행: http://{a.host}:{port}/mcp (Bearer 인증 {'켬' if token else '끔'}, 다운로드 링크 {'켬' if a.public_url else '끔'})", file=sys.stderr)
+        log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
+        log_config.setdefault("filters", {})["download_paths"] = {"()": http_security.DownloadAccessFilter}
+        log_config["loggers"]["uvicorn.access"]["filters"] = ["download_paths"]
+        uvicorn.run(app, host=a.host, port=port, log_config=log_config)
     else:
         mcp.run("stdio")
 

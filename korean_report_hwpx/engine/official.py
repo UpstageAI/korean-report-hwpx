@@ -121,7 +121,7 @@ class OfficialComposer(Composer):
                 for i in range(len(out) - 1, -1, -1):
                     if isinstance(out[i], str) and "</hp:t>" in out[i] and "<hp:tbl" not in out[i]:
                         k = out[i].rfind("</hp:t>")
-                        out[i] = out[i][:k] + html.escape(gap + txt) + out[i][k:]
+                        out[i] = out[i][:k] + X.escape(gap + txt, quote=True) + out[i][k:]
                         break
 
         # ── 결문 ──
