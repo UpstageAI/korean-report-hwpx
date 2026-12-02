@@ -87,10 +87,6 @@ class ReportComposer(C.Composer):
             fill = th.get("fill")
         self.TH = {"fill": fill, "font": th.get("font") or "맑은 고딕", "pt": float(th.get("pt") or 12.0), "bold": bool(th.get("bold", True))}
 
-    def pick_spacing(self, txt, L_, hang, fixed=""):
-        # 보고서 본문은 줄 수에 맞춰 글자를 압축하지 않고 같은 자간·장평을 유지한다.
-        return 0, 100
-
     def load(self, org):
         return load_rules(org), {"page": B.page_settings(org)}
 

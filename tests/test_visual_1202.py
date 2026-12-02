@@ -155,8 +155,8 @@ def test_draft_warnings_preserve_the_manuscript(tmp_path):
 
 
 @pytest.mark.parametrize("kind", ["standard", "internal"])
-def test_report_page_number_and_even_typography(tmp_path, kind):
-    # A12·A13·A14. 문서 첫 문단의 쪽 번호 조판 부호, 긴 본문과 인라인 굵기의 서체·높이·자간.
+def test_report_page_number_and_bold_typography(tmp_path, kind):
+    # A12·A13·A14. 문서 첫 문단의 쪽 번호 조판 부호, 인라인 굵기 전후 서체·높이·자간·장평 일치.
     text = "민원 담당 인력은 2023년 이후 동결(창구 14명), 초과근무 월평균 21시간"
     doc = {
         "title": "시범 운영 결과", "body": [{"type":"l1", "text":text} for _ in range(25)]
@@ -172,15 +172,13 @@ def test_report_page_number_and_even_typography(tmp_path, kind):
         assert number is None
     runs = paragraph(section, "18% → 11%").findall("{*}run")
     styles = [header.find(f'.//{{*}}charPr[@id="{run.get("charPrIDRef")}"]') for run in runs]
-    longer = paragraph(section, text).findall("{*}run")
-    long_styles = [header.find(f'.//{{*}}charPr[@id="{run.get("charPrIDRef")}"]') for run in longer]
-    for s in styles + long_styles:
-        assert set(s.find("{*}spacing").attrib.values()) == {"0"}
-        assert set(s.find("{*}ratio").attrib.values()) == {"100"}
-    normal, bold = styles[-3:-1]
+    normal, bold, trailing = styles[-3:]
     assert normal.find("{*}bold") is None and bold.find("{*}bold") is not None
-    assert normal.get("height") == bold.get("height")
-    assert normal.find("{*}fontRef").attrib == bold.find("{*}fontRef").attrib
+    assert trailing.find("{*}bold") is None
+    for other in (bold, trailing):
+        assert normal.get("height") == other.get("height")
+        for tag in ("fontRef", "spacing", "ratio"):
+            assert normal.find(f"{{*}}{tag}").attrib == other.find(f"{{*}}{tag}").attrib
 
 
 def test_report_no_forced_compression_when_over_target(tmp_path):

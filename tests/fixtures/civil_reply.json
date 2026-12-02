@@ -17,6 +17,11 @@
   "end_mark": "끝.",
   "attachments": ["질의민원 처리기간 안내 1부"],
   "sender": "○○구청장",
+  "approval": {
+    "drafter": {"title": "주무관", "name": "김가람"},
+    "reviewers": [{"title": "팀장", "name": "이하늘"}],
+    "approver": {"title": "과장", "name": "박누리"}
+  },
   "doc_no": {"issue": "○○과-○○", "issue_date": "2026-12-01"},
-  "contact": {"dept": "○○과", "disclosure": "공개"}
+  "contact": {"dept": "○○과", "zip": "00000", "phone": "02-000-0000", "fax": "02-000-0001", "disclosure": "공개"}
 }
