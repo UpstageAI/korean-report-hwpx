@@ -13,6 +13,7 @@
   list_ministries      — 지원 기관과 문서 종류별 지원 여부
   get_rules            — 기관·문서 종류별 서식 규칙값
 """
+from copy import deepcopy
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__, http_security
+from . import __version__, http_security, letter_forms
 from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
@@ -30,9 +31,17 @@ from .engine import official as O  # _정규화날짜, _check_amount_needed, ite
 
 PRESS_GUIDE = json.loads((ROOT / "guides" / "press_writing.json").read_text("utf-8"))
 
-LETTER_TYPES = ("official", "civil_reply")
-DOC_TYPES = ("report", "press_release", *LETTER_TYPES)
-LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문", "civil_reply": "민원 회신문"}
+LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문"}
+
+
+def _is_letter(doc_type):
+    return doc_type == "official" or doc_type in letter_forms.current()
+
+
+def _label(doc_type):
+    if doc_type in LABEL:
+        return LABEL[doc_type]
+    return letter_forms.current()[doc_type]["label"]
 STYLES = ("standard", "simplified")
 REPORT_KINDS = ("standard", "internal")
 
@@ -221,17 +230,6 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
 - export_markdown=True면 같은 내용을 .md로(제목 #, 항목은 번호 글자 그대로, 결문은 표 없이 줄로)."""
 
 
-CIVIL_REPLY_RULES = """[민원 회신문 — doc_type="civil_reply"]
-- 기관명(org), 수신(to), 경유(via), 제목(title), 붙임(attachments), 발신 명의(sender), 결재(approval), 시행(doc_no), 연락처(contact)는 기안문 구조를 사용한다. 담당 부서와 담당자는 contact.dept, contact.name에도 넣을 수 있다. 원고에 없는 값은 비운다. 지자체명은 org에 넣고 ministry는 비운다.
-- 첫 인사는 원고에 있을 때만 쓴다. 사실·숫자·담당자·연락처를 지어내지 않는다.
-- body에는 결론 → 이유와 근거 → 해당하는 불복·구제 안내 → 담당 부서와 연락처 순으로 넣는다. 각 블록의 role은 conclusion(결론), basis(근거), appeal(불복·구제 안내)로 표시한다. 근거는 적용 법령·조례의 이름, 조문과 적용 시행일, 관련 재결·판례가 있으면 사건번호와 판단 요지를 적는다.
-- 민원처리법 제27조에 따라 결과는 원칙적으로 문서로 알리고, 거부할 때는 이유와 구제절차를 함께 적는다. 법령 설명·해석 질의는 특별한 사유가 없으면 14일, 제도·절차 질의는 7일 이내 처리 대상이다(시행령 제14조).
-- 이 회신이 처분을 통지하면 is_disposition=true, 민원 내용을 거부하면 is_refusal=true를 준다. 처분에는 행정심판·행정소송 가능 여부, 청구 기관·방법과 기간을 확인해 적는다(행정절차법 제26조, 행정심판법 제58조).
-- 일반적인 행정심판 기간은 처분을 안 날부터 90일, 처분일부터 180일이다(행정심판법 제27조). 취소소송은 원칙적으로 안 날부터 90일, 처분일부터 1년이다(행정소송법 제20조). 특별법·예외 및 기산점을 확인한 문구를 role=appeal 블록에 적는다.
-- body의 type=l1, l2, l3는 각각 1., 가., 1)로 번호를 붙인다. 금액은 금113,560원(금일십일만삼천오백육십원)처럼 적는다.
-- 핵심 문구는 **굵게** 가능(한 문단 1~2곳)
-- end_mark에 "끝."을 입력한다. 생성기는 본문 끝 또는 마지막 붙임에 "끝."을 한 번 배치한다. 원고 본문의 마지막 문장과 띄어 쓴 "끝."도 인식한다."""
-
 SCHEMA["civil_reply"] = {
     "org": "str", "to": "str", "via": "str", "title": "str(필수)",
     "body": "[{type: l1~l6|p|table|lines, text|rows|lines, role?: conclusion|basis|appeal}]",
@@ -240,17 +238,6 @@ SCHEMA["civil_reply"] = {
     "approval": "{drafter: {title, name, mark}, reviewers: [{title, name, opinion}], approver: {title, name}, coordinators: [{title}]}",
     "doc_no": "{issue, issue_date, receive, receive_date}",
     "contact": "{dept, name, zip, address, homepage, phone, fax, email, disclosure}",
-}
-
-
-CIVIL_REPLY_EXAMPLE = {
-    "title": "질의민원 처리기한 안내",
-    "is_disposition": False,
-    "body": [
-        {"type": "l1", "role": "conclusion", "text": "법령 해석을 요청하는 질의민원은 원칙적으로 14일 이내에 처리합니다."},
-        {"type": "l1", "role": "basis", "text": "「민원 처리에 관한 법률 시행령」 제14조제1호에 따릅니다."},
-    ],
-    "end_mark": "끝.",
 }
 
 
@@ -266,6 +253,7 @@ ONE_PAGE_RULES = """[1쪽 보고서] 사용자가 "1쪽", "한 장", "1페이지
 - 1쪽 보고서는 줄이는 문서가 아니라 꽉 채우는 문서다 — '본문이 1쪽을 넘음' 경고가 나오면 항목을 단순 삭제하지 말고, 본문은 핵심 수치·표로 압축하고 세부는 주요 내용마다 붙임으로 옮긴다.
 - 기관 서식(예: 행정안전부)은 □ 항목 전체가 제목 서체(HY헤드라인M, 굵게 보임)로 찍히는 규칙이라 **…** 키워드 강조가 드러나지 않는다. 키워드 강조만 원하면 ministry를 비워 공통 서식으로 만든다."""
 
+@letter_forms.snapshot
 def guide_text(doc_type="report", ministry=None, style="standard"):
     t = _norm_type(doc_type)
     parts = [CHOOSE, COMMON_RULES]
@@ -274,7 +262,21 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
         parts.append(PRESS_RULES)
         parts.append("\n".join(PRESS_GUIDE["guide"]))
     if t == "official": parts.append(OFFICIAL_RULES)
-    if t == "civil_reply": parts.append(CIVIL_REPLY_RULES)
+    forms = letter_forms.current()
+    if t in forms:
+        form = forms[t]
+        heading = f'[{form["label"]} — doc_type="{t}"]'
+        if t != "civil_reply":
+            heading += f' 근거: {form["basis"]}'
+        lines = [heading, *("- " + line for line in form["guide"])]
+        if t != "civil_reply" and form["required_roles"]:
+            required = ", ".join(f'{item["label"]}(role={item["role"]})' for item in form["required_roles"])
+            lines.append(f"- 필수 본문 블록: {required}")
+        parts.append("\n".join(lines))
+    if t == "auto":
+        parts.append("[공문형 서식] doc_type을 명시하여 작성 안내와 예시를 확인하세요.\n" + "\n".join(
+            f'- {key}({form["label"]}): {form["when"]}' for key, form in forms.items() if key != "civil_reply"
+        ))
     if ministry and ministry in C.ministries(): parts.append(f"[기관] {ministry} — 보도자료 본문 방식: {_style(ministry)}")
     if style == "simplified":
         parts.append(SIMPLIFIED_RULES)
@@ -283,10 +285,12 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
 
 
 @_tool()
+@letter_forms.snapshot
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard") -> dict:
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
     보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 기관별 가상 예시를 함께 준다.
     doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
+    추가 공문형 서식은 doc_type으로 이름 또는 ID를 지정한다. 목록은 get_writing_guide(doc_type='auto')에서 확인한다.
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
@@ -301,12 +305,22 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
                                  "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
                                  "types_order": PRESS_GUIDE["types_order"]}
     if t == "official": out["example_official"] = OFFICIAL_EXAMPLE
-    if t == "civil_reply": out["example_civil_reply"] = CIVIL_REPLY_EXAMPLE
+    form = letter_forms.current().get(t)
+    if form:
+        out[f"example_{t}"] = deepcopy(form["example"])
+        if t != "civil_reply":
+            schema = {k: v for k, v in SCHEMA["civil_reply"].items() if k not in ("is_disposition", "is_refusal")}
+            roles = "|".join(item["role"] for item in form["required_roles"])
+            schema["body"] = "[{type: l1~l6|p|table|lines, text|rows|lines, role?: str}]"
+            if roles:
+                schema["body"] += f" (필수 role: {roles})"
+            out["schema"] = {**SCHEMA, t: schema}
     if ministry and ministry in C.ministries(): out["ministry_style"] = _style(ministry)
     return out
 
 
 @mcp.prompt(name="writing_guide", title="공문서 작성 규칙")
+@letter_forms.snapshot
 def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     """원고를 보고서·보도자료·기안문·민원 회신문 구조로 정리할 때의 작성 규칙과 구조 예시."""
     t = _norm_type(doc_type)
@@ -314,8 +328,8 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
     elif t == "official":
         ex = OFFICIAL_EXAMPLE
-    elif t == "civil_reply":
-        ex = CIVIL_REPLY_EXAMPLE
+    elif t in letter_forms.current():
+        ex = letter_forms.current()[t]["example"]
     else:
         ex = EXAMPLE_REPORT
     return guide_text(doc_type, ministry or None) + "\n\n[구조 예시]\n" + json.dumps(ex, ensure_ascii=False, indent=1)
@@ -338,7 +352,7 @@ def _walk(structure):
 
 def _block_shape_error(where, b, t):
     """body 항목이 문자열 등 객체가 아닐 때 — 기대 형태를 적은 한국어 오류 문구(스택 추적 대신)."""
-    kinds = "l1~l6(1.·가.·1)·가)·(1)·(가) 자동 번호)·table·lines" if t in LETTER_TYPES else "h·l1·l2·l3·note·ref·caption·table"
+    kinds = "l1~l6(1.·가.·1)·가)·(1)·(가) 자동 번호)·table·lines" if _is_letter(t) else "h·l1·l2·l3·note·ref·caption·table"
     shown = json.dumps(b, ensure_ascii=False)[:40]
     return (f"{where}: body 항목은 {{\"type\": ..., \"text\": ...}} 객체여야 함(받은 값: {type(b).__name__} {shown}). "
             f"type은 {kinds}. 예: [{{\"type\": \"l1\", \"text\": \"...\"}}, {{\"type\": \"l2\", \"text\": \"...\"}}] — get_writing_guide(doc_type='{t}')의 schema·example 참고")
@@ -355,7 +369,7 @@ def _normalize(structure, t):
     elif len(s["title"]) > 40: w.append(f"제목이 깁니다({len(s['title'])}자) — 40자 안쪽 권장(긴 제목은 두 줄·축소됨)")
     s.setdefault("body", [])
     if not s["body"]: w.append("body가 비어 있음")
-    letter = t in LETTER_TYPES
+    letter = _is_letter(t)
     text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
     all_types = text_types + ("table", "lines") if letter else ALL_TYPES
     lead_pattern = LETTER_LEAD if letter else LEAD
@@ -829,11 +843,12 @@ _CIVIL_END = re.compile(r"(?:^|\s+)끝\.\s*$")
 _CIVIL_AMOUNT = re.compile(r"[0-9][0-9,]*\s*원(?:\s*\(금?[가-힣 ]+원\))?")
 
 
-def _civil_reply_checks(s):
+def _letter_form_checks(s, doc_type, form):
     warnings = []
-    for key in ("is_disposition", "is_refusal"):
-        if key in s and not isinstance(s[key], bool):
-            raise ValueError(f"{key}는 true 또는 false여야 함")
+    if doc_type == "civil_reply":
+        for key in ("is_disposition", "is_refusal"):
+            if key in s and not isinstance(s[key], bool):
+                raise ValueError(f"{key}는 true 또는 false여야 함")
     roles = set()
     for block in s["body"]:
         lines = (block.get("lines") or []) if block.get("type") == "lines" else [block.get("text", "")]
@@ -847,10 +862,12 @@ def _civil_reply_checks(s):
                 roles.add(role)
             if any("(" not in m.group() for m in _CIVIL_AMOUNT.finditer(line)):
                 warnings.append(f"금액 한글 병기 필요(시행규칙 제2조②): {line}")
-    for role, label in (("conclusion", "결론"), ("basis", "근거")):
+    for item in form["required_roles"]:
+        role, label = item["role"], item["label"]
         if role not in roles:
-            warnings.append(f"{label}이 비어 있음 — role='{role}' 블록에 적으세요")
-    if (s.get("is_disposition") or s.get("is_refusal")) and "appeal" not in roles:
+            suffix = "" if doc_type == "civil_reply" else f'({form["basis"]})'
+            warnings.append(f"{label}이 비어 있음 — role='{role}' 블록에 적으세요{suffix}")
+    if doc_type == "civil_reply" and (s.get("is_disposition") or s.get("is_refusal")) and "appeal" not in roles:
         warnings.append("불복 고지·구제절차가 비어 있음 — role='appeal' 블록에 적으세요")
     if s.get("end_mark") != "끝." and _civil_inline_end(s) is None:
         warnings.append("끝 표시가 빠짐 — end_mark에 '끝.'을 적으세요")
@@ -888,15 +905,17 @@ def _letter_markdown_warnings(value, path=""):
 
 
 
+@letter_forms.snapshot
 def check(structure, doc_type="report", style="standard", ministry=""):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
     s, w = _normalize(structure, t)
-    if t in LETTER_TYPES:
+    if _is_letter(t):
         _validate_official(s, required=t == "official")
         w.extend(_letter_markdown_warnings(structure))
-    if t == "civil_reply":
-        return t, s, w + _civil_reply_checks(s)
+    form = letter_forms.current().get(t)
+    if form:
+        return t, s, w + _letter_form_checks(s, t, form)
     w = w + _style_warnings(s, t, style)
     if style == "simplified":
         w = w + _check_simplified_structure(s, t)
@@ -959,8 +978,9 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
 
 def _default_file_name(name, doc_type, title):
     """저장용 기본 파일 이름: {name}_{LABEL}_{제목 정리 30자}.hwpx — 빈 out_path·폴더 out_path에서 함께 쓴다."""
-    cleaned = re.sub(r'[^가-힣A-Za-z0-9]+', '_', title or LABEL[doc_type])[:30]
-    return f"{name}_{LABEL[doc_type]}_{cleaned}.hwpx"
+    label = _label(doc_type)
+    cleaned = re.sub(r'[^가-힣A-Za-z0-9]+', '_', title or label)[:30]
+    return f"{name}_{label}_{cleaned}.hwpx"
 
 
 def _dst(ministry, title, out_path, doc_type):
@@ -985,11 +1005,18 @@ from .engine.report import _strip_existing_number, _simplify_numbers, _add_table
 
 
 def _norm_type(doc_type):
-    t = (doc_type or "auto").strip().lower().replace("-", "_")
+    t = letter_forms.normalize_name(doc_type or "auto")
     t = {"보고서": "report", "보도자료": "press_release", "press": "press_release", "자동": "auto",
          "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
-    if t not in DOC_TYPES + ("auto",): raise ValueError(f"doc_type은 'auto'·'report'·'press_release'·'official'·'civil_reply' 중 하나: {doc_type}")
-    return t
+    forms = letter_forms.current()
+    types = ("auto", *LABEL, *forms)
+    if t in types:
+        return t
+    for key, form in forms.items():
+        if t == letter_forms.normalize_name(form["label"]) or t in map(letter_forms.normalize_name, form.get("aliases", [])):
+            return key
+    choices = "·".join(repr(kind) for kind in types)
+    raise ValueError(f"doc_type은 {choices} 중 하나: {doc_type}")
 
 
 def _josa(word, pair="은/는"):
@@ -1030,7 +1057,7 @@ def _check_ministry(ministry, doc_type):
     if doc_type == "press_release":
         if ministry not in C.ministries():
             raise ValueError(f"보도자료는 기관 지정이 필요합니다(52개 중 하나, list_ministries 참고): {ministry or '(없음)'}")
-    elif doc_type != "civil_reply" and ministry and ministry not in ("공통",) and ministry not in C.ministries():
+    elif doc_type not in letter_forms.current() and ministry and ministry not in ("공통",) and ministry not in C.ministries():
         raise ValueError(f"지원하지 않는 기관: {ministry} (list_ministries 참고, 비우면 공통 서식)")
 
 
@@ -1403,8 +1430,11 @@ def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placehold
             PL.polish(ministry, doc, dst, log=lambda m: None, build=RP.compose, logo_path=logo_path or None, style=style, report_kind=report_kind)
         else:
             RP.compose(ministry, doc, dst, logo_path=logo_path or None, style=style, report_kind=report_kind)
-    elif doc_type in LETTER_TYPES:
-        compose_letter = O.compose_civil_reply if doc_type == "civil_reply" else O.compose
+    elif _is_letter(doc_type):
+        if doc_type == "official":
+            compose_letter = O.compose
+        else:
+            compose_letter = functools.partial(O.compose_civil_reply, label=_label(doc_type))
         # 날짜 정규화는 build_document에서 이미 완료 (s_for_md용)
         if polish:
             from .engine import polish as PL
@@ -1437,6 +1467,7 @@ def list_ministries() -> str:
 
 
 @_tool()
+@letter_forms.snapshot
 def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
     """기관·문서 종류별 서식 규칙값: 계층별 기호·기호 앞 공백·글꼴·크기·줄 간격, 계층 사이 빈 줄 크기,
     보고서는 제목 상자·표 머리 규칙 포함. ministry를 비우면 보고서 공통 규칙.
@@ -1444,7 +1475,7 @@ def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
     t = _norm_type(doc_type)
     if t == "auto": t = "report"
     _check_ministry(ministry, t)
-    if t in LETTER_TYPES:
+    if _is_letter(t):
         r = O._common()
         r.pop("_설명", None)
         return r
@@ -1509,6 +1540,7 @@ def _number_official_body_for_md(s):
 
 
 @_tool()
+@letter_forms.snapshot
 def build_document(structure: dict | str, doc_type: str = "", ministry: str = "", out_path: str = "",
                    logo_path: str = "", slogan_path: str = "", placeholder_contact: bool = True, polish: bool = False,
                    style: str = "standard", export_markdown: bool = False, report_kind: str = "standard",
@@ -1549,7 +1581,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
     t, s, w = check(structure, doc_type, style, ministry)
     # 기안문 날짜 정규화 (제7조⑤) — HWPX·마크다운 공통
-    if t in LETTER_TYPES:
+    if _is_letter(t):
         s = _normalize_official_dates(s)
     if t == "official":
         # 금액 한글 병기 경고 (제2조②) — 판정은 official._check_amount_needed 한 곳
@@ -1560,17 +1592,17 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
     if t == "press_release":
         s["kind"] = s.get("kind") or "보도자료"
-    result = {"hwpx": "", "doc_type": t, "문서종류": LABEL[t], "기관": ministry or "공통(미지정)", "warnings": w, "structure": s}
+    result = {"hwpx": "", "doc_type": t, "문서종류": _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
     _check_ministry(org, t)
     filename_org = org
-    if t == "civil_reply" and isinstance(s.get("org"), str):
+    if t in letter_forms.current() and isinstance(s.get("org"), str):
         filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s["org"]).strip(" .") or org
     dst = _dst(filename_org, s.get("title"), out_path, t)
     # table.title/caption 키를 caption 블록으로 변환 (모든 스타일)
     s = _convert_table_titles(s)
     render = s
-    if t == "civil_reply":
+    if t in letter_forms.current():
         inline_end = _civil_inline_end(s)
         if inline_end is not None:
             body = s["body"][:-1]
@@ -1579,8 +1611,8 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             render = {**s, "body": body}
     # 마크다운 export를 위한 변환본 준비
     if export_markdown:
-        s_for_md = render if t == "civil_reply" else _prepare_simplified_for_md(s, style)
-        if t in LETTER_TYPES:
+        s_for_md = render if t in letter_forms.current() else _prepare_simplified_for_md(s, style)
+        if _is_letter(t):
             s_for_md = _number_official_body_for_md(s_for_md)
     composed = None
     # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
@@ -1639,7 +1671,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
     doc_type: 'report' | 'press_release' | 'official'."""
     md_path = Path(hwpx_path).with_suffix(".md")
     # 간소화 모드: 엔진과 동일하게 번호 부여 후 변환
-    if style == "simplified" and doc_type not in LETTER_TYPES:
+    if style == "simplified" and not _is_letter(doc_type):
         s = _simplify_numbers(s)
         s = _add_table_numbers(s)
 
@@ -1680,7 +1712,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "ref":
                 lines.append(f"> ※ {b.get('text', '').strip()}")
             elif typ in ("p", "plain"):
-                prefix = b.get("text", "") if typ == "plain" or doc_type in LETTER_TYPES else ""
+                prefix = b.get("text", "") if typ == "plain" or _is_letter(doc_type) else ""
                 lines.append(f"{'  ' * level}{prefix}")
             elif typ == "caption":
                 lines.append(f"\n**{b.get('text', '').strip()}**\n")
@@ -1691,7 +1723,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "box":
                 for line in b.get("lines", []):
                     lines.append(f"> {line}")
-            elif typ == "lines" and doc_type in LETTER_TYPES:
+            elif typ == "lines" and _is_letter(doc_type):
                 lines.extend(b.get("lines") or [])
             elif typ == "appx_h":
                 lines.append(f"\n## {b.get('text', '').strip()}\n")
@@ -1715,7 +1747,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
     md_lines = []
     title = s.get("title", "").strip()
 
-    if doc_type in LETTER_TYPES:
+    if _is_letter(doc_type):
         # 기안문 마크다운: org, to, title, body, attachments, 결문
         org = s.get("org", "")
         to = s.get("to", "")
@@ -1725,7 +1757,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             md_lines.append(f"# {title}")
         md_lines.append(f"수신  {to}")
         via = s.get("via", "")
-        if via or doc_type == "civil_reply":
+        if via or doc_type in letter_forms.current():
             md_lines.append(f"(경유)  {via}")
         md_lines.append("")
         md_lines.extend(_blocks_to_md(s.get("body") or []))
@@ -1740,7 +1772,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
                 md_lines.append(f"붙임  1. {atts[0]}")
                 for i, a in enumerate(atts[1:], 2):
                     md_lines.append(f"      {i}. {a}" + ("  끝." if i == len(atts) else ""))
-        elif (not body_blocks and doc_type == "civil_reply") or (body_blocks and body_blocks[-1].get("type") == "table"):
+        elif (not body_blocks and doc_type in letter_forms.current()) or (body_blocks and body_blocks[-1].get("type") == "table"):
             md_lines.append("")
             md_lines.append("  끝.")
         else:
@@ -1785,7 +1817,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         # 시행/접수
         dn = s.get("doc_no") or {}
         contact = s.get("contact", {}) or {}
-        if doc_type == "civil_reply":
+        if doc_type in letter_forms.current():
             issue, receive, address, staff, contacts = O.civil_reply_footer(dn, contact)
             md_lines.extend((issue, receive, address, staff, contacts))  # HWPX 결문과 같은 순서
         else:
