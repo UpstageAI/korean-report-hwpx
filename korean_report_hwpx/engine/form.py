@@ -5,7 +5,9 @@ import tempfile
 import zipfile
 from bisect import bisect_right
 from collections import defaultdict
+from copy import copy
 from dataclasses import dataclass
+from io import BytesIO
 from unicodedata import east_asian_width
 
 from lxml import etree
@@ -157,19 +159,19 @@ def _inline(paragraph, location, fallback="본문"):
 def _table_slots(table, location, heights):
     cells = [cell for node in table.findall(f"{HP}tr/{HP}tc")
              if (cell := Cell.read(node)) is not None]
-    by_right = defaultdict(list)
-    by_bottom = defaultdict(list)
+    left_neighbors_by_col = defaultdict(list)
+    above_neighbors_by_row = defaultdict(list)
     for cell in cells:
         if cell.text and not MARKER.fullmatch(cell.text):
-            by_right[cell.col + cell.cols].append(cell)
-            by_bottom[cell.row + cell.rows].append(cell)
+            left_neighbors_by_col[cell.col + cell.cols].append(cell)
+            above_neighbors_by_row[cell.row + cell.rows].append(cell)
     for cell in cells:
         if cell.node.get("protect") == "1":
             continue
         pos = {**location, "row": cell.row, "col": cell.col}
         nodes = cell.blank_nodes()
-        left = [c for c in by_right[cell.col] if c.row < cell.row + cell.rows and cell.row < c.row + c.rows]
-        above = [c for c in by_bottom[cell.row] if c.col < cell.col + cell.cols and cell.col < c.col + c.cols]
+        left = [c for c in left_neighbors_by_col[cell.col] if c.row < cell.row + cell.rows and cell.row < c.row + c.rows]
+        above = [c for c in above_neighbors_by_row[cell.row] if c.col < cell.col + cell.cols and cell.col < c.col + c.cols]
         neighbors = left or above
         label = _label(neighbors[0].text, "표") if len(neighbors) == 1 else "표"
         if nodes and len(neighbors) == 1:
@@ -182,12 +184,13 @@ def _table_slots(table, location, heights):
 
 
 class Form:
-    def __init__(self, source):
-        self.source = source
+    def __init__(self, package_bytes: bytes):
+        """Parse an immutable snapshot of the input HWPX package."""
+        self._package_bytes = package_bytes
         self.slots = {}
         self.warnings = []
         try:
-            with zipfile.ZipFile(source) as package:
+            with zipfile.ZipFile(BytesIO(self._package_bytes)) as package:
                 infos = package.infolist()
                 names = package.namelist()
                 if (len(infos) > 4096 or len(names) != len(set(names))
@@ -265,17 +268,18 @@ class Form:
         try:
             with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
                 temporary = os.path.join(directory, "form.hwpx")
-                with zipfile.ZipFile(self.source) as source, zipfile.ZipFile(temporary, "w") as target:
+                with (zipfile.ZipFile(BytesIO(self._package_bytes)) as source,
+                      zipfile.ZipFile(temporary, "w") as target):
                     target.comment = source.comment
                     for info in source.infolist():
                         data = source.read(info)
                         if info.filename in changed:
                             data = etree.tostring(self.sections[info.filename].getroottree(),
                                                   encoding="UTF-8", xml_declaration=True)
-                        target.writestr(info, data)
+                        target.writestr(copy(info), data)
                 os.chmod(temporary, 0o600)
                 os.link(temporary, destination)
         except FileExistsError:
             raise ValueError("out_path가 이미 존재함. 새 HWPX 파일 이름을 지정하세요") from None
-        except (OSError, zipfile.BadZipFile):
+        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             raise ValueError("새 HWPX 파일을 저장할 수 없음") from None

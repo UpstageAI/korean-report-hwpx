@@ -8,7 +8,7 @@ from lxml import etree
 from fixtures.form_templates import make_forms
 
 from korean_report_hwpx import http_security
-from korean_report_hwpx.engine.form import HP
+from korean_report_hwpx.engine.form import HP, Form
 from korean_report_hwpx.server import fill_form, get_writing_guide, mcp, read_form
 
 SECTION = "Contents/section0.xml"
@@ -65,6 +65,26 @@ def test_fill_preserves_structure_and_reports_warnings(form_files, tmp_path):
         for node in root.iter(HP + "t"):
             node.text = None
     assert etree.tostring(before) == etree.tostring(after)
+
+
+def test_fill_uses_snapshot_if_input_changes_after_parsing(form_files, tmp_path, monkeypatch):
+    source = tmp_path / "source.hwpx"
+    original = form_files[0].read_bytes()
+    source.write_bytes(original)
+    field_id = fields(source)["성명 (필수)"]["id"]
+    fill = Form.fill
+
+    def fill_after_source_change(self, values, destination):
+        source.write_bytes(b"changed after parsing")
+        return fill(self, values, destination)
+
+    monkeypatch.setattr(Form, "fill", fill_after_source_change)
+    output = tmp_path / "filled.hwpx"
+    fill_form(str(source), {field_id: "신청인 이름"}, str(output))
+    with ZipFile(form_files[0]) as template, ZipFile(output) as result:
+        assert result.namelist() == template.namelist()
+        assert result.read("Contents/header.xml") == template.read("Contents/header.xml")
+        assert "신청인 이름" in result.read(SECTION).decode()
 
 
 def test_below_labels_overflow_and_default_unique_output(form_files, tmp_path, monkeypatch):

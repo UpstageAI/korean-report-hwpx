@@ -1861,42 +1861,46 @@ def _form_source(file):
         stream, info = http_security._open_regular(path.resolve(strict=True))
     except (OSError, RuntimeError, ValueError):
         raise ValueError("HWPX 입력 파일을 열 수 없음") from None
-    if info.st_size > F.PACKAGE_LIMIT:
-        stream.close()
+    try:
+        with stream:
+            if info.st_size > F.PACKAGE_LIMIT:
+                raise ValueError("HWPX 파일 크기 제한(64 MiB)을 초과함")
+            package_bytes = stream.read(F.PACKAGE_LIMIT + 1)
+    except OSError:
+        raise ValueError("HWPX 입력 파일을 읽을 수 없음") from None
+    if len(package_bytes) > F.PACKAGE_LIMIT:
         raise ValueError("HWPX 파일 크기 제한(64 MiB)을 초과함")
-    return path, stream
+    return path, package_bytes
 
 
 @_tool()
 def read_form(file: str) -> dict:
     """로컬 HWPX 서식의 표·본문을 읽어 채울 칸 목록(fields)과 warnings를 반환한다."""
-    _, stream = _form_source(file)
-    with stream:
-        return F.Form(stream).read()
+    _, package_bytes = _form_source(file)
+    return F.Form(package_bytes).read()
 
 
 @_tool()
 def fill_form(file: str, values: dict[str, str | bool | None], out_path: str = "") -> dict:
     """read_form의 ID에 문자열이나 체크박스용 true/false를 주어 새 HWPX를 만든다.
     out_path 생략 시 기본 저장 폴더에 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings."""
-    path, stream = _form_source(file)
-    with stream:
-        form = F.Form(stream)
-        if not isinstance(values, dict):
-            raise ValueError("values는 칸 ID와 값으로 구성된 객체여야 함")
-        name = f"{path.stem}_작성_{uuid4().hex[:12]}.hwpx"
-        destination = Path(out_path).expanduser() if out_path else out_dir() / name
-        if out_path and (destination.is_dir() or out_path.endswith(("/", os.sep))):
-            destination = destination / name
-        if not destination.suffix:
-            destination = destination.with_suffix(".hwpx")
-        if destination.suffix.lower() != ".hwpx":
-            raise ValueError("out_path는 .hwpx 파일이어야 함")
-        try:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            raise ValueError("저장 폴더를 만들 수 없음") from None
-        return form.fill(values, destination)
+    path, package_bytes = _form_source(file)
+    form = F.Form(package_bytes)
+    if not isinstance(values, dict):
+        raise ValueError("values는 칸 ID와 값으로 구성된 객체여야 함")
+    name = f"{path.stem}_작성_{uuid4().hex[:12]}.hwpx"
+    destination = Path(out_path).expanduser() if out_path else out_dir() / name
+    if out_path and (destination.is_dir() or out_path.endswith(("/", os.sep))):
+        destination = destination / name
+    if not destination.suffix:
+        destination = destination.with_suffix(".hwpx")
+    if destination.suffix.lower() != ".hwpx":
+        raise ValueError("out_path는 .hwpx 파일이어야 함")
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise ValueError("저장 폴더를 만들 수 없음") from None
+    return form.fill(values, destination)
 
 
 

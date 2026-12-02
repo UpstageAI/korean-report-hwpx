@@ -23,7 +23,7 @@ Changelog = "https://github.com/UpstageAI/korean-report-hwpx/blob/main/CHANGELOG
 korean-report-hwpx = "korean_report_hwpx.server:main"
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "lxml>=5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["korean_report_hwpx"]
