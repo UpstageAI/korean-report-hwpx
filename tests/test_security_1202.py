@@ -311,7 +311,8 @@ def test_xml_escapes_metadata_and_removes_invalid_characters():
     item = next(node for node in hpf.findall(".//{*}item") if node.get("id") == "id")
     assert item.get("href") == 'image"<&'
     assert item.get("media-type") == 'image/"<&'
-    xml = ElementTree.fromstring(f"<t>{compose.esc('가\x0b\x01<&나\ufffe')}</t>")
+    escaped = compose.esc("가\x0b\x01<&나\ufffe")
+    xml = ElementTree.fromstring("<t>" + escaped + "</t>")
     assert xml.text == "가<&나"
 
 
