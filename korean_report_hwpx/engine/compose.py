@@ -455,8 +455,11 @@ class Composer:
         return self.p(pp, [(self.char("맑은 고딕", 13.0, -2, True), f"< {t} >")])
 
     # ── 표 ──
-    def table(self, rows, head=None):
+    def table(self, rows, head=None, *, plain_text=None, cell_segments=None):
         rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), str(c)) for c in r] for r in rows]
+        source_rows = rows
+        if plain_text is not None:
+            rows = [[plain_text(c) for c in r] for r in rows]
         if head is None: head = len(rows) > 1 and all(len(c.replace("\n", "")) <= 12 for c in rows[0]) and not all(len(r[0]) <= 8 and len(r) == 2 and len(r[1]) > 20 for r in rows)
         label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
         ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
@@ -561,7 +564,15 @@ class Composer:
                 else:
                     align = "CENTER"
                 lines = v.split("\n") or [""]
-                ps = "".join(self.p(self.para_pr(align, 130), [(cp, ln)]) for ln in lines)
+                if cell_segments is None:
+                    ps = "".join(self.p(self.para_pr(align, 130), [(cp, ln)]) for ln in lines)
+                else:
+                    source = source_rows[ri]
+                    lines = (source[ci] if ci < len(source) else "").split("\n")
+                    font = th.get("font") or "맑은 고딕"
+                    pt = tpt if is_head else min(tpt, 11.0)
+                    ps = "".join(self.p(self.para_pr(align, 130), cell_segments(ln, cp, font, pt, -2))
+                                 for ln in lines)
                 cw = ws[ci]
                 tcs.append((ps, cw, hb if is_head else bb, ci, cell_h))
             cells_xml = "".join(X.tc_xml(bf, ps, ci, ri, cw, cell_h, X.TBL_MARGIN, header=1 if (head and ri == 0) else 0, has_margin=0)   # 모든 행 동일 셀 여백

@@ -228,6 +228,7 @@ CIVIL_REPLY_RULES = """[민원 회신문 — doc_type="civil_reply"]
 - 이 회신이 처분을 통지하면 is_disposition=true, 민원 내용을 거부하면 is_refusal=true를 준다. 처분에는 행정심판·행정소송 가능 여부, 청구 기관·방법과 기간을 확인해 적는다(행정절차법 제26조, 행정심판법 제58조).
 - 일반적인 행정심판 기간은 처분을 안 날부터 90일, 처분일부터 180일이다(행정심판법 제27조). 취소소송은 원칙적으로 안 날부터 90일, 처분일부터 1년이다(행정소송법 제20조). 특별법·예외 및 기산점을 확인한 문구를 role=appeal 블록에 적는다.
 - body의 type=l1, l2, l3는 각각 1., 가., 1)로 번호를 붙인다. 금액은 금113,560원(금일십일만삼천오백육십원)처럼 적는다.
+- 핵심 문구는 **굵게** 가능(한 문단 1~2곳)
 - end_mark에 "끝."을 입력한다. 생성기는 본문 끝 또는 마지막 붙임에 "끝."을 한 번 배치한다. 원고 본문의 마지막 문장과 띄어 쓴 "끝."도 인식한다."""
 
 SCHEMA["civil_reply"] = {
@@ -323,6 +324,7 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
 TEXT_TYPES = ("h", "l1", "l2", "l3", "note", "ref", "p", "plain", "caption")
 ALL_TYPES = TEXT_TYPES + ("table", "box", "image")
 LEAD = re.compile(r"^[\s\u3000]*(?:(?![○〇]{2})[○〇ㅇ◦∘•●·‧*]+[\s\u3000]+|[\-‐–—―]+[\s\u3000]*|[□■◆◇❍▪▶►☞※]+[\s\u3000]*)+")   # ○○부 같은 가림 표기(○ 2개 이상)는 남김
+LETTER_LEAD = re.compile(LEAD.pattern.replace("●·‧*", "●·‧"))
 DASH = re.compile(r"[‐–—―]")
 VERB_END = re.compile(r"(니다|했다|한다|이다|된다|있다|없다|였다|밝혔다)\.?\s*(붙임\s?\d+|참고\s?\d+)?\s*$")
 
@@ -350,8 +352,10 @@ def _normalize(structure, t):
     elif len(s["title"]) > 40: w.append(f"제목이 깁니다({len(s['title'])}자) — 40자 안쪽 권장(긴 제목은 두 줄·축소됨)")
     s.setdefault("body", [])
     if not s["body"]: w.append("body가 비어 있음")
-    text_types = TEXT_TYPES + ("l4", "l5", "l6") if t == "civil_reply" else TEXT_TYPES
-    all_types = text_types + ("table", "lines") if t == "civil_reply" else ALL_TYPES
+    letter = t in LETTER_TYPES
+    text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
+    all_types = text_types + ("table", "lines") if letter else ALL_TYPES
+    lead_pattern = LETTER_LEAD if letter else LEAD
     for where, b in _walk(s):
         if not isinstance(b, dict):
             raise ValueError(_block_shape_error(where, b, t))
@@ -362,7 +366,7 @@ def _normalize(structure, t):
             if not isinstance(txt, str) or not txt.strip(): w.append(f"{where}: text가 비어 있음"); continue
             new = DASH.sub("-", txt)
             if typ not in ("caption",):
-                stripped = LEAD.sub("", new) if typ != "h" else new.strip()
+                stripped = lead_pattern.sub("", new) if typ != "h" else new.strip()
                 if stripped != new.strip(): w.append(f"{where}: 앞 기호·공백 제거함('{txt[:8]}…') — text에 기호를 넣지 말 것")
                 new = stripped
             b["text"] = new.strip()
@@ -857,12 +861,34 @@ def _civil_inline_end(s):
     return None
 
 
+_LETTER_MARKDOWN = (
+    ("제목 (#)", re.compile(r"^[^\S\n]*#{1,6}(?=\s|$)", re.MULTILINE)),
+    ("목록 (- )", re.compile(r"^[^\S\n]*-[^\S\n]+", re.MULTILINE)),
+    ("링크 ([…](…))", re.compile(r"\[[^\]\n]+\]\([^\n]+?\)")),
+)
+
+
+def _letter_markdown_warnings(value, path=""):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from _letter_markdown_warnings(child, f"{path}.{key}" if path else key)
+    elif isinstance(value, list):
+        for i, child in enumerate(value):
+            yield from _letter_markdown_warnings(child, f"{path}[{i}]")
+    elif isinstance(value, str):
+        for label, pattern in _LETTER_MARKDOWN:
+            if pattern.search(value):
+                yield f"{path}: 마크다운 {label} 표시를 일반 문장으로 바꾸세요"
+
+
+
 def check(structure, doc_type="report", style="standard", ministry=""):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
     s, w = _normalize(structure, t)
     if t in LETTER_TYPES:
         _validate_official(s, required=t == "official")
+        w.extend(_letter_markdown_warnings(structure))
     if t == "civil_reply":
         return t, s, w + _civil_reply_checks(s)
     w = w + _style_warnings(s, t, style)
@@ -1669,7 +1695,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "ref":
                 lines.append(f"> ※ {b.get('text', '').strip()}")
             elif typ in ("p", "plain"):
-                prefix = b.get("text", "") if typ == "plain" or doc_type == "civil_reply" else ""
+                prefix = b.get("text", "") if typ == "plain" or doc_type in LETTER_TYPES else ""
                 lines.append(f"{'  ' * level}{prefix}")
             elif typ == "caption":
                 lines.append(f"\n**{b.get('text', '').strip()}**\n")
@@ -1680,7 +1706,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "box":
                 for line in b.get("lines", []):
                     lines.append(f"> {line}")
-            elif typ == "lines" and doc_type == "civil_reply":
+            elif typ == "lines" and doc_type in LETTER_TYPES:
                 lines.extend(b.get("lines") or [])
             elif typ == "appx_h":
                 lines.append(f"\n## {b.get('text', '').strip()}\n")
