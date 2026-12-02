@@ -16,6 +16,7 @@
 import json
 import os
 import re
+from uuid import uuid4
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
@@ -24,6 +25,7 @@ from . import __version__, http_security
 from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
+from .engine import form as F
 from .engine import compose as C
 from .engine import report as RP
 from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
@@ -40,6 +42,7 @@ mcp = MCPServer(
     "korean-report-hwpx", title="Korean Government Documents (공문서 HWPX — 보고서·보도자료·기안문·민원 회신문)", version=__version__,
     instructions="사용자가 '보도자료', '보도참고자료', '설명자료', '해명자료', '보고서', '기안문', '민원 회신문', 'HWPX', '한글' 파일을 원할 때 쓴다. "
                  "파이썬 등으로 HWPX를 직접 만들지 말고 이 도구를 쓴다. 외부 API 없이 로컬에서 동작한다. "
+                 "기관·법령 별지 HWPX 서식은 read_form → get_writing_guide(doc_type='form') → fill_form 순서로 채운다. "
                  "보도자료 순서: get_writing_guide(doc_type='press_release', ministry=기관) → draft_press_structure(사실 메모 → 구조 초안) → 문장 다듬기 → check_structure → build_document. "
                  "일반 순서: get_writing_guide로 작성 규칙과 구조 스키마 확인 → 원고를 구조 JSON으로 정리 → (선택) check_structure → build_document. "
                  "결과의 warnings가 있으면 구조를 고쳐 다시 build_document. "
@@ -266,7 +269,18 @@ ONE_PAGE_RULES = """[1쪽 보고서] 사용자가 "1쪽", "한 장", "1페이지
 - 1쪽 보고서는 줄이는 문서가 아니라 꽉 채우는 문서다 — '본문이 1쪽을 넘음' 경고가 나오면 항목을 단순 삭제하지 말고, 본문은 핵심 수치·표로 압축하고 세부는 주요 내용마다 붙임으로 옮긴다.
 - 기관 서식(예: 행정안전부)은 □ 항목 전체가 제목 서체(HY헤드라인M, 굵게 보임)로 찍히는 규칙이라 **…** 키워드 강조가 드러나지 않는다. 키워드 강조만 원하면 ministry를 비워 공통 서식으로 만든다."""
 
+FORM_GUIDE = """[기관·법령 HWPX 서식 작성]
+- read_form으로 칸 ID와 라벨·위치·글자 수 여유를 확인한 뒤 fill_form에 ID별 값을 넘긴다.
+- 원문 서식 문구와 항목 순서를 유지하고 빈칸에 들어갈 내용만 작성한다.
+- 날짜와 금액은 서식에 인쇄된 형식과 단위를 우선한다. 별도 지정이 없으면 날짜는 2026. 12. 2., 금액은 10,000원처럼 쓴다. 한글 금액 병기가 요구되면 서식의 지시를 따른다.
+- 개인정보 칸은 비워 두거나 예시·연습용 문서라면 가명을 쓴다. 확인되지 않은 값은 만들지 않는다.
+- 체크할 칸은 true를 주고, 체크하지 않을 칸은 생략하거나 false를 준다.
+- 필수 칸과 글자 수 경고를 확인하고 저장한 새 파일을 한글에서 열어 배치를 확인한다."""
+
+
 def guide_text(doc_type="report", ministry=None, style="standard"):
+    if (doc_type or "").strip().lower() == "form":
+        return FORM_GUIDE
     t = _norm_type(doc_type)
     parts = [CHOOSE, COMMON_RULES]
     if t in ("report", "auto"): parts.append(REPORT_RULES); parts.append(ONE_PAGE_RULES)
@@ -286,10 +300,14 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard") -> dict:
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
     보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 기관별 가상 예시를 함께 준다.
-    doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
+    doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'form'(기관·법령 HWPX 서식 채우기) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
+    if (doc_type or "").strip().lower() == "form":
+        return {"guide": FORM_GUIDE, "style": style,
+                "schema": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "null"]}},
+                "example_form": {"section0.table0.row0.col1": "가상 신청인"}}
     t = _norm_type(doc_type)
     out = {"guide": guide_text(t, ministry or None, style), "schema": SCHEMA, "style": style}
     if t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
@@ -309,6 +327,8 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
 @mcp.prompt(name="writing_guide", title="공문서 작성 규칙")
 def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     """원고를 보고서·보도자료·기안문·민원 회신문 구조로 정리할 때의 작성 규칙과 구조 예시."""
+    if (doc_type or "").strip().lower() == "form":
+        return FORM_GUIDE
     t = _norm_type(doc_type)
     if t == "press_release":
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
@@ -1826,6 +1846,58 @@ def build_from_structure(structure: dict | str, doc_type: str = "", ministry: st
                          style: str = "standard", export_markdown: bool = False, report_kind: str = "standard", target_pages: int = 0) -> dict:
     """build_document와 같다(별칭). structure는 JSON 문자열로 줘도 된다."""
     return build_document(structure, doc_type, ministry, out_path, logo_path, slogan_path, placeholder_contact, polish, style, export_markdown, report_kind, target_pages)
+
+
+
+def _form_source(file):
+    path = Path(file).expanduser()
+    if path.suffix.lower() == ".hwp":
+        raise ValueError("구형 HWP는 한글에서 ‘다른 이름으로 저장 → HWPX’로 변환한 뒤 입력하세요")
+    if path.suffix.lower() != ".hwpx":
+        raise ValueError("입력 파일은 .hwpx여야 함")
+    if http_security.current_http.get() is not None:
+        raise ValueError("서식 도구는 로컬 stdio에서 사용할 수 있음")
+    try:
+        stream, info = http_security._open_regular(path.resolve(strict=True))
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("HWPX 입력 파일을 열 수 없음") from None
+    if info.st_size > F.PACKAGE_LIMIT:
+        stream.close()
+        raise ValueError("HWPX 파일 크기 제한(64 MiB)을 초과함")
+    return path, stream
+
+
+@_tool()
+def read_form(file: str) -> dict:
+    """로컬 HWPX 서식의 표·본문을 읽어 채울 칸 목록(fields)과 warnings를 반환한다."""
+    _, stream = _form_source(file)
+    with stream:
+        return F.Form(stream).read()
+
+
+@_tool()
+def fill_form(file: str, values: dict[str, str | bool | None], out_path: str = "") -> dict:
+    """read_form의 ID에 문자열이나 체크박스용 true/false를 주어 새 HWPX를 만든다.
+    out_path 생략 시 기본 저장 폴더에 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings."""
+    path, stream = _form_source(file)
+    with stream:
+        form = F.Form(stream)
+        if not isinstance(values, dict):
+            raise ValueError("values는 칸 ID와 값으로 구성된 객체여야 함")
+        name = f"{path.stem}_작성_{uuid4().hex[:12]}.hwpx"
+        destination = Path(out_path).expanduser() if out_path else out_dir() / name
+        if out_path and (destination.is_dir() or out_path.endswith(("/", os.sep))):
+            destination = destination / name
+        if not destination.suffix:
+            destination = destination.with_suffix(".hwpx")
+        if destination.suffix.lower() != ".hwpx":
+            raise ValueError("out_path는 .hwpx 파일이어야 함")
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise ValueError("저장 폴더를 만들 수 없음") from None
+        return form.fill(values, destination)
+
 
 
 def main():

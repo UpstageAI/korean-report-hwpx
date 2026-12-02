@@ -8,7 +8,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [한국어](README.md)
 
-**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 7 tools; nothing leaves your machine and no API key is needed.
+**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 9 tools; nothing leaves your machine and no API key is needed.
 
 > Output is a draft — check it in Hangul before use. This server sends nothing anywhere.
 
@@ -83,8 +83,14 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 
 ---
 
+## Fill an agency or statutory form
+
+Supply a local HWPX form to fill it in its original layout. Use `read_form(file)` to identify the fields, `get_writing_guide(doc_type="form")` for drafting guidance, and `fill_form(file, values, out_path)` to save a new file. Pass strings for text and booleans for checkboxes, keyed by field ID. The output path is optional.
+
+The result includes the new path, filled and remaining field IDs, and warnings for estimated overflow or missing fields marked as required. The form tools run over local stdio. To use a legacy HWP file, open it in Hangul and save it as HWPX first.
+
 <details>
-<summary><b>Tools (7)</b></summary>
+<summary><b>Tools (9)</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -95,6 +101,8 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 | `build_from_structure` | Alias of `build_document` (former name, same arguments) |
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
+| `read_form` | Find blank table cells, inline placeholders and checkboxes in a local HWPX form |
+| `fill_form` | Fill fields by ID and save a new HWPX, returning filled and remaining IDs and warnings |
 
 </details>
 

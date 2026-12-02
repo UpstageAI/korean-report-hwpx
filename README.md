@@ -8,7 +8,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [English](README-EN.md)
 
-**공무원 공문서(보고서·보도자료·기안문)를 기관 서식 HWPX로.** 쓰고 있는 AI(Claude·ChatGPT 등)가 메모·초안을 공문서 구조로 정리하면, 이 서버가 작성 규칙을 알려 주고 구조를 점검한 뒤 52개 중앙행정기관의 서식 규칙값으로 한글(HWPX) 파일을 그립니다. 서식은 정책브리핑 보도자료 2,670건 조사로 정한 값입니다. 도구 7개, 외부 전송 없음·API 키 불필요 — 모든 처리는 설치한 컴퓨터 안에서 끝납니다.
+**공무원 공문서(보고서·보도자료·기안문)를 기관 서식 HWPX로.** 쓰고 있는 AI(Claude·ChatGPT 등)가 메모·초안을 공문서 구조로 정리하면, 이 서버가 작성 규칙을 알려 주고 구조를 점검한 뒤 52개 중앙행정기관의 서식 규칙값으로 한글(HWPX) 파일을 그립니다. 서식은 정책브리핑 보도자료 2,670건 조사로 정한 값입니다. 도구 9개, 외부 전송 없음·API 키 불필요 — 모든 처리는 설치한 컴퓨터 안에서 끝납니다.
 
 > 결과물은 초안입니다. 한글에서 확인한 뒤 쓰세요. 이 서버는 원고를 외부로 보내지 않습니다.
 
@@ -83,8 +83,14 @@ AI에게 평소처럼 말하면 됩니다. 도구 이름을 몰라도 됩니다.
 
 ---
 
+## 기관·법령 서식 채우기
+
+기관·법령 별지서식을 HWPX로 넣으면 그 형식대로 채울 수 있습니다. 로컬에서 `read_form(file)`로 표·본문의 칸 ID를 확인하고 `get_writing_guide(doc_type="form")`의 규칙에 맞춰 값을 작성한 뒤 `fill_form(file, values, out_path)`을 호출합니다. `values`는 칸 ID를 키로 하며 텍스트는 문자열, 체크박스는 `true` 또는 `false`를 받습니다. `out_path`는 생략할 수 있습니다.
+
+결과에는 새 파일 경로, 채운 칸, 남은 칸, 글자 수 추정치 초과 및 필수 칸 누락 경고가 담깁니다. 입력은 로컬 stdio의 HWPX 파일을 지원합니다. 구형 HWP는 한글의 **다른 이름으로 저장 → HWPX**로 변환한 뒤 사용하세요.
+
 <details>
-<summary><b>도구 (7개)</b></summary>
+<summary><b>도구 (9개)</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -95,6 +101,8 @@ AI에게 평소처럼 말하면 됩니다. 도구 이름을 몰라도 됩니다.
 | `build_from_structure` | `build_document`의 별칭(이전 이름, 인자 같음) |
 | `list_ministries` | 지원 기관과 문서 종류별 지원 여부(보고서: 기관 규칙/공통 규칙, 보도자료: 본문 방식, 기안문: 공통 서식) |
 | `get_rules` | 기관·문서 종류별 서식 규칙값(계층별 기호·글꼴·크기·내어쓰기·빈 줄, 제목 상자·표 머리, 기안문은 rules_official/_공통.json) |
+| `read_form` | HWPX 표의 빈 칸과 본문의 괄호·밑줄·체크박스에서 칸 ID, 라벨, 위치, 예상 글자 수 여유를 찾는다 |
+| `fill_form` | 칸 ID별 값을 채워 새 HWPX를 만든다. 채운 칸·남은 칸·경고와 저장 경로를 반환한다 |
 
 </details>
 
