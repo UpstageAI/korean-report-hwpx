@@ -223,15 +223,21 @@ class OfficialComposer(Composer):
 
         single_top = not self.CIVIL_REPLY and sum(1 for b in (self.doc.get("body") or []) if b.get("type") == "l1") == 1
 
+        levels = {"l1": 0, "l2": 1, "l3": 2, "l4": 3, "l5": 4, "l6": 5}
+
         def _process(blocks):
-            for b in blocks:
+            for i, b in enumerate(blocks):
                 typ = b.get("type")
-                if typ in ("l1", "l2", "l3", "l4", "l5", "l6"):
-                    lvl_map = {"l1": 0, "l2": 1, "l3": 2, "l4": 3, "l5": 4, "l6": 5}
-                    lvl = lvl_map[typ]
+                if typ in levels:
+                    lvl = levels[typ]
                     text = _strip_existing_number(b.get("text", ""))
                     prefix = "" if (lvl == 0 and single_top) else _번호(lvl)   # 항목이 하나뿐이면 번호 없이
                     left = _왼쪽들여쓰기(lvl)
+                    next_type = blocks[i + 1].get("type") if i + 1 < len(blocks) else None
+                    # 번호가 있는 짧은 제목 다음의 하위 항목 또는 설명을 같은 쪽에 둔다.
+                    short_heading = len(plain_body_text(text)) <= 35 and not text.rstrip().endswith((".", "?", "!"))
+                    has_explanation = next_type in ("p", "plain", "lines", "table") or levels.get(next_type, -1) > lvl
+                    keep = bool(b.get("body")) or (short_heading and has_explanation)
                     if prefix:
                         # 번호 뒤 탭 + 내어쓰기 H = 2C(한글 2자)로 둘째 줄을 항목 내용 첫 글자에 맞춤
                         # <hp:tab>은 <hp:t> 자식 요소로 raw 삽입(esc 시 &lt;로 깨짐)
@@ -241,10 +247,10 @@ class OfficialComposer(Composer):
                         tab_xml = f'<hp:tab width="{tab_w}" leader="0" type="1"/>'
                         prefix_xml = prefix_no_space + tab_xml
                         tab_id = self._tabs_pr([H])
-                        pp = self.para_pr("JUSTIFY", line, indent=-H, left=left, word=False, tab_ids=[tab_id])
+                        pp = self.para_pr("JUSTIFY", line, indent=-H, left=left, keep=keep, tab_ids=[tab_id])
                     else:
                         prefix_xml = ""
-                        pp = self.para_pr("JUSTIFY", line, indent=0, left=0, word=False)
+                        pp = self.para_pr("JUSTIFY", line, indent=0, left=0, keep=keep)
                     cp = self.char(font, pt)
                     segments = self._body_segments(text.lstrip(), cp, font, pt, keep_tail=True)
                     if prefix_xml and segments[0][0] != cp:
@@ -272,7 +278,7 @@ class OfficialComposer(Composer):
                     out.append(self._body_paragraph(pp, f"< {cap} >", "맑은 고딕", min(13.0, pt), -2, bold=True))
                 elif typ == "h":
                     txt = b.get("text", "")
-                    pp = self.para_pr("JUSTIFY", line, keep=True, word=False)
+                    pp = self.para_pr("JUSTIFY", line, keep=True)
                     out.append(self._body_paragraph(pp, txt, font, pt, bold=True))
                 elif typ in ("p", "plain"):
                     txt = b.get("text", "")
@@ -314,9 +320,7 @@ class OfficialComposer(Composer):
     # ── 붙임 ──
 
     def _붙임(self, atts):
-        """붙임 표시. 1개면 "붙임{label_gap}명칭{gap}끝."(탭 없음, 내어쓰기 −3C),
-        2개 이상이면 첫 문단 "붙임{label_gap}1.{tab}명칭", 이어짐 " {tab}2.{tab}명칭",
-        마지막 문단 끝에 "{gap}끝." 포함. 내어쓰기 −5C, 탭 위치 3C·5C."""
+        """붙임 번호와 명칭의 시작 위치를 각각 맞추고 마지막 줄에 끝을 붙인다."""
         out = []
         label = self._att.get("label", "붙임")
         gap = self._att.get("label_gap", "  ")
@@ -324,7 +328,6 @@ class OfficialComposer(Composer):
         first_num = max(1, numbered_from - 1)
         pt = float(self._body.get("pt", 15.0))
         char_w = int(pt * X.PT)
-        H = 2 * char_w
         font = self._body.get("font", "휴먼명조")
         line = int(self._body.get("line", 160))
         cp = self.char(font, pt)
@@ -332,37 +335,30 @@ class OfficialComposer(Composer):
         end_txt = self._end.get("text", "끝.")
 
         def _글자폭(t):
-            return int(pt * X.PT * (0.55 * sum(1 for ch in t if ord(ch) < 0x3000) + 1.0 * sum(1 for ch in t if ord(ch) >= 0x3000)))
+            return int(pt * X.PT * (0.5 * sum(1 for ch in t if ord(ch) < 0x3000) + 1.0 * sum(1 for ch in t if ord(ch) >= 0x3000)))
 
         if len(atts) == 1:
             # 탭 없음, 내어쓰기 −3char_w(붙임 라벨 2자 + 띄움 1자 = 3char_w 지점)
-            pp = self.para_pr("JUSTIFY", line, indent=-3 * char_w, left=0, word=False)
+            pp = self.para_pr("JUSTIFY", line, indent=-3 * char_w, left=0)
             txt = f"{label}{gap}{atts[0]}{end_gap}{end_txt}"
             out.append(self.p(pp, [(cp, txt)]))
             끝표시_포함 = True
         else:
-            # 탭 모양: 위치 3char_w·5char_w (문단 왼쪽 여백 기준)
-            tab_id = self._tabs_pr([3 * char_w, 5 * char_w])
-            pp = self.para_pr("JUSTIFY", line, indent=-5 * char_w, left=0, word=False, tab_ids=[tab_id])
-            # 첫 문단: "붙임{label_gap}1.{tab}명칭"
-            first_prefix = f"{label}{gap}{first_num}."
-            first_num_w = _글자폭(first_prefix)
-            first_tab = f'<hp:tab width="{max(100, H - first_num_w)}" leader="0" type="1"/>'
-            first_text = first_prefix + first_tab + C.esc(atts[0])
-            out.append(X.para_xml(pp, X.run_xml(cp, f"<hp:t>{first_text}</hp:t>")))
-            # 이어지는 문단: "{tab}{번호}.{tab}명칭" (앞 탭으로 3C, 번호, 뒤 탭으로 5C)
-            for idx, a in enumerate(atts[1:]):
-                i = numbered_from + idx
-                is_last = (idx == len(atts) - 2)
-                num = f"{i}."
-                num_w = _글자폭(num)
-                t1 = f'<hp:tab width="{H}" leader="0" type="1"/>'
-                t2 = f'<hp:tab width="{max(100, H - num_w)}" leader="0" type="1"/>'
-                if is_last:
-                    txt = t1 + num + t2 + C.esc(a) + C.esc(end_gap + end_txt)
-                else:
-                    txt = t1 + num + t2 + C.esc(a)
-                out.append(X.para_xml(pp, X.run_xml(cp, f"<hp:t>{txt}</hp:t>")))
+            label_text = f"{label}{gap}"
+            number_x = _글자폭(label_text)
+            last_num = numbered_from + len(atts) - 2
+            number_space = max(2 * char_w, _글자폭(f"{last_num}. "))
+            name_x = number_x + number_space
+            first_pp = self.para_pr("JUSTIFY", line, indent=-name_x, tab_ids=[self._tabs_pr([name_x])])
+            next_pp = self.para_pr("JUSTIFY", line, indent=-number_space, left=number_x,
+                                   tab_ids=[self._tabs_pr([number_space])])
+            for idx, attachment in enumerate(atts):
+                num = f"{first_num if idx == 0 else numbered_from + idx - 1}."
+                prefix = C.esc(label_text) if idx == 0 else ""
+                tab = f'<hp:tab width="{number_space - _글자폭(num)}" leader="0" type="1"/>'
+                tail = end_gap + end_txt if idx == len(atts) - 1 else ""
+                out.append(X.para_xml(first_pp if idx == 0 else next_pp,
+                                      X.run_xml(cp, f"<hp:t>{prefix}{num}{tab}{C.esc(attachment + tail)}</hp:t>")))
             끝표시_포함 = True
         return out, 끝표시_포함
 
@@ -391,7 +387,7 @@ class OfficialComposer(Composer):
     # ── 결문 ──
 
     def _결문(self):
-        out = []
+        sender_paras = []
         sender = self.doc.get("sender", "")
         to = self.doc.get("to", "")
         recipients = self.doc.get("recipients") or []
@@ -402,9 +398,12 @@ class OfficialComposer(Composer):
         # 1. sender 가운데 정렬 큰 글씨
         # 실제 sender 규칙: _공통.json의 sender 키
         snd = self.R.get("sender", self._org_r)
-        cp = self.ch({"font": snd.get("font"), "pt": float(snd.get("pt")), "bold": False})
-        pp = self.para_pr("CENTER", 100, prev=int(snd.get("before_pt", 20.0) * X.PT), keep=True)
-        out.append(self.p(pp, [(cp, sender)]))
+        sender_pt = float(snd["pt"])
+        before = int(snd.get("before_pt", 20.0) * X.PT)
+        cp = self.ch({"font": snd.get("font"), "pt": sender_pt, "bold": False})
+        pp = self.para_pr("CENTER", 100, prev=before, keep=True)
+        sender_paras.append(self.p(pp, [(cp, sender)]))
+        sender_height = before + int(sender_pt * X.PT)
 
         # 2. to가 "수신자 참조"면 수신자란
         if to == "수신자 참조":
@@ -414,12 +413,12 @@ class OfficialComposer(Composer):
             txt = f"{lbl}{g}{sep.join(recipients)}"
             pt = float(self._body.get("pt", 15.0))
             font = self._body.get("font", "휴먼명조")
-            pp2 = self.para_pr("JUSTIFY", int(self._body.get("line", 160)))
-            out.append(self.p(pp2, [(self.char(font, pt), txt)]))
+            line = int(self._body.get("line", 160))
+            pp2 = self.para_pr("JUSTIFY", line, keep=True)
+            sender_paras.append(self.p(pp2, [(self.char(font, pt), txt)]))
+            sender_height += int(pt * X.PT * line / 100)
 
-        # 3~6. 결재란·협조자·시행/접수·주소·연락처를 테두리 있는 표 하나로 (별지 제1호서식 결문 틀, Claude 10-14)
-        out.append(self._결문표(approval, doc_no, contact))
-        return out
+        return [self._결문표(approval, doc_no, contact, "".join(sender_paras), sender_height)]
 
     def _가로선(self, width="0.12 mm", height=80):
         """가로선 한 줄(아래 변만 있는 1칸 표). 별지 제1호서식의 두문 아래·결문 아래 선."""
@@ -428,8 +427,8 @@ class OfficialComposer(Composer):
         cell = self.cell(0, 0, W, height, self.p(self.para_pr("LEFT", 100), [(self.char("바탕", 2.0), "")]), bf, margin=X.NO_MARGIN)
         return self._표블록([cell], 1, 1, W, height, bf)
 
-    def _결문표(self, approval, doc_no, contact):
-        """별지 제1호서식 결문: 회색 구분선 → 기안자·검토자·결재권자(직위·서명) 한 줄 → 협조자 → 시행 | 접수 → 우 주소 / 홈페이지 →
+    def _결문표(self, approval, doc_no, contact, sender_paras, sender_height):
+        """별지 제1호서식 결문: 발신명의 → 회색 구분선 → 기안자·검토자·결재권자(직위·서명) 한 줄 → 협조자 → 시행 | 접수 → 우 주소 / 홈페이지 →
         전화번호 팩스번호 / 전자우편 / 공개 구분 → 아래 가로선. 격자 없이 줄글(칸 선 없음), 값은 rules_official."""
         fl, ap = self._foot, self._appr
         cp = self.char(fl.get("font", "맑은 고딕"), float(fl.get("pt", 11.0)))
@@ -451,14 +450,26 @@ class OfficialComposer(Composer):
         names = [drafter.get("name", "") or ""] + [r.get("name", "") or "" for r in reviewers] + [approver.get("name", "") or ""]
         if self.CIVIL_REPLY and not reviewers:
             names.insert(1, "")
-        k = max(1, len(titles)); w = W // k
+        k = len(titles)
+        approval_pt = float(ap.get("pt", 11.0))
+        font_widths = C.WIDTHS.get(ap.get("font", "맑은 고딕")) or C.WIDTHS["바탕"]
+        labels = [f"{t}  {n}".strip() for t, n in zip(titles, names)]
+        needs = [C.F.width(label, approval_pt, 0, 100, font_widths) + 2 * X.CELL_MARGIN
+                 for label in labels]
+        if sum(needs) <= W:
+            widths = [int(need + (W - sum(needs)) / k) for need in needs]
+        else:
+            widths = [int(W * need / sum(needs)) for need in needs]
+        widths[-1] += W - sum(widths)
         h1 = int(float(fl.get("pt", 11.0)) * X.PT * 1.5) + 200
-        rows, H, r = [], 0, 0
+        # 발신명의·수신자 참조까지 같은 표에 넣어 쪽 경계에서 결문과 분리되지 않게 한다.
+        rows = [self.cell(0, 0, W, sender_height, sender_paras, none, colspan=k, margin=X.NO_MARGIN)]
+        H, r = sender_height, 1
         # 회색 구분선(서식의 굵은 회색 띠)
         bar_h = int(2.2 * C.HU_MM)
         rows.append(self.cell(0, r, W, bar_h, self.p(self.para_pr("LEFT", 100), [(self.char("바탕", 2.0), "")]), self.border_sides((), fill="#BFBFBF"), colspan=k, margin=X.NO_MARGIN)); H += bar_h; r += 1
         # 기안자·검토자·결재권자: 직위 (서명은 성명이 있으면 뒤에)
-        rows.append("".join(self.cell(i, r, w, h1, para(f"{t}  {n}".rstrip(), cpa), none) for i, (t, n) in enumerate(zip(titles, names)))); H += h1; r += 1
+        rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
         coords = approval.get("coordinators", [])
         coord_titles = [c.get("title", "") for c in coords]
         if self.CIVIL_REPLY:
@@ -474,8 +485,10 @@ class OfficialComposer(Composer):
             cnt = (f"{fl.get('phone', '전화번호')} {contact.get('phone', '')}  {fl.get('fax', '팩스번호')} {contact.get('fax', '')}"
                    f"{fl.get('sep', '  /  ')}{contact.get('email', '')}{fl.get('sep', '  /  ')}{contact.get('disclosure', '')}")
         if recv:
-            half = max(1, k // 2)
-            rows.append(self.cell(0, r, w * half, h1, para(issue), none, colspan=half) + self.cell(half, r, W - w * half, h1, para(recv), none, colspan=k - half))
+            split = min(k - 1, (k + 1) // 2) if self.CIVIL_REPLY else k // 2
+            issue_width = sum(widths[:split])
+            rows.append(self.cell(0, r, issue_width, h1, para(issue), none, colspan=split)
+                        + self.cell(split, r, W - issue_width, h1, para(recv), none, colspan=k - split))
         else:
             rows.append(self.cell(0, r, W, h1, para(issue), none, colspan=k))
         H += h1; r += 1
@@ -485,12 +498,12 @@ class OfficialComposer(Composer):
             H += h1
             r += 1
         rows.append(self.cell(0, r, W, h1, para(cnt), bottom, colspan=k)); H += h1; r += 1
-        return self._표블록(rows, r, k, W, H, none, page_break="TABLE")
+        return self._표블록(rows, r, k, W, H, none, page_break="NONE")
 
     def _표블록(self, rows, nrow, ncol, W, H, bf, page_break="CELL"):
-        """compose.table과 같은 배치(글자처럼 취급 끔, 쪽 넘김 가능)로 표 문단을 만든다 — 결문 표가 통째로 다음 쪽으로 밀리지 않게 (Claude 10-14)."""
+        """결문 표는 글자처럼 취급해 본문 흐름에서 한 덩어리로 배치한다."""
         from .compose import _rid
-        tbl = X.tbl_xml(_rid(), bf, nrow, ncol, int(W), int(H), "".join(f"<hp:tr>{r}</hp:tr>" for r in rows), page_break=page_break, treat_as_char=0, in_margin=X.TBL_MARGIN)
+        tbl = X.tbl_xml(_rid(), bf, nrow, ncol, int(W), int(H), "".join(f"<hp:tr>{r}</hp:tr>" for r in rows), page_break=page_break, treat_as_char=int(page_break == "NONE"), in_margin=X.TBL_MARGIN)
         return X.para_xml(self.para_pr("CENTER", 100, nxt=0), X.run_xml(self.char("맑은 고딕", 11.0), f"{tbl}<hp:t/>"))
 
     def _빈줄(self, pt):
@@ -534,7 +547,11 @@ def civil_reply_footer(doc_no, contact, labels=None):
     phone = join(labels.get("phone", "전화번호"), value(contact, "phone"), gap=" ")
     fax = join(labels.get("fax", "팩스번호"), value(contact, "fax"), gap=" ")
     contacts = join(join(phone, fax), value(contact, "email"), value(contact, "disclosure"), gap=sep)
-    return number("issue", "시행"), number("receive", "접수"), address, staff, contacts
+    issue = number("issue", "시행")
+    receive = number("receive", "접수")
+    if issue != labels.get("issue", "시행") and receive == labels.get("receive", "접수"):
+        receive = ""
+    return issue, receive, address, staff, contacts
 
 
 def _check_amount_needed(text):

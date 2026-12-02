@@ -857,6 +857,65 @@ def _civil_reply_checks(s):
     return warnings
 
 
+def _civil_draft_warnings(s):
+    approval = s.get("approval") or {}
+    required = [
+        ("발신명의", s.get("sender")),
+        ("기안자", (approval.get("drafter") or {}).get("name")),
+        ("결재권자", (approval.get("approver") or {}).get("name")),
+        ("시행 번호", (s.get("doc_no") or {}).get("issue")),
+    ]
+    reviewers = approval.get("reviewers") or [{}]
+    required.append(("검토자", all(str(r.get("name") or "").strip() for r in reviewers)))
+    contact = s.get("contact") or {}
+    required.extend((label, contact.get(key)) for label, key in
+                    (("우편번호", "zip"), ("전화번호", "phone"), ("팩스번호", "fax")))
+    missing = [label for label, value in required if str(value or "").strip() == ""]
+    if missing:
+        yield f"결문에 비어 있는 항목을 확인하세요 — {', '.join(missing)}"
+
+    to = s.get("to") or ""
+    if "민원인" in to and "귀하" not in to:
+        yield "개인 수신인 뒤에 '귀하'가 필요한지 확인하세요"
+    if re.search(r"→|->", s.get("via") or ""):
+        yield "(경유) 칸에 이송 이력이 포함되어 있습니다. 경유 기관 표기를 확인하세요"
+    org = s.get("org") or ""
+    sender = s.get("sender") or ""
+    if re.fullmatch(r"[가-힣]+구", org) and sender == org + "청장":
+        yield "기관명에 상위 지방자치단체를 함께 표기하는지 확인하세요"
+    if any(re.search(r"검토용\s*초안", value) for block in s["body"] for value in _block_text(block)):
+        yield "본문에 '검토용 초안' 문구가 있습니다. 발송 전 확인하세요"
+
+
+_BODY_PLACEHOLDER = re.compile(r"\(\s*원고의\s+[^()\n]+\)|[○〇]{2,}")
+
+
+def _block_text(block):
+    for key in ("text", "title", "caption"):
+        value = block.get(key)
+        if isinstance(value, str):
+            yield value
+    lines = block.get("lines")
+    if isinstance(lines, list):
+        yield from (line for line in lines if isinstance(line, str))
+    rows = block.get("rows")
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, list):
+                yield from (cell for cell in row if isinstance(cell, str))
+
+
+def _body_placeholder_warnings(block, location):
+    tokens = dict.fromkeys(token for value in _block_text(block) for token in _BODY_PLACEHOLDER.findall(value))
+    for token in tokens:
+        yield f"{location}: 채우지 않은 자리표시를 확인하세요 — {token}"
+    children = block.get("body")
+    if isinstance(children, list):
+        for i, child in enumerate(children):
+            if isinstance(child, dict):
+                yield from _body_placeholder_warnings(child, f"{location}.body[{i}]")
+
+
 def _civil_inline_end(s):
     """번호 없는 마지막 끝 표시 문단과 본문 끝의 인라인 표시를 인식한다."""
     if s["body"]:
@@ -1531,7 +1590,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용).
     export_markdown: True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트).
-    report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, □ 글꼴 HY헤드라인M).
+    report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, 기관 규칙에 지정된 경우 □ 글꼴 HY헤드라인M).
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
     remote = http_security.current_http.get()
@@ -1548,6 +1607,10 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
     t, s, w = check(structure, doc_type, style, ministry)
+    for location, block in _walk(s):
+        w.extend(_body_placeholder_warnings(block, location))
+    if t == "civil_reply":
+        w.extend(_civil_draft_warnings(s))
     # 기안문 날짜 정규화 (제7조⑤) — HWPX·마크다운 공통
     if t in LETTER_TYPES:
         s = _normalize_official_dates(s)
@@ -1787,7 +1850,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         contact = s.get("contact", {}) or {}
         if doc_type == "civil_reply":
             issue, receive, address, staff, contacts = O.civil_reply_footer(dn, contact)
-            md_lines.extend((issue, receive, address, staff, contacts))  # HWPX 결문과 같은 순서
+            md_lines.extend(line for line in (issue, receive, address, staff, contacts) if line)
         else:
             issue_d = _정규화날짜(dn.get("issue_date", ""))
             receive_d = _정규화날짜(dn.get("receive_date", ""))
