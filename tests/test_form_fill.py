@@ -8,6 +8,7 @@ from lxml import etree
 from fixtures.form_templates import make_forms
 
 from korean_report_hwpx import http_security
+from korean_report_hwpx.engine import blank, xml
 from korean_report_hwpx.engine.form import HP, Form
 from korean_report_hwpx.server import fill_form, get_writing_guide, mcp, read_form
 
@@ -38,12 +39,12 @@ def test_read_form_table_and_body(form_files):
 def test_fill_preserves_structure_and_reports_warnings(form_files, tmp_path):
     original = form_files[0].read_bytes()
     found = fields(form_files[0])
-    values = {"성명 (필수)": "가상 <신청인> & 예시", "방문": True, "우편": False,
+    values = {"성명 (필수)": "가상 <신청인> & 예시", "방문": True,
               "신청일": "2026. 12. 2.", "신청인": "가나다라"}
     output = tmp_path / "filled.hwpx"
     result = fill_form(str(form_files[0]), {found[k]["id"]: v for k, v in values.items()}, str(output))
     assert result["path"] == str(output)
-    assert set(result["filled"]) == {found[k]["id"] for k in values if k != "우편"}
+    assert set(result["filled"]) == {found[k]["id"] for k in values}
     assert set(result["remaining"]) == {found[k]["id"] for k in ("우편", "신청 내용*", "연락처 (선택)")}
     assert any("신청 내용*" in warning and "필수" in warning for warning in result["warnings"])
     assert any("신청일" in warning and "초과" in warning for warning in result["warnings"])
@@ -65,6 +66,26 @@ def test_fill_preserves_structure_and_reports_warnings(form_files, tmp_path):
         for node in root.iter(HP + "t"):
             node.text = None
     assert etree.tostring(before) == etree.tostring(after)
+
+
+def test_fill_distinguishes_unchecked_from_missing_checkbox(tmp_path):
+    source = tmp_path / "checkboxes.hwpx"
+    output = tmp_path / "checkboxes_filled.hwpx"
+    section = blank.sec_pr(blank.page_settings())
+    paragraph = xml.para_xml(0, xml.run_xml(0, section + "<hp:t>□ 방문*   □ 우편*   □ 문자</hp:t>"))
+    blank.save(source, blank.header_xml(), blank.section_xml([paragraph]), title="수령 방법")
+    found = fields(source)
+    visit = found["방문*"]["id"]
+    mail = found["우편*"]["id"]
+    sms = found["문자"]["id"]
+
+    result = fill_form(str(source), {visit: False, sms: False}, str(output))
+
+    assert result["filled"] == [visit, sms]
+    assert result["remaining"] == [mail]
+    assert result["warnings"] == [f"{mail} (우편*): 필수 칸이 비어 있음"]
+    with ZipFile(source) as before, ZipFile(output) as after:
+        assert after.read(SECTION) == before.read(SECTION)
 
 
 def test_fill_uses_snapshot_if_input_changes_after_parsing(form_files, tmp_path, monkeypatch):

@@ -302,10 +302,13 @@ class Form:
                 raise ValueError(f"{key}: 체크박스 값은 true 또는 false여야 함")
             if value is not None and not info["checkbox"] and not isinstance(value, str):
                 raise ValueError(f"{key}: 텍스트 칸 값은 문자열이어야 함")
-            if value is None or value is False or (isinstance(value, str) and not value.strip()):
+            if value is None or (isinstance(value, str) and not value.strip()):
                 remaining.append(key)
                 if info["required"]:
                     warnings.append(f"{key} ({info['label']}): 필수 칸이 비어 있음")
+                continue
+            if value is False:
+                filled.append(key)
                 continue
             value = "■" if info["checkbox"] else value
             if _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
