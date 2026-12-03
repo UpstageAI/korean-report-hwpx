@@ -11,7 +11,7 @@
   logo_path·slogan_path를 주면 그 자리에 그림을 넣는다."""
 import copy, html, json, random, re, struct
 from pathlib import Path
-from .. import http_security
+from .. import http_security, local_files
 from . import fit as F
 from . import blank as B
 from . import xml as X
@@ -687,7 +687,7 @@ class Composer:
         if http_security.current_http.get() is not None:
             path, b = http_security.asset_bytes(path)
         else:
-            b = Path(path).expanduser().read_bytes()
+            b = local_files.image_bytes(path)
         ext = Path(path).suffix.lower().lstrip(".").replace("jpeg", "jpg")
         bid = f"image{len(self.images) + 1}"; self.images.append((bid, ext, b))
         w, h = _img_size(b); return bid, w, h
