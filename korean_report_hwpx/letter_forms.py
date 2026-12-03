@@ -9,7 +9,7 @@ from pathlib import Path
 
 BUILTIN_DIR = Path(__file__).resolve().parent / "rules_letters"
 LETTERS_DIR_ENV = "KOREAN_REPORT_HWPX_LETTERS_DIR"
-_RESERVED = {"auto", "report", "press_release", "official", "press", "minutes"}
+_RESERVED = {"auto", "report", "press_release", "official", "press", "minutes", "annex4"}
 _LOG = logging.getLogger(__name__)
 _current = ContextVar("letter_forms", default=None)
 
