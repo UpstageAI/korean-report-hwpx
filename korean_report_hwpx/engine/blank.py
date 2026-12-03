@@ -95,6 +95,13 @@ def sec_pr(page):
             '<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl>')
 
 
+def section_controls(page, *, page_number=False):
+    controls = X.run_xml("0", sec_pr(page))
+    if page_number:
+        controls += X.run_xml("0", '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>')
+    return controls
+
+
 def section_xml(paras):
     return XML + f"<hs:sec {NS}>" + "".join(paras) + "</hs:sec>"
 
