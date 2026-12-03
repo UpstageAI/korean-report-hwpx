@@ -405,3 +405,95 @@ class TestReportEmptyParagraphRegression15:
         print("\n" + "=" * 70)
         print("검증 완료: 세 서식 모두 표 뒤 5pt 갭 외 빈 문단 없음")
         print("=" * 70)
+
+
+def _hwpx_paragraphs(path):
+    from xml.etree import ElementTree as ET
+
+    with zipfile.ZipFile(path) as hwpx:
+        section = ET.fromstring(hwpx.read("Contents/section0.xml"))
+    return [
+        "".join("".join(t.itertext()) for t in p.findall("./{*}run/{*}t")).strip()
+        for p in section.findall(".//{*}p")
+    ]
+
+
+def _report_item(level, text):
+    return {"type": f"l{level}", "text": text}
+
+
+def test_report_standard_preserves_all_18_l4_items(tmp_path):
+    from korean_report_hwpx.server import build_document
+
+    parents = [_report_item(1, "운영 계획"), _report_item(2, "점검 절차")]
+    phrases = [f"고유 세부 절차 제{i:02d}항 확인" for i in range(1, 19)]
+    expected = []
+    groups = []
+    for start, end in ((0, 12), (12, 18)):
+        blocks = []
+        for i in range(start, end, 3):
+            blocks.append(_report_item(3, f"점검 범위 제{i + 1}항"))
+            items = phrases[i:i + 3]
+            blocks.extend(_report_item(4, item) for item in (items[0], "하)" + items[1], items[2]))
+            expected.extend(f"{number}) {phrase}" for number, phrase in zip("가나다", items))
+        groups.append(parents + blocks)
+
+    path = tmp_path / "표준 보고서 4단계.hwpx"
+    result = build_document(
+        {"title": "업무 점검", "body": groups[0],
+         "appendix": [{"title": "붙임 1", "heading": "추가 점검", "body": groups[1]}]},
+        doc_type="report", out_path=str(path),
+    )
+    assert not any("알 수 없는 type" in warning or "계층" in warning for warning in result["warnings"])
+    paragraphs = _hwpx_paragraphs(path)
+    assert [p for p in paragraphs if "고유 세부 절차" in p] == expected
+    appendix = paragraphs.index("추가 점검")
+    assert all(p in paragraphs[:appendix] for p in expected[:12])
+    assert all(p in paragraphs[appendix:] for p in expected[12:])
+
+
+def test_report_simplified_l4_numbering_resets_under_l3(tmp_path):
+    from korean_report_hwpx.server import build_document, check
+
+    doc = {"title": "업무 점검", "body": [
+        _report_item(1, "운영 계획"), _report_item(2, "점검 절차"), _report_item(3, "첫 범위"),
+        _report_item(4, "가) 첫 세부 확인"), _report_item(4, "둘째 세부 확인"),
+        _report_item(3, "새 범위"), _report_item(4, "다) 셋째 세부 확인"),
+    ]}
+    path = tmp_path / "간소화 보고서 4단계.hwpx"
+    result = build_document(doc, doc_type="report", out_path=str(path), style="simplified", export_markdown=True)
+    expected = ["가) 첫 세부 확인", "나) 둘째 세부 확인", "가) 셋째 세부 확인"]
+    assert [p for p in _hwpx_paragraphs(path) if "세부 확인" in p] == expected
+    assert [line.strip() for line in path.with_suffix(".md").read_text("utf-8").splitlines()
+            if "세부 확인" in line] == expected
+    assert not any("알 수 없는 type" in warning or "건너뜀" in warning for warning in result["warnings"])
+
+    doc["body"].pop(2)
+    _, _, warnings = check(doc, "report", style="simplified")
+    assert any("계층 건너뜀(l2 다음 l4)" in warning for warning in warnings)
+    assert any("번호 수준 건너뜀(2단계 다음 4단계)" in warning for warning in warnings)
+
+
+def test_report_l4_is_report_only(tmp_path):
+    from copy import deepcopy
+
+    from korean_report_hwpx.server import OFFICIAL_EXAMPLE, build_document, check, get_writing_guide
+
+    blocks = [_report_item(level, f"계층 확인 제{level}항") for level in range(1, 7)]
+    _, _, warnings = check({"title": "새 소식", "body": blocks}, "press_release")
+    for level in (4, 5, 6):
+        assert any(f"알 수 없는 type 'l{level}'" in warning for warning in warnings)
+    for level in (1, 2, 3):
+        assert not any(f"알 수 없는 type 'l{level}'" in warning for warning in warnings)
+    assert '"l4"' not in get_writing_guide("press_release")["guide"]
+    assert '"l4"' in get_writing_guide("report")["guide"]
+
+    doc = deepcopy(OFFICIAL_EXAMPLE)
+    doc["body"] = blocks + [_report_item(1, "다음 대항목")]
+    path = tmp_path / "official.hwpx"
+    result = build_document(doc, doc_type="official", out_path=str(path))
+    assert not any("알 수 없는 type" in warning for warning in result["warnings"])
+    assert [p for p in _hwpx_paragraphs(path) if "계층 확인" in p] == [
+        f"{prefix}계층 확인 제{i}항"
+        for i, prefix in enumerate(("1.", "가.", "1)", "가)", "(1)", "(가)"), 1)
+    ]

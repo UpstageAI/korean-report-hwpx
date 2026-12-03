@@ -130,6 +130,7 @@ REPORT_RULES = """[보고서(개조식) 규칙]
   "l1": □ 대항목 — 한 문장에 주체·언제·무엇·결과를 압축한 두괄식 결론(두 문장 이상 금지). 예: '○○부는 10. 28.(수) △△에서 □□를 개최하여 우수과제 30건을 시상함'
   "l2": ㅇ 중항목 — □의 근거·세부
   "l3": - 소항목 — ㅇ의 하위 나열
+  "l4": 세항목 — l3의 하위 나열. 표준·간소화 모두 가)·나)·다) 순으로 자동 부여하고 상위 항목이 바뀌면 가)부터 다시 시작. text에는 번호 없이 내용만 입력.
   "note": * 각주, "ref": ※ 참고·유의 사항
   "caption": 표 제목(꺾쇠 없이), "table": rows 2차원 배열(첫 행 머리) — 예산·일정·현황 수치는 표로
   표는 가능하면 4열 이하. 긴 설명은 '요지' 한 칸에 모으고, 법원·일자처럼 짧은 정보는 문서번호 칸에 함께 적는다. 표마다 앞에 caption을 둔다
@@ -196,7 +197,7 @@ OFFICIAL_EXAMPLE = {
     "contact": {"zip": "30112", "address": "세종특별자치시 한누리대로 411", "homepage": "www.mois.go.kr",
                 "phone": "044-000-0000", "fax": "044-000-0001", "email": "○○○@korea.kr", "disclosure": "공개"}}
 SCHEMA = {
-    "report": {"title": "str(필수)", "date": "str", "dept": "str", "body": "[블록]", "appendix": "[{title, heading, body:[블록]}]"},
+    "report": {"title": "str(필수)", "date": "str", "dept": "str", "body": "[블록 또는 l4(세항목, text: str)]", "appendix": "[{title, heading, body:[블록 또는 l4]}]"},
     "press_release": {"release": "str", "distribute": "str", "title": "str(필수)", "subtitles": "[str]", "body": "[블록]",
                       "appendix": "[{title, heading, body:[블록]}]", "contact": "{dept: str, people: [[구분, 직위, 이름, (전화)]]}",
                       "kind": "str(보도자료|보도참고자료|설명자료|해명자료, 선택)"},
@@ -391,6 +392,7 @@ def _walk(structure):
 def _block_shape_error(where, b, t):
     """body 항목이 문자열 등 객체가 아닐 때 — 기대 형태를 적은 한국어 오류 문구(스택 추적 대신)."""
     kinds = "l1~l6(1.·가.·1)·가)·(1)·(가) 자동 번호)·table·lines" if _is_letter(t) else "h·l1·l2·l3·note·ref·caption·table"
+    if t == "report": kinds = kinds.replace("l3·", "l3·l4·")
     shown = json.dumps(b, ensure_ascii=False)[:40]
     return (f"{where}: body 항목은 {{\"type\": ..., \"text\": ...}} 객체여야 함(받은 값: {type(b).__name__} {shown}). "
             f"type은 {kinds}. 예: [{{\"type\": \"l1\", \"text\": \"...\"}}, {{\"type\": \"l2\", \"text\": \"...\"}}] — get_writing_guide(doc_type='{t}')의 schema·example 참고")
@@ -410,6 +412,9 @@ def _normalize(structure, t):
     letter = _is_letter(t)
     text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
     all_types = text_types + ("table", "lines") if letter else ALL_TYPES
+    if t == "report":
+        text_types += ("l4",)
+        all_types += ("l4",)
     lead_pattern = LETTER_LEAD if letter else LEAD
     for where, b in _walk(s):
         if not isinstance(b, dict):
@@ -755,19 +760,21 @@ def _count_sentences(txt):
 
 def _style_warnings(s, t, style="standard"):
     w = []; prev = None
-    rank = {"h": -1, "l1": 0, "l2": 1, "l3": 2}
+    rank = {"l1": 0, "l2": 1, "l3": 2}
+    if t == "report": rank["l4"] = 3
     for where, b in _walk(s):
         typ, txt = b.get("type"), (b.get("text") or "")
         if where.endswith("[0]") and where.startswith("appendix"): prev = None
-        if typ in ("l1", "l2", "l3"):
-            if prev is not None and rank[typ] - rank.get(prev, 0) > 1: w.append(f"{where}: 계층 건너뜀({prev} 다음 {typ})")
+        if typ in rank:
+            if prev is not None and rank[typ] - rank[prev] > 1: w.append(f"{where}: 계층 건너뜀({prev} 다음 {typ})")
             if prev is None and typ == "l3": w.append(f"{where}: 첫 계층 항목이 '-'(l3)임")
+            if prev is None and typ == "l4": w.append(f"{where}: 상위 소항목(l3) 없이 세항목(l4)이 시작됨")
             prev = typ
         elif typ == "h": prev = None
         if typ == "l1" and style != "simplified":
             n = _count_sentences(txt)
             if n >= 2: w.append(f"{where}: □(l1)는 두괄식 한 문장 — 문장이 {n}개")
-        if t == "report" and style != "simplified" and typ in ("l1", "l2", "l3") and VERB_END.search(txt):
+        if t == "report" and style != "simplified" and typ in rank and VERB_END.search(txt):
             w.append(f"{where}: 명사형 종결(~함·~임·~ 예정)이 아님: '…{txt.strip()[-12:]}'")
         # simplified 모드: 표 병합 점검
         if style == "simplified" and typ == "table":
@@ -783,6 +790,7 @@ def _check_simplified_structure(s, t):
     """간소화 모드 전용 점검: 번호 수준 건너뜀, 표 제목 누락, 5단계 초과, 병합 사용."""
     w = []
     rank = {"h": 0, "l1": 1, "l2": 2, "l3": 3}
+    if t == "report": rank["l4"] = 4
     max_level = 0
     prev_level = None
     table_count = 0

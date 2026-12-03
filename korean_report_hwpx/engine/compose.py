@@ -32,6 +32,9 @@ UNIT = r"(?:\d|원|명|건|%|개|억|만|천|곳|대|종|배|년|월|일|시간|
 NUM_UNIT = re.compile(r"(\d[\d,.]*[천만억조]*)[ \t]+(?=" + UNIT + ")")
 
 
+L4_NUMBER = re.compile(r"^\s*([가-힣]\))\s*")
+
+
 HEAD_LABEL = re.compile(r"[(\[〔][^()\[\]〔〕\s][^()\[\]〔〕]{1,5}[)\]〕] ?")   # 문단 앞머리 라벨 2~6자: (목적) [대상] 〔일정〕
 
 
@@ -116,6 +119,9 @@ class Composer:
 
     # ── 규칙값 ──
     def level(self, lv):
+        if lv == "l4":
+            parent = self.level("l3")
+            return dict(parent, mark="", lead=parent["lead"] + 2)
         L_ = self.R["levels"].get(lv) or self.R["_base"]["levels"].get(lv) or {}
         d = {"l1": ("□", 0, 1), "l2": ("ㅇ", 1, 1), "l3": ("-", 3, 1), "note": ("*", 2, 1), "ref": ("※", 1, 1), "p": ("", 2, 0)}[lv]
         out = {"mark": L_.get("mark") if L_.get("mark") is not None else d[0], "lead": L_.get("lead", d[1]), "gap": L_.get("gap", d[2]),
@@ -236,7 +242,7 @@ class Composer:
         el = X.border_xml([(line, width, color)] * 4, fill)
         self.cache[key] = self._add("borderFills", "borderFill", el); return self.cache[key]
 
-    def prefix_hang(self, lv):
+    def prefix_hang(self, lv, number=""):
         """문단 앞머리(prefix)와 내어쓰기(hang) 반환. item()과 같은 분기.
 
         반환: (prefix: str, hang: int)
@@ -247,6 +253,11 @@ class Composer:
         simplified = getattr(self, "style", "standard") == "simplified"
         if lv == "p":
             prefix = " " * L_["lead"]; hang = 0
+        elif lv == "l4":
+            gap = max(1, L_["gap"])
+            prefix = " " * L_["lead"] + number + " " * gap
+            width = 0.5 * (L_["lead"] + gap) + (1.5 if number else 0)
+            hang = int(round(width * L_["pt"] * X.PT))
         elif simplified and lv not in ("note", "ref"):
             prefix = " " * L_["lead"] + " " * max(1, L_["gap"])
             hang = int(round((0.5 * L_["lead"] + 0.5 * max(1, L_["gap"])) * L_["pt"] * X.PT))
@@ -273,8 +284,11 @@ class Composer:
         단, note 유형은 간소화 모드에서도 "*" 기호를 유지(정식 서식과 동일)."""
         L_ = self.level(lv)
         simplified = getattr(self, "style", "standard") == "simplified"
-        prefix, hang = self.prefix_hang(lv)
         text = normalize(PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), text), lv)
+        number = L4_NUMBER.match(text) if lv == "l4" else None
+        if number:
+            text = text[number.end():]
+        prefix, hang = self.prefix_hang(lv, number.group(1) if number else "")
         # Fix 3: 간소 모드 note/ref — prefix에 이미 mark가 있으므로 text 앞 mark 제거 (중복 방지)
         if simplified and lv in ("note", "ref") and text and text[0] in ("※", "*"):
             text = text[1:].lstrip()
@@ -309,7 +323,7 @@ class Composer:
         if self.PRESS_SPACING:
             prev = self._sp["기관"].get(self.org, {}).get(lv, self._sp["전체"].get(lv, 0))
         else:
-            if lv in ("l1", "l2", "l3", "note", "ref"):
+            if lv in ("l1", "l2", "l3", "l4", "note", "ref"):
                 if lv == "l1":
                     prev = 1000
                 elif lv in ("note", "ref"):
@@ -617,6 +631,8 @@ class Composer:
                 g = self.gap(prev, lv) if self.PRESS_SPACING else None
                 if g: out.append(g)
             if t in ("l1", "l2", "l3", "note", "ref", "p", "plain"): out.append(self.item(self.LVMAP[t], b["text"]))
+            elif t == "l4" and t in self.LVMAP:
+                out.append(self.item(lv, b["text"]))
             elif t == "h":
                 # 4번: 모든 소제목 앞 간격 10pt 통일 — heading prev=1000
                 # 표·caption·l1 등 모든 직전 요소 뒤 소제목 앞 간격을 10pt로 통일
