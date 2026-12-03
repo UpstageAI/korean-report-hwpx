@@ -55,11 +55,10 @@ def test_non_a4_paper_fails(generated, tmp_path):
     assert result["틀린 규칙 수"] == 1
 
 
-def test_attachment_blank_paragraph_fails(generated, tmp_path):
+def test_blank_paragraph_before_attachment_fails(generated, tmp_path):
     def insert_blank(root):
-        paragraphs = root.findall(HP + "p")
-        attachment = next(p for p in paragraphs if _text(p).startswith("붙임"))
-        root.insert(list(root).index(attachment), ET.Element(HP + "p"))
+        index = next(i for i, p in enumerate(root) if p.tag == HP + "p" and _text(p).startswith("붙임"))
+        root.insert(index, ET.Element(HP + "p"))
 
     wrong = tmp_path / "blank-before-attachment.hwpx"
     _rewrite_section(generated["official"], wrong, insert_blank)
