@@ -26,12 +26,13 @@ from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
 from .engine import compose as C
+from .engine import minutes as M
 from .engine import report as RP
 from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
 
 PRESS_GUIDE = json.loads((ROOT / "guides" / "press_writing.json").read_text("utf-8"))
 
-LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문"}
+LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문", "minutes": M.LABEL}
 
 
 def _is_letter(doc_type):
@@ -105,6 +106,7 @@ def out_dir():
 CHOOSE = """[문서 종류 판단]
 - press_release(보도자료): 언론·국민에게 대외 발표·배포하려는 글(기사체, '~했다고 밝혔다', 보도시점·담당자, 인용문 등). 기관(ministry) 지정 필수.
 - report(보고서): 내부 보고·계획·검토·현황 정리용 글(추진계획, 검토안, 현황 보고, 회의 결과, 메모·요점 정리 등). 기관 선택(비우면 공통 서식).
+- minutes(회의록): 회의 정보, 안건별 발언과 의결, 참석자 서명을 남기는 문서.
 - civil_reply(민원 회신문): 민원인에게 처리 결과와 근거를 문서로 알리는 글. 기관명은 원고의 org로 입력한다.
 - 애매하면 report."""
 
@@ -265,6 +267,9 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
         parts.append(PRESS_RULES)
         parts.append("\n".join(PRESS_GUIDE["guide"]))
     if t == "official": parts.append(OFFICIAL_RULES)
+    if t in ("minutes", "auto"):
+        parts.append('[회의록 — doc_type="minutes"] 회의 정보, 참석자, 안건별 발언 요지와 의결 결과를 입력하세요. '
+                     '누락 칸에는 ○○○을 표시하고, 참석자 서명 칸은 수기 서명을 위해 비워 둡니다.')
     forms = letter_forms.current()
     if t in forms:
         form = forms[t]
@@ -294,6 +299,7 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
     보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 기관별 가상 예시를 함께 준다.
     doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
+    회의록은 doc_type='minutes' 또는 '회의록'을 지정한다.
     추가 공문형 서식은 doc_type으로 이름 또는 ID를 지정한다. 목록은 get_writing_guide(doc_type='auto')에서 확인한다.
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
     if style not in STYLES:
@@ -309,6 +315,9 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
                                  "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
                                  "types_order": PRESS_GUIDE["types_order"]}
     if t == "official": out["example_official"] = OFFICIAL_EXAMPLE
+    if t in ("minutes", "auto"):
+        out["schema"] = {**SCHEMA, "minutes": M.SCHEMA}
+        out["example_minutes"] = deepcopy(M.EXAMPLE)
     form = letter_forms.current().get(t)
     if form:
         out[f"example_{t}"] = deepcopy(form["example"])
@@ -332,6 +341,8 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
     elif t == "official":
         ex = OFFICIAL_EXAMPLE
+    elif t == "minutes":
+        ex = M.EXAMPLE
     elif t in letter_forms.current():
         ex = letter_forms.current()[t]["example"]
     else:
@@ -976,6 +987,8 @@ def _letter_markdown_warnings(value, path=""):
 def check(structure, doc_type="report", style="standard", ministry=""):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
+    if t == "minutes":
+        return t, M.normalize(structure), []
     s, w = _normalize(structure, t)
     if _is_letter(t):
         _validate_official(s, required=t == "official")
@@ -1074,7 +1087,7 @@ from .engine.report import _strip_existing_number, _simplify_numbers, _add_table
 def _norm_type(doc_type):
     t = letter_forms.normalize_name(doc_type or "auto")
     t = {"보고서": "report", "보도자료": "press_release", "press": "press_release", "자동": "auto",
-         "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
+         "회의록": "minutes", "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
     forms = letter_forms.current()
     types = ("auto", *LABEL, *forms)
     if t in types:
@@ -1498,6 +1511,12 @@ def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placehold
             PL.polish(ministry, doc, dst, log=lambda m: None, build=RP.compose, logo_path=logo_path or None, style=style, report_kind=report_kind)
         else:
             RP.compose(ministry, doc, dst, logo_path=logo_path or None, style=style, report_kind=report_kind)
+    elif doc_type == "minutes":
+        if polish:
+            from .engine import polish as PL
+            PL.polish(ministry, doc, dst, log=lambda m: None, build=M.compose, logo_path=logo_path or None, style=style)
+        else:
+            M.compose(ministry, doc, dst, logo_path=logo_path or None, style=style)
     elif _is_letter(doc_type):
         if doc_type == "official":
             compose_letter = O.compose
@@ -1547,7 +1566,7 @@ def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
         r = O._common()
         r.pop("_설명", None)
         return r
-    r = RP.load_rules(ministry) if t == "report" else C.load_rules(ministry)
+    r = RP.load_rules(ministry) if t in ("report", "minutes") else C.load_rules(ministry)
     r.pop("_base", None)
     if t == "report": r["적용"] = "기관 규칙" if RP.resolve(ministry)[0] != RP.COMMON else "공통 규칙"
     return r
@@ -1618,6 +1637,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     structure는 JSON 문자열로 줘도 된다.
     doc_type='report': {title, date, dept, body, appendix} — ministry를 비우면 공통 서식(기관명 칸 비움).
     doc_type='press_release': {release, distribute, title, subtitles, body, appendix, contact} — ministry 필수.
+    doc_type='minutes': 회의록. meeting_name, held_at, location, author, attendees, agenda를 입력한다.
     doc_type='civil_reply': 기안문 필드(원고에 없으면 비움)와 is_disposition, is_refusal, body[].role, end_mark.
     doc_type='official': {org, to, via, title, body, attachments, recipients, sender, approval, doc_no, contact} — 기안문·시행문(별지 제1호서식).
       body: [{type: l1~l6|table|lines, text|rows|lines}] (문자열 목록 아님, 번호는 서버가 붙임), attachments: [str],
@@ -1668,10 +1688,10 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     filename_org = org
     if t in letter_forms.current() and isinstance(s.get("org"), str):
         filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s["org"]).strip(" .") or org
-    dst = _dst(filename_org, s.get("title"), out_path, t)
+    dst = _dst(filename_org, s.get("meeting_name") if t == "minutes" else s.get("title"), out_path, t)
     # table.title/caption 키를 caption 블록으로 변환 (모든 스타일)
     s = _convert_table_titles(s)
-    render = s
+    render = M.document(s) if t == "minutes" else s
     if t in letter_forms.current():
         inline_end = _civil_inline_end(s)
         if inline_end is not None:
@@ -1681,7 +1701,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             render = {**s, "body": body}
     # 마크다운 export를 위한 변환본 준비
     if export_markdown:
-        s_for_md = render if t in letter_forms.current() else _prepare_simplified_for_md(s, style)
+        s_for_md = render if t == "minutes" or t in letter_forms.current() else _prepare_simplified_for_md(s, style)
         if _is_letter(t):
             s_for_md = _number_official_body_for_md(s_for_md)
     composed = None
@@ -1898,6 +1918,8 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
                 md_lines.append(f"접수  {dn.get('receive', '')} ({receive_d})")
             md_lines.append(f"우  {contact.get('zip', '')}  {contact.get('address', '')}  /  {contact.get('homepage', '')}")
             md_lines.append(f"전화번호  {contact.get('phone', '')}  팩스번호  {contact.get('fax', '')}  /  {contact.get('email', '')}  /  {contact.get('disclosure', '')}")
+    elif doc_type == "minutes":
+        md_lines.extend([f"# {title}\n", *_blocks_to_md(s["body"])])
     else:
         # 보고서·보도자료 마크다운 (기존 동작)
         date = s.get("date", "").strip()
