@@ -22,7 +22,7 @@
    - 맥: `curl -LsSf https://astral.sh/uv/install.sh | sh`
    - 윈도: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 2. **Claude 앱 설정 → 개발자(Developer) → 구성 편집(Edit Config)** 으로 열린 `claude_desktop_config.json`에 아래 `mcpServers` 내용을 넣고 저장합니다.
-   앱이 `uvx`를 못 찾으면 `command`에 전체 경로를 씁니다(맥 터미널에서 `which uvx`로 확인, 예: `/Users/이름/.local/bin/uvx`).
+   앱이 `uvx`를 못 찾으면 터미널에서 `which uvx`를 실행하고, 출력된 전체 경로를 그대로 `command`에 넣습니다.
 3. **Claude 앱을 완전히 종료했다가 다시 열고** "이 메모를 1쪽 보고서로 만들어 줘"라고 요청합니다.
 
 ```json
