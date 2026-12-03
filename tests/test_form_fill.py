@@ -119,6 +119,27 @@ def test_refuses_existing_output_and_invalid_values(form_files, tmp_path):
         fill_form(str(output), {fields(output)["방문"]["id"]: "true"}, str(tmp_path / "new.hwpx"))
 
 
+@pytest.mark.parametrize("directory_exists", [False, True])
+def test_fill_accepts_folder_without_trailing_slash(form_files, tmp_path, directory_exists):
+    folder = tmp_path / "완성 서식"
+    if directory_exists:
+        folder.mkdir()
+    result = fill_form(str(form_files[0]), {}, str(folder))
+    output = Path(result["path"])
+    assert output.parent == folder
+    assert output.suffix == ".hwpx"
+    with ZipFile(output) as package:
+        assert package.testzip() is None
+
+
+@pytest.mark.parametrize(("value", "overflows"), [("i" * 23, False), ("i" * 24, True)])
+def test_cell_width_distinguishes_latin_from_hangul(form_files, tmp_path, value, overflows):
+    field = fields(form_files[0])["성명 (필수)"]
+    output = tmp_path / "filled.hwpx"
+    result = fill_form(str(form_files[0]), {field["id"]: value}, str(output))
+    assert any(field["id"] in warning and "초과" in warning for warning in result["warnings"]) == overflows
+
+
 def test_form_tools_guide_and_input_scope(form_files):
     registered = {tool.name for tool in asyncio.run(mcp.list_tools())}
     assert {"read_form", "fill_form"} <= registered

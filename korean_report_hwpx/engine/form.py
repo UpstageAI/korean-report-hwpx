@@ -7,12 +7,14 @@ from bisect import bisect_right
 from collections import defaultdict
 from copy import copy
 from dataclasses import dataclass
+from functools import lru_cache
 from io import BytesIO
 from unicodedata import east_asian_width
 
 from lxml import etree
 
-from .xml import _INVALID_XML
+from . import fit
+from .xml import PT, _INVALID_XML
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 HH = "{http://www.hancom.co.kr/hwpml/2011/head}"
@@ -61,9 +63,66 @@ def _width(text):
 
 
 @dataclass
+class CellFit:
+    width: int
+    lines: int
+    pt: float
+    style: etree._Element | None
+
+    def glyph_width(self, char):
+        script = {
+            "hangul": "hangul", "latin": "latin", "upper": "latin", "digit": "latin",
+        }.get(fit.kind(char), "symbol")
+        ratio = self.style.find(HH + "ratio") if self.style is not None else None
+        spacing = self.style.find(HH + "spacing") if self.style is not None else None
+        relative_size = self.style.find(HH + "relSz") if self.style is not None else None
+        pt = self.pt * max(1, _number(relative_size, script, 100)) / 100
+        return fit.width(char, pt, max(-99, _number(spacing, script)),
+                         max(1, _number(ratio, script, 100)))
+
+    @property
+    def capacity(self):
+        """Approximate capacity in full-width Hangul characters."""
+        return int(self.width // self.glyph_width("가")) * self.lines
+
+    def overflows(self, text):
+        glyph_width = lru_cache(maxsize=256)(self.glyph_width)
+        line = 1
+        used = gap = 0
+        for match in re.finditer(r" +|[^ ]+", text):
+            word = match[0]
+            if word[0] == " " and used:
+                gap = len(word) * glyph_width(" ")
+                continue
+            widths = [glyph_width(char) for char in word]
+            if used and used + gap + sum(widths) > self.width:
+                line += 1
+                used = gap = 0
+            used += gap
+            gap = 0
+            for width in widths:
+                if width > self.width:
+                    return True
+                if used + width > self.width:
+                    line += 1
+                    used = 0
+                if line > self.lines:
+                    return True
+                used += width
+        return False
+
+
+@dataclass
 class Slot:
     info: dict
     parts: list
+    cell_fit: CellFit | None = None
+
+    def overflows(self, value):
+        if self.cell_fit is not None:
+            return self.cell_fit.overflows(value)
+        capacity = self.info["capacity"]
+        return capacity is not None and _width(value) > capacity
 
     def edit(self, value, edits):
         for index, (node, start, end) in enumerate(self.parts):
@@ -107,21 +166,22 @@ class Cell:
                     empty_runs.append(run)
         return nodes or empty_runs
 
-    def capacity(self, node, table, heights):
+    def text_fit(self, node, table, styles):
         size = self.node.find(HP + "cellSz")
         margin = self.node.find(HP + "cellMargin") if self.node.get("hasMargin") == "1" else table.find(HP + "inMargin")
         width = _number(size, "width") - _number(margin, "left") - _number(margin, "right")
         height = _number(size, "height") - _number(margin, "top") - _number(margin, "bottom")
         run = node if node.tag == HP + "run" else node.getparent()
-        em = heights.get(run.get("charPrIDRef"), 1000)
-        return max(0, width // em) * max(1, height // (em * 16 // 10))
+        style = styles.get(run.get("charPrIDRef"))
+        em = max(1, _number(style, "height", 1000))
+        return CellFit(max(0, width), max(1, height // (em * 16 // 10)), em / PT, style)
 
 
-def _slot(location, label, capacity, parts, checkbox=False):
+def _slot(location, label, capacity, parts, checkbox=False, cell_fit=None):
     slot_id = ".".join(f"{key}{value}" for key, value in location.items())
     return Slot({"id": slot_id, "label": label, "location": location,
                  "capacity": capacity, "checkbox": checkbox,
-                 "required": bool(REQUIRED.search(label) and not OPTIONAL.search(label))}, parts)
+                 "required": bool(REQUIRED.search(label) and not OPTIONAL.search(label))}, parts, cell_fit)
 
 
 def _inline(paragraph, location, fallback="본문"):
@@ -156,7 +216,7 @@ def _inline(paragraph, location, fallback="본문"):
             yield _slot({**location, "mark": index}, label, capacity, parts, checkbox)
 
 
-def _table_slots(table, location, heights):
+def _table_slots(table, location, styles):
     cells = [cell for node in table.findall(f"{HP}tr/{HP}tc")
              if (cell := Cell.read(node)) is not None]
     left_neighbors_by_col = defaultdict(list)
@@ -176,8 +236,9 @@ def _table_slots(table, location, heights):
         label = _label(neighbors[0].text, "표") if len(neighbors) == 1 else "표"
         if nodes and len(neighbors) == 1:
             first = nodes[0]
-            yield _slot(pos, label, cell.capacity(first, table, heights),
-                        [(first, 0, len(first.text or ""))])
+            cell_fit = cell.text_fit(first, table, styles)
+            yield _slot(pos, label, cell_fit.capacity, [(first, 0, len(first.text or ""))],
+                        cell_fit=cell_fit)
         else:
             for i, paragraph in enumerate(cell.paragraphs):
                 yield from _inline(paragraph, {**pos, "p": i}, label)
@@ -204,13 +265,13 @@ class Form:
             raise ValueError("HWPX 패키지 또는 본문 XML을 읽을 수 없음") from None
         if not self.sections or any(root.tag != HS + "sec" for root in self.sections.values()):
             raise ValueError("HWPX 본문 구역을 찾을 수 없음")
-        heights = {node.get("id"): max(1, _number(node, "height", 1000))
+        styles = {node.get("id"): node
                    for node in self.header.iter(HH + "charPr")}
         for name in sorted(self.sections, key=lambda name: int(SECTION.fullmatch(name)[1])):
             root = self.sections[name]
             location = {"section": int(SECTION.fullmatch(name)[1])}
             for i, table in enumerate(root.iter(HP + "tbl")):
-                self._add(name, _table_slots(table, {**location, "table": i}, heights))
+                self._add(name, _table_slots(table, {**location, "table": i}, styles))
             for i, paragraph in enumerate(root.findall(HP + "p")):
                 self._add(name, _inline(paragraph, {**location, "p": i}))
         if not self.slots:
@@ -249,7 +310,7 @@ class Form:
             value = "■" if info["checkbox"] else value
             if _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
                 raise ValueError(f"{key}: 줄바꿈·탭·제어문자 없이 입력해야 함")
-            if info["capacity"] is not None and _width(value) > info["capacity"]:
+            if slot.overflows(value):
                 warnings.append(f"{key} ({info['label']}): 글자 수 여유 초과 (약 {info['capacity']}자)")
             slot.edit(value, edits)
             changed.add(name)

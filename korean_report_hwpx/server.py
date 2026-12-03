@@ -1915,14 +1915,16 @@ def read_form(file: str) -> dict:
 @_tool()
 def fill_form(file: str, values: dict[str, str | bool | None], out_path: str = "") -> dict:
     """read_form의 ID에 문자열이나 체크박스용 true/false를 주어 새 HWPX를 만든다.
-    out_path 생략 시 기본 저장 폴더에 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings."""
+    out_path에는 .hwpx 파일이나 폴더를 지정한다. 새 경로에 확장자가 없으면 폴더를 만든다.
+    폴더 지정 또는 out_path 생략 시 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings."""
     path, package_bytes = _form_source(file)
     form = F.Form(package_bytes)
     if not isinstance(values, dict):
         raise ValueError("values는 칸 ID와 값으로 구성된 객체여야 함")
     name = f"{path.stem}_작성_{uuid4().hex[:12]}.hwpx"
     destination = Path(out_path).expanduser() if out_path else out_dir() / name
-    if out_path and (destination.is_dir() or out_path.endswith(("/", os.sep))):
+    if out_path and (destination.is_dir() or out_path.endswith(("/", os.sep))
+                     or (not destination.suffix and not destination.exists() and not destination.is_symlink())):
         destination = destination / name
     if not destination.suffix:
         destination = destination.with_suffix(".hwpx")
