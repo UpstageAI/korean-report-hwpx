@@ -374,17 +374,17 @@ def _normalize(structure, t):
     s.setdefault("body", [])
     if not s["body"]: w.append("body가 비어 있음")
     letter = _is_letter(t)
-    text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
-    all_types = text_types + ("table", "lines") if letter else ALL_TYPES
     report_outline = t == "report" and s.get("outline_numbering") is True
+    deep_items = ("l4", "l5", "l6") if letter or report_outline else ()
+    text_types = TEXT_TYPES + deep_items
+    all_types = text_types + ("table", "lines") if letter else ALL_TYPES + deep_items
     lead_pattern = LETTER_LEAD if letter else LEAD
     for where, b in _walk(s):
         if not isinstance(b, dict):
             raise ValueError(_block_shape_error(where, b, t))
         typ = b.get("type")
-        extra_outline_item = report_outline and where.startswith("body[") and typ in ("l4", "l5", "l6")
-        if typ not in all_types and not extra_outline_item: w.append(f"{where}: 알 수 없는 type '{typ}' (가능: {', '.join(all_types)})"); continue
-        if typ in text_types or extra_outline_item:
+        if typ not in all_types: w.append(f"{where}: 알 수 없는 type '{typ}' (가능: {', '.join(all_types)})"); continue
+        if typ in text_types:
             txt = b.get("text")
             if not isinstance(txt, str) or not txt.strip(): w.append(f"{where}: text가 비어 있음"); continue
             new = DASH.sub("-", txt)
@@ -1581,9 +1581,9 @@ def _prepare_simplified_for_md(s, style="standard"):
     return s_md
 
 
-def _number_official_body_for_md(s, *, omit_single_top=False):
+def _number_official_body_for_md(s, *, omit_single_top=False, include_appendix=False):
     """기안문 body에 항목 번호(1. 가. 1) …)를 부여한 구조 복사본을 반환 (마크다운 export용).
-    OfficialComposer._본문()과 동일한 번호 부여 로직을 따른다."""
+    보고서 개요 번호는 본문에서 붙임까지 이어서 부여한다."""
     numbering = ["1.", "가.", "1)", "가)", "(1)", "(가)", "①", "㉮"]
     counters = [0] * len(numbering)
     single_top = omit_single_top and sum(b.get("type") == "l1" for b in s.get("body") or []) == 1
@@ -1608,6 +1608,8 @@ def _number_official_body_for_md(s, *, omit_single_top=False):
 
     s_md = dict(s)
     s_md["body"] = _process(s.get("body") or [])
+    if include_appendix:
+        s_md["appendix"] = [dict(a, body=_process(a.get("body") or [])) for a in s.get("appendix") or []]
     return s_md
 
 
@@ -1689,7 +1691,9 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         s_for_md = render if t in letter_forms.current() else _prepare_simplified_for_md(s, style)
         outline = s.get("outline_numbering") is True
         if _is_letter(t) or (t == "report" and outline):
-            s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=t == "official")
+            s_for_md = _number_official_body_for_md(
+                s_for_md, omit_single_top=t == "official", include_appendix=t == "report",
+            )
     composed = None
     # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
     if t == "report":

@@ -229,7 +229,8 @@ class ReportComposer(C.Composer):
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         self.blocks(doc.get("body", []), out, outline=outline)
         for k, a in enumerate(doc.get("appendix", []), 1):   # 붙임·참고: 새 쪽
-            self.blocks([{"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}] + a.get("body", []), out)
+            heading = {"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}
+            self.blocks([heading] + a.get("body", []), out, outline=outline)
         out = [o for o in out if o]
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
@@ -422,12 +423,12 @@ def _simplify_numbers(s, *, outline=False):
 
     s = dict(s)
     s["body"] = _process_body(s.get("body") or [], native=outline)
-    # 붙임(appendix)마다 번호 카운터 초기화: 각 붙임마다 1. 가. 1) 체계로 1부터 시작
+    # 붙임마다 소제목과 수동 항목 번호의 카운터를 초기화한다.
     orig_appendix = s.get("appendix") or []
     s["appendix"] = []
     for a in orig_appendix:
         counters[0] = 0; counters[1] = 0; counters[2] = 0; counters[3] = 0; counters[4] = 0
-        s["appendix"].append(dict(a, body=_process_body(a.get("body") or [])))
+        s["appendix"].append(dict(a, body=_process_body(a.get("body") or [], native=outline)))
     return s
 
 
