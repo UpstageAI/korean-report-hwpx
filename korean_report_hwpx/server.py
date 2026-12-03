@@ -27,6 +27,7 @@ from .structure_limits import MAX_BYTES, validate_structure
 ROOT = Path(__file__).resolve().parent
 from .engine import annex4 as A4
 from .engine import compose as C
+from .engine import form
 from .engine import report as RP
 from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
 
@@ -1088,6 +1089,26 @@ def check_official_format(hwpx_path: str) -> dict:
         raise ValueError("읽을 수 있는 일반 .hwpx 파일을 지정해야 함") from None
     with stream:
         return format_check.check_format(stream)
+
+
+@_tool()
+def read_form(file: str) -> dict:
+    """HWPX의 채울 수 있는 표 칸 목록(fields)을 ID, 이름, 현재 값으로 반환한다.
+    HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다.
+    """
+    root = out_dir().resolve() if http_security.current_http.get() is not None else None
+    return form.read(file, root)
+
+
+@_tool()
+def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> dict:
+    """read_form에서 찾은 칸 이름 또는 ID에 한 줄 문자열(체크 칸은 true/false)을 입력해 새 HWPX로 저장한다.
+    같은 이름의 칸이 여럿이면 ID를 사용한다. 못 찾은 이름은 not_found로 반환한다.
+    out_path는 새 .hwpx 파일 경로이며, 생략하면 기본 저장 폴더에 새 이름으로 저장한다.
+    HTTP에서는 입력·출력 모두 기본 저장 폴더의 .hwpx 파일이어야 한다.
+    """
+    root = out_dir().resolve() if http_security.current_http.get() is not None else None
+    return form.fill(file, values, out_path, root, out_dir)
 
 
 def _default_file_name(name, doc_type, title):

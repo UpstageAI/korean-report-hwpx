@@ -1,0 +1,234 @@
+"""Read and fill plain-text table cells in an existing HWPX package."""
+
+import os
+from collections import defaultdict
+from copy import copy
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+from xml.dom import Node
+from xml.dom.expatbuilder import ExpatBuilderNS
+from xml.dom.minidom import Element
+from xml.parsers.expat import ExpatError
+from zipfile import BadZipFile, ZipFile
+
+from .. import http_security
+from ..format_check import HP, SECTION
+from .xml import _INVALID_XML
+
+MAX_PACKAGE = 64 * 1024 * 1024
+CHECKBOXES = {"□": False, "■": True}
+PARAGRAPH_NS = HP[1:-1]
+SECTION_NS = "http://www.hancom.co.kr/hwpml/2011/section"
+TEXT_NODES = {Node.TEXT_NODE, Node.CDATA_SECTION_NODE}
+
+
+class SectionParser(ExpatBuilderNS):
+    def start_doctype_decl_handler(self, *args):
+        raise ValueError("DTD가 포함된 HWPX 본문 XML은 지원하지 않음")
+
+
+def _elements(node):
+    return (child for child in node.childNodes if child.nodeType == Node.ELEMENT_NODE)
+
+
+def _children(node, name):
+    return (
+        child for child in _elements(node)
+        if child.namespaceURI == PARAGRAPH_NS and child.localName == name
+    )
+
+
+def _text(node):
+    return "".join(child.data for child in node.childNodes if child.nodeType in TEXT_NODES)
+
+
+@dataclass
+class Field:
+    section: str
+    cell: Element
+    runs: list
+    nodes: list
+    name: str
+    value: str
+
+    def current_value(self):
+        return CHECKBOXES.get(self.value, self.value)
+
+    def replace(self, value):
+        document = self.cell.ownerDocument
+        if not self.nodes:
+            run = self.runs[0]
+            tag = f"{run.prefix}:t" if run.prefix else "t"
+            self.nodes.append(run.appendChild(document.createElementNS(PARAGRAPH_NS, tag)))
+        first_text = next((node for node in self.nodes if _text(node)), self.nodes[0])
+        for node in self.nodes:
+            for child in list(node.childNodes):
+                if child.nodeType in TEXT_NODES:
+                    node.removeChild(child)
+        if value:
+            first_text.appendChild(document.createTextNode(value))
+        # Keep an inferred field identifiable after its previously blank cell is filled.
+        if not self.cell.getAttribute("name").strip():
+            self.cell.setAttribute("name", self.name)
+
+
+def _plain_cell(cell):
+    paragraphs = [p for sublist in _children(cell, "subList") for p in _children(sublist, "p")]
+    if len(paragraphs) != 1:
+        return None
+    runs = list(_children(paragraphs[0], "run"))
+    nodes = [node for run in runs for node in _elements(run)]
+    if not runs or any(node.namespaceURI != PARAGRAPH_NS or node.localName != "t"
+                       or any(_elements(node)) for node in nodes):
+        return None
+    return runs, nodes, "".join(_text(node) for node in nodes)
+
+
+def _table_fields(section, table, prefix):
+    for row_number, row in enumerate(_children(table, "tr"), 1):
+        left_label = ""
+        for column, cell in enumerate(_children(row, "tc"), 1):
+            plain = _plain_cell(cell)
+            name = cell.getAttribute("name").strip()
+            if plain is not None:
+                runs, nodes, value = plain
+                if not name and (not value.strip() or value in CHECKBOXES) and cell.getAttribute("header") != "1":
+                    name = left_label
+                if name and cell.getAttribute("protect") != "1":
+                    yield f"{prefix}.r{row_number}.c{column}", Field(section, cell, runs, nodes, name, value)
+                left_label = value.strip() if not name and value not in CHECKBOXES else ""
+            else:
+                left_label = ""
+
+
+def _source(file, root):
+    path = Path(file).expanduser()
+    if path.suffix.lower() != ".hwpx":
+        raise ValueError("입력은 .hwpx 파일이어야 함")
+    if root is not None:
+        path = http_security.output_path(root, file, "")
+    try:
+        stream, info = http_security._open_regular(path)
+        with stream:
+            if info.st_size > MAX_PACKAGE:
+                raise ValueError("HWPX 파일은 64 MiB 이하여야 함")
+            data = stream.read(MAX_PACKAGE + 1)
+    except OSError:
+        raise ValueError("읽을 수 있는 일반 .hwpx 파일을 지정해야 함") from None
+    if len(data) > MAX_PACKAGE:
+        raise ValueError("HWPX 파일은 64 MiB 이하여야 함")
+    return path, data
+
+
+class Form:
+    def __init__(self, data):
+        self.data = data
+        self.sections = {}
+        self.fields = {}
+        try:
+            with ZipFile(BytesIO(data)) as package:
+                entries = package.infolist()
+                if (len(entries) > 4096 or len(package.namelist()) != len(set(package.namelist()))
+                        or sum(entry.file_size for entry in entries) > MAX_PACKAGE):
+                    raise ValueError("HWPX 항목이 중복되었거나 압축 해제 크기 제한을 초과함")
+                if package.read("mimetype").strip() != b"application/hwp+zip":
+                    raise ValueError("HWPX 문서가 아님")
+                names = sorted(
+                    (name for name in package.namelist() if SECTION.fullmatch(name)),
+                    key=lambda name: (int(SECTION.fullmatch(name)[1]), name),
+                )
+                for index, name in enumerate(names):
+                    section = SectionParser().parseString(package.read(name))
+                    root = section.documentElement
+                    if root.namespaceURI != SECTION_NS or root.localName != "sec":
+                        raise ValueError("지원하지 않는 HWPX 본문 XML")
+                    self.sections[name] = section
+                    for number, table in enumerate(root.getElementsByTagNameNS(PARAGRAPH_NS, "tbl"), 1):
+                        self.fields.update(_table_fields(name, table, f"s{index}.t{number}"))
+        except (BadZipFile, KeyError, ExpatError, OSError, RuntimeError, NotImplementedError):
+            raise ValueError("HWPX 파일 또는 본문 XML을 읽을 수 없음") from None
+        if not self.sections:
+            raise ValueError("HWPX 본문 구역을 찾을 수 없음")
+
+    def read(self):
+        return {"fields": [
+            {"id": key, "name": field.name, "value": field.current_value()}
+            for key, field in self.fields.items()
+        ]}
+
+    def fill(self, values, destination):
+        names = defaultdict(list)
+        for key, field in self.fields.items():
+            names[field.name].append(key)
+
+        filled, missing, ambiguous, changed = [], [], [], set()
+        for name, value in values.items():
+            matches = [name] if name in self.fields else names.get(name, [])
+            if not matches:
+                missing.append(name)
+                continue
+            if len(matches) > 1:
+                ambiguous.append(name)
+                continue
+            key = matches[0]
+            field = self.fields[key]
+            if field.value in CHECKBOXES:
+                if not isinstance(value, bool):
+                    raise ValueError("체크 칸 값은 true 또는 false여야 함")
+                value = "■" if value else "□"
+            if not isinstance(value, str) or _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
+                raise ValueError("칸 값은 줄바꿈·탭·제어문자 없는 문자열이어야 함")
+            if key in filled:
+                raise ValueError("같은 칸에는 이름 또는 ID 중 하나로만 값을 지정하세요")
+            field.replace(value)
+            changed.add(field.section)
+            filled.append(key)
+
+        result = {
+            "path": None, "filled": filled,
+            "not_found": {name: "찾지 못함" for name in missing},
+            "ambiguous": {name: names[name] for name in ambiguous},
+        }
+        if filled:
+            self._save(destination, changed)
+            result["path"] = str(destination)
+        return result
+
+    def _save(self, destination, changed):
+        try:
+            with TemporaryDirectory(dir=destination.parent) as directory:
+                temporary = Path(directory) / "form.hwpx"
+                with ZipFile(BytesIO(self.data)) as source, ZipFile(temporary, "w") as target:
+                    target.comment = source.comment
+                    for entry in source.infolist():
+                        name = entry.filename
+                        data = (self.sections[name].toxml(encoding="UTF-8")
+                                if name in changed else source.read(entry))
+                        target.writestr(copy(entry), data)
+                temporary.chmod(0o600)
+                os.link(temporary, destination)
+        except FileExistsError:
+            raise ValueError("out_path가 이미 존재함. 새 .hwpx 파일 이름을 지정하세요") from None
+        except (BadZipFile, OSError, RuntimeError, NotImplementedError):
+            raise ValueError("새 HWPX 파일을 저장할 수 없음") from None
+
+
+def read(file, root):
+    _, data = _source(file, root)
+    return Form(data).read()
+
+
+def fill(file, values, out_path, root, default_dir):
+    path, data = _source(file, root)
+    if out_path and (out_path.endswith(os.sep) or Path(out_path).suffix.lower() != ".hwpx"):
+        raise ValueError("out_path에는 새 .hwpx 파일 경로를 지정하세요")
+    if root is not None:
+        destination = http_security.output_path(root, out_path, f"form-{uuid4().hex}.hwpx")
+    elif out_path:
+        destination = Path(out_path).expanduser()
+    else:
+        destination = default_dir() / f"{path.stem}_{uuid4().hex}.hwpx"
+    return Form(data).fill(values, destination)
