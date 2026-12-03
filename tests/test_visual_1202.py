@@ -87,6 +87,34 @@ def test_closing_table_and_sender_kept_together(tmp_path):
     assert "전화번호 02-000-0000" in "".join(footer.itertext())
 
 
+def test_official_sender_table_reserves_its_height(tmp_path):
+    _, header, section = build(tmp_path, "official", to="수신자 참조", recipients=["감사과"])
+    paragraphs = section.findall("./{*}p")
+    closing = paragraphs[-1]
+    assert "끝." in "".join(paragraphs[-3].itertext())
+    footer = closing.find("./{*}run/{*}tbl")
+    rows = footer.findall("./{*}tr")
+    sender = rows[0].find("./{*}tc/{*}subList/{*}p")
+    assert "서초구청장" in "".join(sender.itertext())
+    assert para_style(header, sender).find("{*}align").get("horizontal") == "CENTER"
+    assert "주무관" in "".join(rows[2].itertext())
+    assert footer.get("pageBreak") == "NONE"
+    position = footer.find("{*}pos")
+    assert position.get("treatAsChar") == "1"
+    assert position.get("allowOverlap") == "0"
+    assert position.get("vertOffset") == "0"
+
+    # 글자보다 큰 결문 표의 높이를 본문 흐름에서 줄 높이에 반영해야 한다.
+    run = closing.find("./{*}run")
+    font = header.find(f'.//{{*}}charPr[@id="{run.get("charPrIDRef")}"]')
+    spacing = para_style(header, closing).find(".//{*}lineSpacing")
+    assert spacing.get("type") == "PERCENT"
+    text_height = int(font.get("height")) * int(spacing.get("value")) // 100
+    table_height = int(footer.find("{*}sz").get("height"))
+    assert table_height > text_height
+    assert position.get("affectLSpacing") == "1", (table_height, text_height)
+
+
 def test_first_and_second_attachment_share_columns(tmp_path):
     # A6 후속 문단은 왼쪽 여백으로 번호를 맞추고 번호 뒤에는 탭 하나만 둔다.
     _, header, section = build(tmp_path, attachments=["신청서 1부.", "안내문 1부."])
