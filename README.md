@@ -206,6 +206,8 @@ korean-report-hwpx
 
 </details>
 
+표준 보고서의 항목 기호는 `□ → ㅇ → - → 가)`이며, 4단계(`l4`)는 가)·나)·다) 순으로 표시하고 상위 항목이 바뀌면 가)부터 다시 시작합니다. 입력에 번호가 있어도 한 번만 표시합니다.
+
 <details>
 <summary><b>간소화 모드 (style="simplified")</b></summary>
 

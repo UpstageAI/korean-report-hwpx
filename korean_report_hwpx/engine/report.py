@@ -55,6 +55,7 @@ def load_rules(org):
 
 
 class ReportComposer(C.Composer):
+    LVMAP = {**C.Composer.LVMAP, "l4": "l4"}
     PRESS_SPACING = False   # 보고서: 문단 간격은 고정값, 보도자료용 _문단위간격.json·빈 줄 미적용
 
     def __init__(self, org, logo_path=None, style="standard", report_kind="standard",
@@ -206,6 +207,8 @@ class ReportComposer(C.Composer):
     # ── 조립 ──
     def render(self, doc):
         """문서를 조립해 self.section(본문 XML)·self.preview를 채운다. 저장은 save() — 분량 예측이 저장 전 XML을 그대로 쓴다."""
+        if self.style == "standard":
+            doc = _simplify_numbers(doc, l4_only=True)
         out = []
         if self.logo_path:   # 사용자가 준 로고(선택): 제목 상자 위 가운데, 높이 12mm 안
             bid, pw, ph = self.add_image(self.logo_path)
@@ -351,10 +354,11 @@ def _gajja_for(i):
     return _GAJJA_ROUND3[i - 28]
 
 
-def _simplify_numbers(s):
+def _simplify_numbers(s, *, l4_only=False):
     """구조 JSON의 body와 appendix에 간소화 모드 번호(Ⅰ. 1. 가. 1) 가))를 자동 부여.
     level은 h=0, l1=1, l2=2, l3=3, 그 아래는 4(가)로 처리. 사용자가 번호를 직접 쓰지 않음.
-    텍스트에 이미 붙은 번호 접두사는 정규화로 제거한 후 자동 번호를 부여한다."""
+    텍스트에 이미 붙은 번호 접두사는 정규화로 제거한 후 자동 번호를 부여한다.
+    표준 모드(l4_only)는 상위 항목의 텍스트를 유지하고 l4에만 번호를 붙인다."""
     counters = [0, 0, 0, 0, 0]  # Ⅰ., 1., 가., 1), 가) 카운터
 
     def _number_for_level(level):
@@ -382,28 +386,20 @@ def _simplify_numbers(s):
             counters[4] += 1
             return f"{_gajja_for(counters[4])}) "
 
+    levels = {"h": 0, "l1": 1, "l2": 2, "l3": 3, "l4": 4}
+
     def _process_body(body):
         result = []
         for b in body:
             typ = b.get("type")
             new_b = dict(b)
-            if typ in ("h", "l1", "l2", "l3"):
-                level = {"h": 0, "l1": 1, "l2": 2, "l3": 3}[typ]
-                # 번호 수준 리셋: 상위 수준 등장 시 하위 카운터만 리셋 (자기 카운터는 증가만)
-                if typ == "h":
-                    counters[1] = 0; counters[2] = 0; counters[3] = 0; counters[4] = 0
-                elif typ == "l1":
-                    counters[2] = 0; counters[3] = 0; counters[4] = 0  # l2, l3, l4 리셋
-                elif typ == "l2":
-                    counters[3] = 0; counters[4] = 0  # l3, l4 리셋
-                elif typ == "l3":
-                    counters[4] = 0  # l4 리셋
-                # 기존 번호 접두사 제거 후 자동 번호 부여 (항목 1: 번호 이중화 방지)
-                text = _strip_existing_number(b.get("text", ""))
-                new_b["text"] = _number_for_level(level) + text
-            elif typ in ("note", "ref"):
-                # note/ref는 현재 l1 수준 유지
-                pass
+            if typ in levels:
+                level = levels[typ]
+                counters[level + 1:] = [0] * (4 - level)
+                if typ == "l4" or not l4_only:
+                    text = b.get("text", "")
+                    text = C.L4_NUMBER.sub("", text, count=1) if typ == "l4" else _strip_existing_number(text)
+                    new_b["text"] = _number_for_level(level) + text
             if "body" in b:
                 new_b["body"] = _process_body(b["body"])
             result.append(new_b)
