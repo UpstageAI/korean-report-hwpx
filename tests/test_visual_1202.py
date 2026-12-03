@@ -116,20 +116,22 @@ def test_issue_only_and_approval_widths(tmp_path):
     assert "접수  (2026. 12. 2.)" in "".join(other.itertext())
 
 
-def test_blank_closing_labels_and_warnings(tmp_path):
-    # A4 빈 결문에서 구분자는 생략한다. A5 누락 경고에 담당자가 채울 항목을 표시한다.
+def test_blank_closing_labels_and_blanks(tmp_path):
+    # A4 빈 결문에서 구분자는 생략한다. A5 담당자가 채울 항목의 위치를 표시한다.
     result, _, section = build(tmp_path, approval={}, doc_no={}, contact={})
     closing = section.findall(".//{*}tbl")[-1]
     closing_text = "".join(closing.itertext())
     assert "()" not in closing_text and "/" not in closing_text
-    missing = next(w for w in result["warnings"] if "결문에 비어 있는" in w)
-    assert all(label in missing for label in ("기안자", "검토자", "결재권자", "시행 번호", "우편번호", "전화번호", "팩스번호"))
+    expected = {"approval.drafter.name", "approval.reviewers[0].name", "approval.approver.name",
+                "doc_no.issue", "contact.zip", "contact.phone", "contact.fax"}
+    assert {blank["위치"] for blank in result["blanks"] if blank["자리표시"] == ""} == expected
+    assert result["warnings"] == []
     complete, _, _ = build(tmp_path)
-    assert all("결문에 비어 있는" not in w for w in complete["warnings"])
+    assert all(blank["자리표시"] for blank in complete["blanks"])
 
 
 def test_markdown_bold_and_body_placeholders(tmp_path):
-    # A1·A2 본문·표·줄 목록. 경고와 별개로 원고 텍스트는 출력한다.
+    # A1·A2 본문·표·줄 목록에서 자리표시를 유지한다.
     result, header, section = build(tmp_path, body=[
         {"type": "p", "text": "**90일** 이내"},
         {"type": "p", "text": "(원고의 위반 사실)"},
@@ -139,9 +141,11 @@ def test_markdown_bold_and_body_placeholders(tmp_path):
     bold_run = next(run for run in paragraph(section, "90일").findall("{*}run") if "".join(run.itertext()) == "90일")
     assert header.find(f'.//{{*}}charPr[@id="{bold_run.get("charPrIDRef")}"]/{{*}}bold') is not None
     assert "**" not in "".join(section.itertext()) and "＊＊" not in "".join(section.itertext())
-    for i, token in enumerate(("(원고의 위반 사실)", "○○", "(원고의 법령·조문)"), 1):
-        assert any(f"body[{i}]" in w and "자리표시" in w and token in w for w in result["warnings"])
+    for path, token in (("body[1].text", "(원고의 위반 사실)"), ("body[2].rows[1][0]", "○○"),
+                        ("body[3].lines[0]", "(원고의 법령·조문)")):
+        assert {"위치": path, "자리표시": token} in result["blanks"]
         assert token in "".join(section.itertext())
+    assert all("자리표시" not in warning for warning in result["warnings"])
 
 
 def test_draft_warnings_preserve_the_manuscript(tmp_path):
