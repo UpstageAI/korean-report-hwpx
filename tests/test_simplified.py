@@ -5,6 +5,7 @@
 - export_markdown: .md 파일 동시 출력
 - check_structure: 간소화 규칙 점검(번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과)
 """
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -419,18 +420,18 @@ class TestSimplifiedCheckWarnings:
         assert 'outlineLevel=' not in sec_std, "표준 모드 HWPX에 outlineLevel이 있음"
 
     def test_internal_report_page_number(self, tmp_path):
-        """내부 결재 보고서(report_kind='internal'): 쪽 번호 '- n -'가 footer에 있음 (버그7 검증)."""
+        """내부 결재 보고서의 첫 문단에 하단 가운데 쪽 번호 조판 부호가 있다."""
         dst = tmp_path / "test.hwpx"
         R.compose("", SIMPLE_REPORT, dst, style="standard", report_kind="internal")
-        head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
-        sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-        # header에 footer 정의 있음
-        assert '<hp:footer' in head, "internal 보고서 header에 footer가 없음"
-        assert '<hp:pageNum' in head, "internal 보고서 footer에 pageNum이 없음"
-        # section의 secPr에 footerRef 있음
-        assert '<hp:footerRef' in sec, "internal 보고서 section에 footerRef가 없음"
-        # footer에 "- N -" 형식 확인 (페이지 번호는 컨트롤로 포함)
-        assert '- </hp:t></hp:run><hp:run charPrIDRef="0"><hp:ctrl><hp:pageNum' in head, "internal 보고서 footer에 '- N -' 형식이 아님"
+        with zipfile.ZipFile(dst) as hwpx:
+            head = ET.fromstring(hwpx.read("Contents/header.xml"))
+            sec = ET.fromstring(hwpx.read("Contents/section0.xml"))
+        assert head.find(".//{*}footer") is None
+        assert sec.find(".//{*}footerRef") is None
+        numbers = sec.findall(".//{*}pageNum")
+        assert numbers == sec.findall("./{*}p[1]/{*}run/{*}ctrl/{*}pageNum")
+        assert len(numbers) == 1
+        assert numbers[0].attrib == {"pos": "BOTTOM_CENTER", "formatType": "DIGIT", "sideChar": "-"}
 
     def test_simplified_line_spacing_option(self, tmp_path):
         """간소화 모드: line_spacing 옵션으로 줄 간격 변경 가능 (8번 항목)."""

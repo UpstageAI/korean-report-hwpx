@@ -45,13 +45,16 @@ def _label(doc_type):
 STYLES = ("standard", "simplified")
 REPORT_KINDS = ("standard", "internal")
 
+BLANKS_GUIDANCE = "blanks는 사용자가 채울 칸입니다. 무엇을 채울지 사용자에게 물어보고, 원고에 없는 내용은 지어내지 마세요."
+
 mcp = MCPServer(
     "korean-report-hwpx", title="Korean Government Documents (공문서 HWPX — 보고서·보도자료·기안문·민원 회신문)", version=__version__,
     instructions="사용자가 '보도자료', '보도참고자료', '설명자료', '해명자료', '보고서', '기안문', '민원 회신문', 'HWPX', '한글' 파일을 원할 때 쓴다. "
                  "파이썬 등으로 HWPX를 직접 만들지 말고 이 도구를 쓴다. 외부 API 없이 로컬에서 동작한다. "
                  "보도자료 순서: get_writing_guide(doc_type='press_release', ministry=기관) → draft_press_structure(사실 메모 → 구조 초안) → 문장 다듬기 → check_structure → build_document. "
                  "일반 순서: get_writing_guide로 작성 규칙과 구조 스키마 확인 → 원고를 구조 JSON으로 정리 → (선택) check_structure → build_document. "
-                 "결과의 warnings가 있으면 구조를 고쳐 다시 build_document. "
+                 "결과의 warnings가 있으면 구조·서식을 고쳐 다시 build_document. "
+                 f"{BLANKS_GUIDANCE} "
                  "기관을 말하지 않으면 ministry를 비워 공통 서식(보고서)으로 만든다. 원고에 없는 사실·숫자·담당자는 지어내지 않는다. "
                  "보고서 분량을 말하면(예: 1쪽) check_structure·build_document에 target_pages로 넘겨 돌려받은 분량과 경고대로 고친다.")
 
@@ -281,6 +284,7 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
     if style == "simplified":
         parts.append(SIMPLIFIED_RULES)
     parts.append("[순서] 원고 → 위 규칙으로 구조 JSON 작성 → check_structure(선택) → build_document → warnings가 있으면 고쳐 다시 build_document")
+    parts.append(BLANKS_GUIDANCE)
     return "\n\n".join(parts)
 
 
@@ -874,6 +878,69 @@ def _letter_form_checks(s, doc_type, form):
     return warnings
 
 
+def _civil_draft_warnings(s):
+    to = s.get("to") or ""
+    if "민원인" in to and "귀하" not in to:
+        yield "개인 수신인 뒤에 '귀하'가 필요한지 확인하세요"
+    if re.search(r"→|->", s.get("via") or ""):
+        yield "(경유) 칸에 이송 이력이 포함되어 있습니다. 경유 기관 표기를 확인하세요"
+    org = s.get("org") or ""
+    sender = s.get("sender") or ""
+    if re.fullmatch(r"[가-힣]+구", org) and sender == org + "청장":
+        yield "기관명에 상위 지방자치단체를 함께 표기하는지 확인하세요"
+    if any(re.search(r"검토용\s*초안", value) for block in s["body"] for value in _block_text(block)):
+        yield "본문에 '검토용 초안' 문구가 있습니다. 발송 전 확인하세요"
+
+
+_PLACEHOLDER = re.compile(r"\(\s*원고의\s+[^()\n]+\)|[○〇]{2,}")
+
+
+def _block_text(block):
+    for key in ("text", "title", "caption"):
+        value = block.get(key)
+        if isinstance(value, str):
+            yield value
+    lines = block.get("lines")
+    if isinstance(lines, list):
+        yield from (line for line in lines if isinstance(line, str))
+    rows = block.get("rows")
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, list):
+                yield from (cell for cell in row if isinstance(cell, str))
+
+
+def _placeholder_blanks(value, path=""):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from _placeholder_blanks(child, f"{path}.{key}" if path else key)
+    elif isinstance(value, list):
+        for i, child in enumerate(value):
+            yield from _placeholder_blanks(child, f"{path}[{i}]")
+    elif isinstance(value, str):
+        for token in dict.fromkeys(_PLACEHOLDER.findall(value)):
+            yield {"위치": path, "자리표시": token}
+
+
+def _document_blanks(s, doc_type):
+    blanks = list(_placeholder_blanks(s))
+    if doc_type == "civil_reply":
+        approval = s.get("approval") or {}
+        contact = s.get("contact") or {}
+        fields = {
+            "sender": s.get("sender"),
+            "approval.drafter.name": (approval.get("drafter") or {}).get("name"),
+            "approval.approver.name": (approval.get("approver") or {}).get("name"),
+            "doc_no.issue": (s.get("doc_no") or {}).get("issue"),
+            **{f"contact.{key}": contact.get(key) for key in ("zip", "phone", "fax")},
+        }
+        for i, reviewer in enumerate(approval.get("reviewers") or [{}]):
+            fields[f"approval.reviewers[{i}].name"] = reviewer.get("name")
+        blanks.extend({"위치": path, "자리표시": ""} for path, value in fields.items()
+                      if not str(value or "").strip())
+    return blanks
+
+
 def _civil_inline_end(s):
     """번호 없는 마지막 끝 표시 문단과 본문 끝의 인라인 표시를 인식한다."""
     if s["body"]:
@@ -958,7 +1025,7 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     보도자료를 ministry와 함께 점검하면 작성 점검(E1~E18: 리드·제목·인용·숫자·쉬운 말 등)을 추가로 수행한다.
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     report_kind: 'standard'(기본, 일반 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호, 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식).
-    돌려주는 값: {ok, doc_type, warnings, 분량(report일 때)}.
+    돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report일 때)}.
     style: 'standard'(기본) | 'simplified'(간소화 모드 — 번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과 추가 점검)."""
     structure = _as_structure(structure)
     doc_type = _infer_doc_type(structure, doc_type)
@@ -967,7 +1034,7 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
     t, s, w = check(structure, doc_type, style, ministry)
-    result = {"ok": not w, "doc_type": t, "warnings": w}
+    result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, t)}
     # 보고서일 때 분량 예측
     if t == "report":
         result["분량"] = pages.estimate(s, style=style, report_kind=report_kind, ministry=ministry)
@@ -1394,6 +1461,7 @@ def draft_press_structure(facts: dict | str, ministry: str = "") -> dict:
         "ministry": m,
         "missing": missing,
         "warnings": warnings,
+        "blanks": _document_blanks(structure, "press_release"),
         "next": next_msg,
     }
 
@@ -1563,9 +1631,9 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용).
     export_markdown: True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트).
-    report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, □ 글꼴 HY헤드라인M).
+    report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, 기관 규칙에 지정된 경우 □ 글꼴 HY헤드라인M).
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
-    돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
+    돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
     remote = http_security.current_http.get()
     if remote is not None:
         if polish:
@@ -1580,6 +1648,8 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
     t, s, w = check(structure, doc_type, style, ministry)
+    if t == "civil_reply":
+        w.extend(_civil_draft_warnings(s))
     # 기안문 날짜 정규화 (제7조⑤) — HWPX·마크다운 공통
     if _is_letter(t):
         s = _normalize_official_dates(s)
@@ -1592,7 +1662,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
     if t == "press_release":
         s["kind"] = s.get("kind") or "보도자료"
-    result = {"hwpx": "", "doc_type": t, "문서종류": _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "structure": s}
+    result = {"hwpx": "", "doc_type": t, "문서종류": _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "blanks": _document_blanks(s, t), "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
     _check_ministry(org, t)
     filename_org = org
@@ -1819,7 +1889,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         contact = s.get("contact", {}) or {}
         if doc_type in letter_forms.current():
             issue, receive, address, staff, contacts = O.civil_reply_footer(dn, contact)
-            md_lines.extend((issue, receive, address, staff, contacts))  # HWPX 결문과 같은 순서
+            md_lines.extend(line for line in (issue, receive, address, staff, contacts) if line)
         else:
             issue_d = _정규화날짜(dn.get("issue_date", ""))
             receive_d = _정규화날짜(dn.get("receive_date", ""))

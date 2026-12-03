@@ -86,20 +86,6 @@ class ReportComposer(C.Composer):
         else:
             fill = th.get("fill")
         self.TH = {"fill": fill, "font": th.get("font") or "맑은 고딕", "pt": float(th.get("pt") or 12.0), "bold": bool(th.get("bold", True))}
-        # 내부 결재 보고서: 쪽 번호 "- n -" footer 추가 (버그7)
-        if report_kind == "internal":
-            self._add_internal_footer()
-
-
-    def _add_internal_footer(self):
-        """내부 결재 보고서용 footer 추가: 페이지 하단 가운데 '- N -' 형식."""
-        footer_xml = (
-            '<hh:footers itemCnt="1">'
-            '<hp:footer id="0" applyPageType="BOTH">'
-            + X.sublist_xml(X.para_xml("0", X.run_xml("0", "<hp:t>- </hp:t>") + X.run_xml("0", '<hp:ctrl><hp:pageNum pageNum="CURRENT" format="DIGIT"/></hp:ctrl>') + X.run_xml("0", "<hp:t> -</hp:t>")))
-            + '</hp:footer></hh:footers>'
-        )
-        self.header = re.sub(r'(</hh:refList>)', footer_xml + r'\1', self.header)
 
     def load(self, org):
         return load_rules(org), {"page": B.page_settings(org)}
@@ -229,10 +215,10 @@ class ReportComposer(C.Composer):
         out += [self.spacer(4.0), bl] if bl else []
         out.append(self.title_gap())
         sec = B.sec_pr(self.L.get("page", {}))
-        # 내부 결재 보고서: footerRef 추가 (버그7)
+        controls = X.run_xml("0", sec)
         if self.report_kind == "internal":
-            sec = re.sub(r'</hp:secPr>', '<hp:footerRef idRef="0"/></hp:secPr>', sec)
-        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + f'<hp:run charPrIDRef="0">{sec}</hp:run>', out[0], count=1)
+            controls += X.run_xml("0", '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>')
+        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         self.blocks(doc.get("body", []), out)
         for k, a in enumerate(doc.get("appendix", []), 1):   # 붙임·참고: 새 쪽
             self.blocks([{"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}] + a.get("body", []), out)

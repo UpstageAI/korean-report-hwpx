@@ -27,10 +27,16 @@ def test_packaged_notice(tmp_path, kind, alias, basis, label):
     assert "deadline" in guide["schema"][kind]["body"]
     assert example["title"] in writing_guide_prompt(alias)
     assert get_rules(doc_type=alias) == get_rules(doc_type="official")
-    assert check_structure(example, alias) == {"ok": True, "doc_type": kind, "warnings": []}
+    checked = check_structure(example, alias)
+    assert checked["ok"] and checked["doc_type"] == kind and checked["warnings"] == []
+    violation = next(i for i, block in enumerate(example["body"])
+                     if "(원고의 위반 사실)" in block["text"])
+    assert {"위치": f"body[{violation}].text", "자리표시": "(원고의 위반 사실)"} in checked["blanks"]
+    assert {"위치": "org", "자리표시": "○○"} in checked["blanks"]
 
     result = build_document(example, alias, out_path=str(tmp_path), export_markdown=True)
     assert result["doc_type"] == kind and result["warnings"] == []
+    assert result["blanks"] == checked["blanks"]
     assert Path(result["hwpx"]).name.startswith(f'○○구_{result["문서종류"]}_')
     with ZipFile(result["hwpx"]) as archive:
         assert archive.testzip() is None
