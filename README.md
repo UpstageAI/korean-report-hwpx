@@ -126,6 +126,8 @@ korean-report-hwpx
 
 결과에는 새 파일 경로, 채운 칸, 남은 칸, 글자 수 추정치 초과 및 필수 칸 누락 경고가 담깁니다. 입력은 로컬 stdio의 HWPX 파일을 지원합니다. 구형 HWP는 한글의 **다른 이름으로 저장 → HWPX**로 변환한 뒤 사용하세요.
 
+체크박스는 `true`로 체크하고 `false`로 해제합니다. 현재 상태와 같은 값을 명시하면 해당 ID는 `filled`와 `remaining` 양쪽에서 제외됩니다.
+
 <details>
 <summary><b>도구 (9개)</b></summary>
 

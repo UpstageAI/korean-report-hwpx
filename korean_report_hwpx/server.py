@@ -264,7 +264,7 @@ FORM_GUIDE = """[기관·법령 HWPX 서식 작성]
 - 원문 서식 문구와 항목 순서를 유지하고 빈칸에 들어갈 내용만 작성한다.
 - 날짜와 금액은 서식에 인쇄된 형식과 단위를 우선한다. 별도 지정이 없으면 날짜는 2026. 12. 2., 금액은 10,000원처럼 쓴다. 한글 금액 병기가 요구되면 서식의 지시를 따른다.
 - 개인정보 칸은 비워 두거나 예시·연습용 문서라면 가명을 쓴다. 확인되지 않은 값은 만들지 않는다.
-- 체크할 칸은 true를 주고, 체크하지 않을 칸은 생략하거나 false를 준다.
+- 체크하려면 true, 해제하려면 false를 준다. 생략한 칸은 원래 상태를 유지한다.
 - 필수 칸과 글자 수 경고를 확인하고 저장한 새 파일을 한글에서 열어 배치를 확인한다."""
 
 
@@ -1986,7 +1986,8 @@ def read_form(file: str) -> dict:
 def fill_form(file: str, values: dict[str, str | bool | None], out_path: str = "") -> dict:
     """read_form의 ID에 문자열이나 체크박스용 true/false를 주어 새 HWPX를 만든다.
     out_path에는 .hwpx 파일이나 폴더를 지정한다. 새 경로에 확장자가 없으면 폴더를 만든다.
-    폴더 지정 또는 out_path 생략 시 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings."""
+    폴더 지정 또는 out_path 생략 시 고유 이름으로 저장한다. 결과는 path, filled, remaining, warnings.
+    체크박스에 현재 상태와 같은 값을 주면 filled와 remaining 양쪽에서 제외된다."""
     path, package_bytes = _form_source(file)
     form = F.Form(package_bytes)
     if not isinstance(values, dict):

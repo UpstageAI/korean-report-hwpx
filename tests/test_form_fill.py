@@ -9,7 +9,7 @@ from fixtures.form_templates import make_forms
 
 from korean_report_hwpx import http_security
 from korean_report_hwpx.engine import blank, xml
-from korean_report_hwpx.engine.form import HP, Form
+from korean_report_hwpx.engine.form import HP, CellFit, Form
 from korean_report_hwpx.server import fill_form, get_writing_guide, mcp, read_form
 
 SECTION = "Contents/section0.xml"
@@ -81,11 +81,28 @@ def test_fill_distinguishes_unchecked_from_missing_checkbox(tmp_path):
 
     result = fill_form(str(source), {visit: False, sms: False}, str(output))
 
-    assert result["filled"] == [visit, sms]
+    assert result["filled"] == []
     assert result["remaining"] == [mail]
     assert result["warnings"] == [f"{mail} (우편*): 필수 칸이 비어 있음"]
     with ZipFile(source) as before, ZipFile(output) as after:
         assert after.read(SECTION) == before.read(SECTION)
+
+
+def test_fill_unchecks_a_previously_checked_box(form_files, tmp_path):
+    source = form_files[0]
+    checked = tmp_path / "checked.hwpx"
+    output = tmp_path / "unchecked.hwpx"
+    visit = fields(source)["방문"]["id"]
+    fill_form(str(source), {visit: True}, str(checked))
+    assert fields(checked)["방문"]["id"] == visit
+
+    result = fill_form(str(checked), {visit: False}, str(output))
+
+    assert result["filled"] == [visit]
+    assert visit not in result["remaining"]
+    with ZipFile(checked) as before, ZipFile(output) as after:
+        assert "■ 방문   □ 우편" in before.read(SECTION).decode()
+        assert "□ 방문   □ 우편" in after.read(SECTION).decode()
 
 
 def test_fill_uses_snapshot_if_input_changes_after_parsing(form_files, tmp_path, monkeypatch):
@@ -158,6 +175,33 @@ def test_cell_width_distinguishes_latin_from_hangul(form_files, tmp_path, value,
     field = fields(form_files[0])["성명 (필수)"]
     output = tmp_path / "filled.hwpx"
     result = fill_form(str(form_files[0]), {field["id"]: value}, str(output))
+    assert any(field["id"] in warning and "초과" in warning for warning in result["warnings"]) == overflows
+
+
+def test_cell_fit_reuses_glyph_measurements(monkeypatch):
+    measurements = []
+    measure = CellFit._measure_glyph
+
+    def record_measurement(self, char):
+        measurements.append(char)
+        return measure(self, char)
+
+    monkeypatch.setattr(CellFit, "_measure_glyph", record_measurement)
+    cell = CellFit(width=10000, lines=1, pt=10, style=None)
+    assert cell.capacity > 0
+    assert not cell.overflows("가a")
+    assert not cell.overflows("a가")
+    assert measurements == ["가", "a"]
+
+
+@pytest.mark.parametrize(("value", "overflows"), [
+    ("ABCD", False), ("ABCDE", True), ("가나다라", False), ("가나다라마", True),
+])
+def test_inline_capacity_counts_characters(form_files, tmp_path, value, overflows):
+    source = form_files[1]
+    field = fields(source)["신고 사유"]
+    assert field["capacity"] == 4
+    result = fill_form(str(source), {field["id"]: value}, str(tmp_path / "filled.hwpx"))
     assert any(field["id"] in warning and "초과" in warning for warning in result["warnings"]) == overflows
 
 

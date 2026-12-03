@@ -89,6 +89,8 @@ Supply a local HWPX form to fill it in its original layout. Use `read_form(file)
 
 The result includes the new path, filled and remaining field IDs, and warnings for estimated overflow or missing fields marked as required. The form tools run over local stdio. To use a legacy HWP file, open it in Hangul and save it as HWPX first.
 
+Use `true` to check a box and `false` to clear it. Explicitly passing its current state omits its ID from both `filled` and `remaining`.
+
 <details>
 <summary><b>Tools (9)</b></summary>
 

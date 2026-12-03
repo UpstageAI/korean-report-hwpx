@@ -9,7 +9,6 @@ from copy import copy
 from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
-from unicodedata import east_asian_width
 
 from lxml import etree
 
@@ -20,7 +19,8 @@ HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 HH = "{http://www.hancom.co.kr/hwpml/2011/head}"
 HS = "{http://www.hancom.co.kr/hwpml/2011/section}"
 SECTION = re.compile(r"Contents/section([0-9]+)\.xml")
-MARKER = re.compile(r"\([\s_]*\)|（[\s_]*）|_{2,}|□")
+CHECKBOX_MARKS = {False: "□", True: "■"}
+MARKER = re.compile(r"\([\s_]*\)|（[\s_]*）|_{2,}|[□■]")
 REQUIRED = re.compile(r"필수|[*＊]")
 OPTIONAL = re.compile(r"선택|해당\s*시")
 PACKAGE_LIMIT = 64 * 1024 * 1024
@@ -58,10 +58,6 @@ def _label(text, fallback):
     return " ".join(text.strip(" \t:：,;/").split())[:100] or fallback
 
 
-def _width(text):
-    return sum(1 if east_asian_width(char) in "WFA" else 0.6 for char in text)
-
-
 @dataclass
 class CellFit:
     width: int
@@ -69,7 +65,10 @@ class CellFit:
     pt: float
     style: etree._Element | None
 
-    def glyph_width(self, char):
+    def __post_init__(self):
+        self.glyph_width = lru_cache(maxsize=256)(self._measure_glyph)
+
+    def _measure_glyph(self, char):
         script = {
             "hangul": "hangul", "latin": "latin", "upper": "latin", "digit": "latin",
         }.get(fit.kind(char), "symbol")
@@ -86,15 +85,14 @@ class CellFit:
         return int(self.width // self.glyph_width("가")) * self.lines
 
     def overflows(self, text):
-        glyph_width = lru_cache(maxsize=256)(self.glyph_width)
         line = 1
         used = gap = 0
         for match in re.finditer(r" +|[^ ]+", text):
             word = match[0]
             if word[0] == " " and used:
-                gap = len(word) * glyph_width(" ")
+                gap = len(word) * self.glyph_width(" ")
                 continue
-            widths = [glyph_width(char) for char in word]
+            widths = [self.glyph_width(char) for char in word]
             if used and used + gap + sum(widths) > self.width:
                 line += 1
                 used = gap = 0
@@ -117,12 +115,13 @@ class Slot:
     info: dict
     parts: list
     cell_fit: CellFit | None = None
+    checked: bool | None = None
 
     def overflows(self, value):
         if self.cell_fit is not None:
             return self.cell_fit.overflows(value)
         capacity = self.info["capacity"]
-        return capacity is not None and _width(value) > capacity
+        return capacity is not None and len(value) > capacity
 
     def edit(self, value, edits):
         for index, (node, start, end) in enumerate(self.parts):
@@ -177,11 +176,12 @@ class Cell:
         return CellFit(max(0, width), max(1, height // (em * 16 // 10)), em / PT, style)
 
 
-def _slot(location, label, capacity, parts, checkbox=False, cell_fit=None):
+def _slot(location, label, capacity, parts, checked=None, cell_fit=None):
     slot_id = ".".join(f"{key}{value}" for key, value in location.items())
     return Slot({"id": slot_id, "label": label, "location": location,
-                 "capacity": capacity, "checkbox": checkbox,
-                 "required": bool(REQUIRED.search(label) and not OPTIONAL.search(label))}, parts, cell_fit)
+                 "capacity": capacity, "checkbox": checked is not None,
+                 "required": bool(REQUIRED.search(label) and not OPTIONAL.search(label))},
+                parts, cell_fit, checked)
 
 
 def _inline(paragraph, location, fallback="본문"):
@@ -197,7 +197,7 @@ def _inline(paragraph, location, fallback="본문"):
             start, end = match.span()
             left = text[matches[i - 1].end() if i else 0:start]
             right = text[end:matches[i + 1].start() if i + 1 < len(matches) else len(text)]
-            checkbox = match[0] == "□"
+            checkbox = match[0] in CHECKBOX_MARKS.values()
             label = _label(right if checkbox else left, fallback)
             parts = []
             node_index = bisect_right(offsets, start) - 1
@@ -213,7 +213,8 @@ def _inline(paragraph, location, fallback="본문"):
                 node, begin, stop = parts[-1]
                 parts[-1] = (node, begin, stop - 1)
             capacity = 1 if checkbox else len(match[0].strip("()（）")) or None
-            yield _slot({**location, "mark": index}, label, capacity, parts, checkbox)
+            checked = match[0] == CHECKBOX_MARKS[True] if checkbox else None
+            yield _slot({**location, "mark": index}, label, capacity, parts, checked=checked)
 
 
 def _table_slots(table, location, styles):
@@ -307,10 +308,10 @@ class Form:
                 if info["required"]:
                     warnings.append(f"{key} ({info['label']}): 필수 칸이 비어 있음")
                 continue
-            if value is False:
-                filled.append(key)
-                continue
-            value = "■" if info["checkbox"] else value
+            if info["checkbox"]:
+                if value == slot.checked:
+                    continue
+                value = CHECKBOX_MARKS[value]
             if _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
                 raise ValueError(f"{key}: 줄바꿈·탭·제어문자 없이 입력해야 함")
             if slot.overflows(value):
