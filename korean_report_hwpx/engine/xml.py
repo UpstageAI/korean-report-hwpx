@@ -43,12 +43,12 @@ def tc_xml(bf, paras, col, row, w, h, margin=(CELL_MARGIN,) * 4, colspan=1, rows
             f'<hp:cellMargin left="{l}" right="{r}" top="{t}" bottom="{b}"/></hp:tc>')
 
 
-def tbl_xml(rid, bf, nrow, ncol, width, height, rows, page_break="CELL", repeat_header=0, treat_as_char=1, align="CENTER", out_bottom=0, in_margin=(CELL_MARGIN,) * 4):
+def tbl_xml(rid, bf, nrow, ncol, width, height, rows, page_break="CELL", repeat_header=0, treat_as_char=1, align="CENTER", out_bottom=0, in_margin=(CELL_MARGIN,) * 4, *, affect_line_spacing=0):
     """표. rows는 <hp:tr>…</hp:tr> 조각을 이은 문자열. treat_as_char=1이면 글자처럼 취급(본문 흐름 안의 한 덩어리)."""
     il, ir, it, ib = in_margin
     return (f'<hp:tbl id="{rid}" zOrder="1" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="{page_break}" repeatHeader="{repeat_header}" '
             f'rowCnt="{nrow}" colCnt="{ncol}" cellSpacing="0" borderFillIDRef="{bf}" noAdjust="0"><hp:sz width="{width}" widthRelTo="ABSOLUTE" height="{height}" heightRelTo="ABSOLUTE" protect="0"/>'
-            f'<hp:pos treatAsChar="{treat_as_char}" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{align}" vertOffset="0" horzOffset="0"/>'
+            f'<hp:pos treatAsChar="{treat_as_char}" affectLSpacing="{affect_line_spacing}" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{align}" vertOffset="0" horzOffset="0"/>'
             f'<hp:outMargin left="0" right="0" top="0" bottom="{out_bottom}"/><hp:inMargin left="{il}" right="{ir}" top="{it}" bottom="{ib}"/>' + rows + "</hp:tbl>")
 
 
