@@ -25,13 +25,14 @@ from . import __version__, http_security, letter_forms
 from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
+from .engine import annex4 as A4
 from .engine import compose as C
 from .engine import report as RP
 from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
 
 PRESS_GUIDE = json.loads((ROOT / "guides" / "press_writing.json").read_text("utf-8"))
 
-LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문"}
+LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문", A4.DOC_TYPE: A4.LABEL}
 
 
 def _is_letter(doc_type):
@@ -256,9 +257,23 @@ ONE_PAGE_RULES = """[1쪽 보고서] 사용자가 "1쪽", "한 장", "1페이지
 - 1쪽 보고서는 줄이는 문서가 아니라 꽉 채우는 문서다 — '본문이 1쪽을 넘음' 경고가 나오면 항목을 단순 삭제하지 말고, 본문은 핵심 수치·표로 압축하고 세부는 주요 내용마다 붙임으로 옮긴다.
 - 기관 서식(예: 행정안전부)은 □ 항목 전체가 제목 서체(HY헤드라인M, 굵게 보임)로 찍히는 규칙이라 **…** 키워드 강조가 드러나지 않는다. 키워드 강조만 원하면 ministry를 비워 공통 서식으로 만든다."""
 
+ANNEX4_GUIDE = (
+    '법정 서식(별표 4)은 doc_type="annex4"로 선택합니다. '
+    'title은 서식 명칭이고 pages에는 한 쪽씩 body 블록을 넣습니다. '
+    '표의 첫 행이 회색 제목 칸이면 head를 true로 지정하세요. ' + A4.PAGE_WARNING
+)
+ANNEX4_SCHEMA = {"title": "str", "pages": "[{body: [{type: p, text: str} | {type: table, rows: str[][], head?: bool}]}]"}
+ANNEX4_EXAMPLE = {
+    "title": "신청서",
+    "pages": [{"body": [{"type": "table", "head": True, "rows": [["성명", "신청일"], ["", ""]]}]}],
+}
+
+
 @letter_forms.snapshot
 def guide_text(doc_type="report", ministry=None, style="standard"):
     t = _norm_type(doc_type)
+    if t == A4.DOC_TYPE:
+        return ANNEX4_GUIDE
     parts = [CHOOSE, COMMON_RULES]
     if t in ("report", "auto"): parts.append(REPORT_RULES); parts.append(ONE_PAGE_RULES)
     if t in ("press_release", "auto"):
@@ -277,6 +292,7 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
             lines.append(f"- 필수 본문 블록: {required}")
         parts.append("\n".join(lines))
     if t == "auto":
+        parts.append(ANNEX4_GUIDE)
         parts.append("[공문형 서식] doc_type을 명시하여 작성 안내와 예시를 확인하세요.\n" + "\n".join(
             f'- {key}({form["label"]}): {form["when"]}' for key, form in forms.items() if key != "civil_reply"
         ))
@@ -294,12 +310,16 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
     보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 기관별 가상 예시를 함께 준다.
     doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
+    법정 서식(별표 4)은 doc_type='annex4'로 선택한다.
     추가 공문형 서식은 doc_type으로 이름 또는 ID를 지정한다. 목록은 get_writing_guide(doc_type='auto')에서 확인한다.
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     t = _norm_type(doc_type)
     out = {"guide": guide_text(t, ministry or None, style), "schema": SCHEMA, "style": style}
+    if t in (A4.DOC_TYPE, "auto"):
+        out["schema"] = {**SCHEMA, A4.DOC_TYPE: ANNEX4_SCHEMA.copy()}
+        out["example_annex4"] = deepcopy(ANNEX4_EXAMPLE)
     if t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
     if t in ("press_release", "auto"):
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])
@@ -332,6 +352,8 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
     elif t == "official":
         ex = OFFICIAL_EXAMPLE
+    elif t == A4.DOC_TYPE:
+        ex = ANNEX4_EXAMPLE
     elif t in letter_forms.current():
         ex = letter_forms.current()[t]["example"]
     else:
@@ -976,6 +998,10 @@ def _letter_markdown_warnings(value, path=""):
 def check(structure, doc_type="report", style="standard", ministry=""):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
+    if t == A4.DOC_TYPE:
+        validate_structure(structure)
+        A4.validate(structure)
+        return t, deepcopy(structure), []
     s, w = _normalize(structure, t)
     if _is_letter(t):
         _validate_official(s, required=t == "official")
@@ -1075,6 +1101,8 @@ def _norm_type(doc_type):
     t = letter_forms.normalize_name(doc_type or "auto")
     t = {"보고서": "report", "보도자료": "press_release", "press": "press_release", "자동": "auto",
          "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
+    if t == letter_forms.normalize_name(A4.LABEL):
+        return A4.DOC_TYPE
     forms = letter_forms.current()
     types = ("auto", *LABEL, *forms)
     if t in types:
@@ -1490,7 +1518,9 @@ def _normalize_official_dates(doc):
 
 def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placeholder_contact=True, polish=False, style="standard", report_kind="standard",
            composed=None):
-    if doc_type == "report":
+    if doc_type == A4.DOC_TYPE:
+        A4.Annex4Composer(ministry).build(doc, dst)
+    elif doc_type == "report":
         if composed is not None:   # build_document가 분량 예측에 쓴 조립 결과 — 다시 조립하지 않고 저장만
             composed.save(dst)
         elif polish:
@@ -1542,6 +1572,8 @@ def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
     기안문(doc_type='official')은 rules_official/_공통.json 값만 반환(기관 지정 없음)."""
     t = _norm_type(doc_type)
     if t == "auto": t = "report"
+    if t == A4.DOC_TYPE:
+        return A4.load_rules()
     _check_ministry(ministry, t)
     if _is_letter(t):
         r = O._common()
@@ -1618,6 +1650,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     structure는 JSON 문자열로 줘도 된다.
     doc_type='report': {title, date, dept, body, appendix} — ministry를 비우면 공통 서식(기관명 칸 비움).
     doc_type='press_release': {release, distribute, title, subtitles, body, appendix, contact} — ministry 필수.
+    doc_type='annex4': 법정 서식(별표 4). {title, pages:[{body:[{type:p, text}|{type:table, rows, head?}]}]}. 쪽 번호는 pages 배열 기준.
     doc_type='civil_reply': 기안문 필드(원고에 없으면 비움)와 is_disposition, is_refusal, body[].role, end_mark.
     doc_type='official': {org, to, via, title, body, attachments, recipients, sender, approval, doc_no, contact} — 기안문·시행문(별지 제1호서식).
       body: [{type: l1~l6|table|lines, text|rows|lines}] (문자열 목록 아님, 번호는 서버가 붙임), attachments: [str],
@@ -1648,6 +1681,11 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
     t, s, w = check(structure, doc_type, style, ministry)
+    if t == A4.DOC_TYPE:
+        if polish or logo_path or slogan_path or export_markdown or style != "standard" or report_kind != "standard" or target_pages:
+            raise ValueError("별표 4 서식에는 기관 서식용 부가 옵션을 사용할 수 없습니다.")
+        if len(s["pages"]) > 1:
+            w.append(A4.PAGE_WARNING)
     if t == "civil_reply":
         w.extend(_civil_draft_warnings(s))
     # 기안문 날짜 정규화 (제7조⑤) — HWPX·마크다운 공통
@@ -1670,7 +1708,8 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s["org"]).strip(" .") or org
     dst = _dst(filename_org, s.get("title"), out_path, t)
     # table.title/caption 키를 caption 블록으로 변환 (모든 스타일)
-    s = _convert_table_titles(s)
+    if t != A4.DOC_TYPE:
+        s = _convert_table_titles(s)
     render = s
     if t in letter_forms.current():
         inline_end = _civil_inline_end(s)
