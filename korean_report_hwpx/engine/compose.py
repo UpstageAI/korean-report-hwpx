@@ -471,8 +471,11 @@ class Composer:
         return self.p(pp, [(self.char("맑은 고딕", 13.0, -2, True), f"< {t} >")])
 
     # ── 표 ──
-    def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True):
-        rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), str(c)) for c in r] for r in rows]
+    def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
+        spans = spans or {}
+        covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
+        rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), "" if (ri, ci) in covered else str(c))
+                 for ci, c in enumerate(r)] for ri, r in enumerate(rows)]
         source_rows = rows
         if plain_text is not None:
             rows = [[plain_text(c) for c in r] for r in rows]
@@ -525,22 +528,26 @@ class Composer:
         tpt = float(th.get("pt") or 11.0)
         # 행 높이 = 셀 위·아래 여백(cellMargin top+bottom 141) + 글자 크기 × 줄 간격(130%) × 줄 수
         trs = []
-        H = 0
-        H_wrap = 0   # 줄바꿈(wrap)까지 넣은 표 높이 추정 — 쪽 나눔 방식 결정용
+        row_heights = []
+        wrap_heights = []
+        spanning_heights = []
         # 1차: 모든 칸의 wrap 줄 수 계산 + 셀 정보 저장 (align 결정은 열 단위로 나중에)
         cell_info = []  # [(ri, [(v, cp, ci, cell_h, is_head, num, is_date, n_wrap_lines), ...]), ...]
         for ri, r in enumerate(rows):
             row_cells = []
-            max_cell_h = 0
-            max_wrap_h = 0
+            base_h = 2 * X.CELL_MARGIN + int(tpt * X.PT * 1.3)
+            max_cell_h = max_wrap_h = base_h if spans else 0
             for ci in range(ncol):
+                if (ri, ci) in covered:
+                    continue
+                rowspan, colspan = spans.get((ri, ci), (1, 1))
                 v = str(r[ci]) if ci < len(r) else ""
                 is_head = (head and ri == 0) or (label_col and ci == 0)
                 num = bool(re.fullmatch(r"[\d,.%△▲▽+\-~() ]+[^\s]{0,3}", v.strip())) and any(c.isdigit() for c in v)
                 is_date = bool(re.fullmatch(r"\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?", v.strip()))   # 날짜 칸은 길이와 무관하게 가운데 (Claude 10-14)
                 cp = self.char(th.get("font") or "맑은 고딕", tpt if is_head else min(tpt, 11.0), -2, is_head and th.get("bold", True))
-                # wrap 줄 수: 생성 엔진과 같은 계산 (칸 폭 = ws[ci] - 셀 좌우 여백 1020)
-                cell_w = ws[ci] - 1020
+                # 병합 범위의 합산 너비에서 셀 좌우 여백을 뺀다.
+                cell_w = sum(ws[ci:ci + colspan]) - 1020
                 if cell_w <= 0:
                     cell_w = 100
                 expl_lines = v.split("\n") or [""]
@@ -551,13 +558,27 @@ class Composer:
                 # 셀 높이 = 셀 여백 + 글자 높이 × 줄 간격 × (명시적 줄바꿈 기준)
                 n_explicit = len(expl_lines)
                 cell_h = 2 * X.CELL_MARGIN + int(tpt * X.PT * 1.3) * n_explicit
-                max_cell_h = max(max_cell_h, cell_h)
-                max_wrap_h = max(max_wrap_h, 2 * X.CELL_MARGIN + int(tpt * X.PT * 1.3) * max(n_explicit, n_wrap))
+                wrap_h = 2 * X.CELL_MARGIN + int(tpt * X.PT * 1.3) * max(n_explicit, n_wrap)
+                if rowspan == 1:
+                    max_cell_h = max(max_cell_h, cell_h)
+                    max_wrap_h = max(max_wrap_h, wrap_h)
+                else:
+                    spanning_heights.append((ri, rowspan, wrap_h))
                 row_cells.append((v, cp, ci, cell_h, is_head, num, is_date, n_wrap))
             cell_info.append((ri, row_cells))
-            row_h = max_cell_h
-            H += row_h
-            H_wrap += max_wrap_h
+            row_heights.append(max_cell_h)
+            wrap_heights.append(max_wrap_h)
+        if spans:
+            # 줄바꿈을 반영한 행 높이가 세로 병합 셀에 부족하면 병합 범위에 나눠 더한다.
+            row_heights = wrap_heights
+            for ri, rowspan, required in spanning_heights:
+                end = ri + rowspan
+                missing = max(0, required - sum(row_heights[ri:end]))
+                extra, remainder = divmod(missing, rowspan)
+                for r in range(ri, end):
+                    row_heights[r] += extra + (r - ri < remainder)
+        H = sum(row_heights)
+        H_wrap = sum(wrap_heights)
         # 2차: 본문 칸(머리·label_col·날짜 제외) 열 단위 정렬 결정
         col_wraps = {}  # ci -> 최대 wrap 줄 수 (본문 칸만)
         for ri, row_cells in cell_info:
@@ -571,6 +592,7 @@ class Composer:
         for ri, row_cells in cell_info:
             tcs = []
             for v, cp, ci, cell_h, is_head, num, is_date, n_wrap in row_cells:
+                rowspan, colspan = spans.get((ri, ci), (1, 1))
                 if is_head or is_date or (label_col and ci == 0):
                     align = "CENTER"
                 elif ci in justify_cols:
@@ -589,15 +611,17 @@ class Composer:
                     pt = tpt if is_head else min(tpt, 11.0)
                     ps = "".join(self.p(self.para_pr(align, 130), cell_segments(ln, cp, font, pt, -2))
                                  for ln in lines)
-                cw = ws[ci]
-                tcs.append((ps, cw, hb if is_head else bb, ci, cell_h))
-            cells_xml = "".join(X.tc_xml(bf, ps, ci, ri, cw, cell_h, X.TBL_MARGIN, header=1 if (head and ri == 0) else 0, has_margin=0)   # 모든 행 동일 셀 여백
-                                for ps, cw, bf, ci, cell_h in tcs)
-            trs.append(f"<hp:tr>{cells_xml}</hp:tr>")
+                cw = sum(ws[ci:ci + colspan])
+                if spans:
+                    cell_h = sum(row_heights[ri:ri + rowspan])
+                tcs.append(X.tc_xml(hb if is_head else bb, ps, ci, ri, cw, cell_h, X.TBL_MARGIN,
+                                    colspan=colspan, rowspan=rowspan, header=int(bool(head and ri == 0)), has_margin=0))
+            trs.append(f"<hp:tr>{''.join(tcs)}</hp:tr>")
         # 쪽 경계: 한 쪽 안에 넉넉히 들어가는 표(본문 높이의 1/3 이하)는 '나누지 않음' — 머리 줄만 앞 쪽 끝에 남고
         # 본문이 다음 쪽으로 넘어가는 일을 막는다(표 제목은 keepWithNext로 함께 넘어감). 긴 표만 줄 단위로 나눠 머리 줄 반복.
         brk = "NONE" if H_wrap <= self.SHORT_TABLE_H else "TABLE"
-        tbl = X.tbl_xml(_rid(), bb, len(rows), ncol, sum(ws), H, "".join(trs), page_break=brk, repeat_header=1, treat_as_char=1 if brk == "NONE" else 0, out_bottom=850, in_margin=X.TBL_MARGIN)
+        repeat_header = not any(ri == 0 and rowspan > 1 for (ri, _), (rowspan, _) in spans.items())
+        tbl = X.tbl_xml(_rid(), bb, len(rows), ncol, sum(ws), H, "".join(trs), page_break=brk, repeat_header=int(repeat_header), treat_as_char=1 if brk == "NONE" else 0, out_bottom=850, in_margin=X.TBL_MARGIN)
         # 긴 표: 글자처럼 취급 끔 — 쪽을 넘겨 줄 단위로 이어지게. 짧은 표: 글자처럼 취급 — 본문 흐름 안의 한 덩어리로 통째로 넘어감
         # (떠 있는 표에 '나누지 않음'만 주면 표만 다음 쪽으로 가고 뒤 본문이 앞으로 올라와 순서가 바뀜 — 한글 실측)
         # 15차 Fix: 표 문단 next=0으로 변경, 대신 뒤따르는 5pt 빈 문단으로 간격 확보

@@ -133,6 +133,8 @@ REPORT_RULES = """[보고서(개조식) 규칙]
   "l4": 세항목 — l3의 하위 나열. 표준·간소화 모두 가)·나)·다) 순으로 자동 부여하고 상위 항목이 바뀌면 가)부터 다시 시작. text에는 번호 없이 내용만 입력.
   "note": * 각주, "ref": ※ 참고·유의 사항
   "caption": 표 제목(꺾쇠 없이), "table": rows 2차원 배열(첫 행 머리) — 예산·일정·현황 수치는 표로
+  셀 병합은 시작 칸에 {"text": "값", "merge": {"row": 2, "col": 1}}로 입력한다. row는 차지할 행 수, col은 차지할 열 수(생략 시 1)다.
+  배열의 행·열 위치를 유지하고 병합으로 덮이는 칸은 빈 문자열로 둔다. 간소화 보고서와 Markdown에서는 같은 값을 덮인 칸에 반복한다.
   표는 가능하면 4열 이하. 긴 설명은 '요지' 한 칸에 모으고, 법원·일자처럼 짧은 정보는 문서번호 칸에 함께 적는다. 표마다 앞에 caption을 둔다
 - 계층을 건너뛰지 않는다(□ 다음 바로 - 금지).
 - 문장은 명사형으로 끝낸다(~함, ~임, ~됨, ~ 예정, ~ 필요). '~합니다·~했다' 금지.
@@ -431,7 +433,13 @@ def _normalize(structure, t):
                 new = stripped
             b["text"] = new.strip()
         elif typ == "table":
-            if not b.get("rows") or not all(isinstance(r, list) for r in b["rows"]): w.append(f"{where}: table.rows는 2차원 배열이어야 함")
+            if not b.get("rows") or not all(isinstance(r, list) for r in b["rows"]):
+                w.append(f"{where}: table.rows는 2차원 배열이어야 함")
+            elif t == "report":
+                try:
+                    RP.normalize_table_grid(b["rows"])
+                except ValueError as exc:
+                    raise ValueError(f"{where}.{exc}") from exc
         elif typ == "box":
             if not b.get("lines"): w.append(f"{where}: box.lines가 비어 있음")
         elif typ == "image":
@@ -1660,13 +1668,14 @@ def _정규화날짜(s):
     return O._정규화날짜(s) if hasattr(O, '_정규화날짜') else s
 
 
-def _prepare_simplified_for_md(s, style="standard"):
-    """간소화 모드 s_for_md 조립: 번호 부여·표 번호·표 병합 풀어쓰기.
-    report·official이 같이 쓰는 공통 함수."""
+def _prepare_simplified_for_md(s, style="standard", doc_type="report"):
+    """간소화 문단과 표에 번호를 붙인다. 보고서 표는 GFM 변환 시 병합을 푼다."""
     if style != "simplified":
         return s
     s_md = _simplify_numbers(s)
     s_md = _add_table_numbers(s_md)
+    if doc_type == "report":
+        return s_md
     s_md = dict(s_md)
     s_md["body"] = [dict(b) for b in s_md.get("body", [])]
     for b in s_md["body"]:
@@ -1791,7 +1800,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             render = {**s, "body": body}
     # 마크다운 export를 위한 변환본 준비
     if export_markdown:
-        s_for_md = render if t == "minutes" or t in letter_forms.current() else _prepare_simplified_for_md(s, style)
+        s_for_md = render if t == "minutes" or t in letter_forms.current() else _prepare_simplified_for_md(s, style, t)
         if _is_letter(t):
             s_for_md = _number_official_body_for_md(s_for_md)
     composed = None
@@ -1899,7 +1908,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
             elif typ == "table":
                 rows = b.get("rows") or []
                 if rows:
-                    lines.append(_table_to_gfm(rows))
+                    lines.append(_table_to_gfm(RP.expand_table_merges(rows) if doc_type == "report" else rows))
             elif typ == "box":
                 for line in b.get("lines", []):
                     lines.append(f"> {line}")

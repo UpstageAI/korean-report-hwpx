@@ -239,7 +239,10 @@ class ReportComposer(C.Composer):
         """보고서 표: 위·아래 굵은 선(0.5mm), 머리 아래 이중선(DOUBLE_SLIM 0.7mm), 안쪽 선(0.12mm),
         좌우 바깥선 없음, 머리 행만 #F2F2F2 음영. compose.py 부모 table()로 기본 XML을 만든 뒤
         셀별 borderFillIDRef를 새 규칙에 맞게 다시 매긴다."""
-        tbl_xml = super().table(rows, head=head)
+        spans = {}
+        if any(isinstance(cell, dict) for row in rows for cell in row):
+            rows, spans = normalize_table_grid(rows)
+        tbl_xml = super().table(rows, head=head, spans=spans)
         nrow = len(rows)
         if not nrow:
             return tbl_xml
@@ -263,30 +266,13 @@ class ReportComposer(C.Composer):
             _bf_cache[key] = self._add("borderFills", "borderFill", el)
             return _bf_cache[key]
         OUTER_TOP = "OUTER_TOP"; OUTER_BOTTOM = "OUTER_BOTTOM"; HEADER_BOTTOM = "HEADER_BOTTOM"
-        tbl = re.sub(r'<hp:tbl\b[^>]*>.*?</hp:tbl>', lambda m: self._rebuild_table(m.group(0), rows, is_head_row, _bf, OUTER_TOP, OUTER_BOTTOM, HEADER_BOTTOM), tbl_xml, count=1, flags=re.S)
+        tbl = re.sub(r'<hp:tbl\b[^>]*>.*?</hp:tbl>', lambda m: self._rebuild_table(m.group(0), rows, spans, is_head_row, _bf, OUTER_TOP, OUTER_BOTTOM, HEADER_BOTTOM), tbl_xml, count=1, flags=re.S)
         return tbl
 
-    def _rebuild_table(self, tbl_xml, rows, is_head_row, _bf, OUTER_TOP, OUTER_BOTTOM, HEADER_BOTTOM):
+    def _rebuild_table(self, tbl_xml, rows, spans, is_head_row, _bf, OUTER_TOP, OUTER_BOTTOM, HEADER_BOTTOM):
         ncol = max(len(r) for r in rows)
         nrow = len(rows)
-        repl = []
-        for ri, r in enumerate(rows):
-            is_head = is_head_row[ri]
-            top = OUTER_TOP if ri == 0 else (HEADER_BOTTOM if is_head_row[ri - 1] else "INNER")   # 머리 바로 아래 행 위 선도 이중선
-            if is_head:
-                bottom = HEADER_BOTTOM
-            elif ri == nrow - 1:
-                bottom = OUTER_BOTTOM
-            else:
-                bottom = "INNER"
-            row_cells = []
-            for ci in range(ncol):
-                left = "INNER" if ci != 0 else "NONE"
-                right = "INNER" if ci != ncol - 1 else "NONE"
-                fill = self.TH.get("fill") if is_head else None
-                bf = _bf(top, bottom, left, right, fill)
-                row_cells.append(bf)
-            repl.append(row_cells)
+
         def cell_repl(m):
             tc_xml = m.group(0)
             addr = re.search(r'<hp:cellAddr\b[^>]*/>', tc_xml)
@@ -297,9 +283,19 @@ class ReportComposer(C.Composer):
             if not ra or not ca:
                 return tc_xml
             ri, ci = int(ra.group(1)), int(ca.group(1))
-            if ri >= len(repl) or ci >= len(repl[ri]):
-                return tc_xml
-            bf = repl[ri][ci]
+            rowspan, colspan = spans.get((ri, ci), (1, 1))
+            last_row = ri + rowspan - 1
+            top = OUTER_TOP if ri == 0 else (HEADER_BOTTOM if is_head_row[ri - 1] else "INNER")
+            if spans and last_row == nrow - 1:
+                bottom = OUTER_BOTTOM
+            elif is_head_row[last_row]:
+                bottom = HEADER_BOTTOM
+            else:
+                bottom = OUTER_BOTTOM if last_row == nrow - 1 else "INNER"
+            left = "NONE" if ci == 0 else "INNER"
+            right = "NONE" if ci + colspan == ncol else "INNER"
+            fill = self.TH.get("fill") if is_head_row[ri] else None
+            bf = _bf(top, bottom, left, right, fill)
             return re.sub(r'borderFillIDRef="[^"]*"', f'borderFillIDRef="{bf}"', tc_xml, count=1)
         return re.sub(r'<hp:tc\b[^>]*>.*?</hp:tc>', cell_repl, tbl_xml, flags=re.S)
 
@@ -461,8 +457,65 @@ def _convert_table_titles(s):
     return s
 
 
+def normalize_table_grid(rows):
+    """좌상단 기준 표 좌표를 검증하고 (텍스트 격자, 병합 범위)를 반환한다.
+
+    입력의 열 인덱스는 병합 여부와 관계없이 고정이다. 덮인 칸은 비워 두며,
+    반환 격자에서는 None으로 표시한다. 병합 범위는 (행 수, 열 수) 순서다.
+    """
+    nrows = len(rows)
+    ncols = max(map(len, rows), default=0)
+    grid = [[""] * ncols for _ in rows]
+    spans = {}
+    for ri, row in enumerate(rows):
+        for ci, cell in enumerate(row):
+            where = f"rows[{ri}][{ci}]"
+            value = cell.get("text", "") if isinstance(cell, dict) else cell
+            value = "" if value is None else str(value)
+            has_merge = isinstance(cell, dict) and "merge" in cell
+            if grid[ri][ci] is None:
+                if has_merge:
+                    raise ValueError(f"{where}: 병합 범위가 겹침")
+                if value:
+                    raise ValueError(f"{where}: 병합으로 덮인 칸에 값이 있음")
+                continue
+            grid[ri][ci] = value
+            if not has_merge:
+                continue
+            merge = cell["merge"]
+            if not isinstance(merge, dict):
+                raise ValueError(f"{where}: merge는 row·col을 담은 객체여야 함")
+            rowspan, colspan = merge.get("row", 1), merge.get("col", 1)
+            if any(type(span) is not int or span < 1 for span in (rowspan, colspan)):
+                raise ValueError(f"{where}: merge.row·merge.col은 1 이상의 정수여야 함")
+            if ri + rowspan > nrows or ci + colspan > ncols:
+                raise ValueError(f"{where}: 병합 범위가 표를 벗어남")
+            if (rowspan, colspan) == (1, 1):
+                continue
+            spans[ri, ci] = rowspan, colspan
+            for r in range(ri, ri + rowspan):
+                for c in range(ci, ci + colspan):
+                    if (r, c) == (ri, ci):
+                        continue
+                    if grid[r][c] is None:
+                        raise ValueError(f"{where}: rows[{r}][{c}]에서 병합 범위가 겹침")
+                    grid[r][c] = None
+    return grid, spans
+
+
+def expand_table_merges(rows):
+    """병합 범위에 시작 칸의 값을 반복한다."""
+    if not any(isinstance(cell, dict) for row in rows for cell in row):
+        return rows
+    grid, spans = normalize_table_grid(rows)
+    for (ri, ci), (rowspan, colspan) in spans.items():
+        for r in range(ri, ri + rowspan):
+            grid[r][ci:ci + colspan] = [grid[ri][ci]] * colspan
+    return grid
+
+
 def _unroll_table_merges(rows):
-    """간소화 모드(보고서·기안문 마크다운 공용): 표 셀 병합이 있으면 같은 값을 행마다 반복하도록 풀어 쓴다.
+    """보고서 이외 문서의 간소화 마크다운 호환 처리: 표 셀 병합이 있으면 같은 값을 행마다 반복하도록 풀어 쓴다.
     병합 셀은 {'text': '값', 'merge': {'row': N, 'col': M}} 형식.
     row=N은 세로 병합 행 수, col=M은 가로 병합 열 수."""
     if not rows: return rows
@@ -539,17 +592,12 @@ def compose(org, doc, dst, override=None, logo_path=None, style="standard", repo
     if style == "simplified":
         doc = _simplify_numbers(doc)
         doc = _add_table_numbers(doc)
-        doc = dict(doc)
-        doc["body"] = [dict(b) for b in doc.get("body", [])]
-        for b in doc["body"]:
-            if b.get("type") == "table":
-                b["rows"] = _unroll_table_merges(b.get("rows", []))
-        for a in doc.get("appendix", []):
-            a = dict(a)
-            a["body"] = [dict(b) for b in a.get("body", [])]
-            for b in a["body"]:
-                if b.get("type") == "table":
-                    b["rows"] = _unroll_table_merges(b.get("rows", []))
+        def expand_tables(blocks):
+            return [dict(b, rows=expand_table_merges(b.get("rows", []))) if b.get("type") == "table" else b
+                    for b in blocks]
+
+        doc = dict(doc, body=expand_tables(doc.get("body", [])))
+        doc["appendix"] = [dict(a, body=expand_tables(a.get("body", []))) for a in doc.get("appendix", [])]
     c.render(doc)
     if dst: c.save(dst)   # dst 없으면 조립만(header·section) — 분량 예측 뒤 c.save(dst)
     return c
