@@ -21,7 +21,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__, http_security, letter_forms
+from . import __version__, format_check, http_security, letter_forms
 from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
@@ -1067,6 +1067,27 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
     return result
+
+
+@_tool()
+def check_official_format(hwpx_path: str) -> dict:
+    """저장된 HWPX의 공문서 형식 9개를 점검한다.
+
+    hwpx_path: 로컬 HWPX 경로. HTTP에서는 기본 저장 폴더의 파일 이름 또는 경로.
+    규칙별 측정값·기준값·판정·위치와 틀린 규칙 수를 반환한다.
+    출력 좌표나 적용 정보를 확인할 수 없는 항목은 '잴 수 없음'으로 표시한다.
+    """
+    path = Path(hwpx_path).expanduser()
+    if path.suffix.lower() != ".hwpx":
+        raise ValueError("hwpx_path에는 .hwpx 파일을 지정해야 함")
+    if http_security.current_http.get() is not None:
+        path = http_security.output_path(out_dir().resolve(), hwpx_path, "")
+    try:
+        stream, _ = http_security._open_regular(path)
+    except (OSError, ValueError):
+        raise ValueError("읽을 수 있는 일반 .hwpx 파일을 지정해야 함") from None
+    with stream:
+        return format_check.check_format(stream)
 
 
 def _default_file_name(name, doc_type, title):

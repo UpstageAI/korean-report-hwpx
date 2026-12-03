@@ -8,7 +8,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [한국어](README.md)
 
-**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 7 tools; nothing leaves your machine and no API key is needed.
+**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 8 tools; nothing leaves your machine and no API key is needed.
 
 > Output is a draft — check it in Hangul before use. This server sends nothing anywhere.
 
@@ -84,13 +84,14 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 ---
 
 <details>
-<summary><b>Tools (7)</b></summary>
+<summary><b>Tools (8)</b></summary>
 
 | Tool | What it does |
 |---|---|
 | `get_writing_guide` | Type-choice criteria, writing rules (□ one-sentence conclusion first, ㅇ grounds, - details, noun-form endings, no invented facts/numbers, no marks in text, appendix structure, official doc item numbering/dates/amounts/end mark/attachments), structure JSON schema and examples. Also as MCP prompt `writing_guide` |
 | `draft_press_structure` | Turns a fact memo (who·when·what, background·key points·plan, quote, contact, numbers, etc.) into a press-release structure JSON draft. It does not invent sentences, numbers, or names not in the memo; it places the lead, quote, tables, and appendix per the rules |
 | `check_structure` | Pre-build check: required fields, marks in text, skipped levels, multi-sentence □, non-noun-form endings, long titles, `target_pages` length; for official docs also: required keys, to/disclosure allowed values, approval drafter/approver required, attachments must be string list |
+| `check_official_format` | Checks nine official format rules against a saved HWPX and returns measurements, verdicts, locations, and a failure count. Rules requiring unavailable layout or applicability information are marked unmeasurable. |
 | `build_document` | Structure JSON → agency-format HWPX; normalizes input (strips marks, dashes, leading spaces) and returns `warnings`. For official docs use `doc_type="official"`; amount Korean annotation warnings and date normalization included |
 | `build_from_structure` | Alias of `build_document` (former name, same arguments) |
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
