@@ -211,8 +211,8 @@ def _parse_section(section_xml):
                 rows = {}
                 for cell in cells:
                     rows.setdefault(cell["row"], []).append(cell)
-                max_row = max(rows.keys()) if rows else -1
-                tbl_info["rows"] = [rows.get(r, []) for r in range(max_row + 1)] if max_row >= 0 else []
+                row_count = max((cell["row"] + cell["rowSpan"] for cell in cells), default=0)
+                tbl_info["rows"] = [rows.get(r, []) for r in range(row_count)]
                 tbl_info["rowCnt"] = rowCnt
                 tbl_info["colCnt"] = colCnt
             # 텍스트 런
@@ -508,6 +508,21 @@ def _estimate_xml(header_xml, section_xml):
                 for ri, row_cells in enumerate(rows):
                     rh = _row_height(row_cells, paraPrs, charPrs, W, WIDTHS)
                     row_heights.append(rh)
+
+                # 세로 병합만으로 채워진 행도 병합 셀의 높이에 포함된다.
+                for ri, row_cells in enumerate(rows):
+                    for cell in row_cells:
+                        rowspan = cell["rowSpan"]
+                        if rowspan <= 1:
+                            continue
+                        end = ri + rowspan
+                        missing = cell["height"] - sum(row_heights[ri:end])
+                        if missing > 0:
+                            empty_rows = [r for r in range(ri, end) if row_heights[r] == 0]
+                            recipients = empty_rows or list(range(ri, end))
+                            extra, remainder = divmod(missing, len(recipients))
+                            for i, r in enumerate(recipients):
+                                row_heights[r] += extra + (i < remainder)
 
                 # 표 위 prev (표 문단의 paraPr prev)
                 prev = paraPrs.get(p["paraPrIDRef"], {}).get("prev", 0) or 0
