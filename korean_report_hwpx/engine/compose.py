@@ -192,7 +192,7 @@ class Composer:
         self.cache[key] = self._add("charProperties", "charPr", el); return self.cache[key]
 
     def para_pr(self, align="JUSTIFY", line=160, indent=0, left=0, prev=0, nxt=0, word=True, keep=False, heading_level=None, tab_ids=None):
-        """문단 모양 생성. heading_level 지정 시 HWPX 개요(outline) heading level 설정 (간소화 모드).
+        """문단 모양 생성. heading_level 지정 시 HWPX 개요 번호의 문단 수준을 설정한다.
         tab_ids: 탭 위치가 있는 문단용 <hh:tabPr> id 목록. 지정 시 paraPr의 tabPrIDRef를 해당 id로 설정."""
         key = ("p", align, line, indent, left, prev, nxt, word, keep, heading_level, tuple(tab_ids or ()))
         if key in self.cache: return self.cache[key]
@@ -213,7 +213,6 @@ class Composer:
         # 줄 나눔: 한글 어절 단위(HWPX 값 BREAK_WORD = 한글 '어절', KEEP_WORD = '글자' — 한글 기본 문서가 KEEP_WORD·글자)
         el = re.sub(r'breakNonLatinWord="\w+"', 'breakNonLatinWord="%s"' % ("BREAK_WORD" if word else "KEEP_WORD"), el)
         el = re.sub(r'widowOrphan="\d"', 'widowOrphan="1"', el)
-        # 간소화 모드: heading 타입과 level 지정 (항목 3)
         if heading_level is not None:
             el = re.sub(r'<hh:heading type="NONE" idRef="0" level="0"/>',
                         f'<hh:heading type="OUTLINE" idRef="0" level="{heading_level}"/>', el)
@@ -278,7 +277,7 @@ class Composer:
         return f'<hp:p{attrs}>' + \
                "".join(f'<hp:run charPrIDRef="{c}"><hp:t>{esc(t)}</hp:t></hp:run>' for c, t in segs) + "</hp:p>"
 
-    def item(self, lv, text):
+    def item(self, lv, text, *, heading_level=None):
         """계층 문단: 기호·공백 접두 + 본문(**굵게** 지원), 내어쓰기 = 접두 폭, 자간 자동.
         간소화 모드(style="simplified"): 항목 기호(□ ㅇ ○ - 등) 없이 번호만 표시, 들여쓰기는 lead+gap으로 유지.
         단, note 유형은 간소화 모드에서도 "*" 기호를 유지(정식 서식과 동일)."""
@@ -288,7 +287,12 @@ class Composer:
         number = L4_NUMBER.match(text) if lv == "l4" else None
         if number:
             text = text[number.end():]
-        prefix, hang = self.prefix_hang(lv, number.group(1) if number else "")
+        left = 0
+        if heading_level is None:
+            prefix, hang = self.prefix_hang(lv, number.group(1) if number else "")
+        else:
+            prefix, hang = "", 0
+            left = int(heading_level * L_["pt"] * X.PT)
         # Fix 3: 간소 모드 note/ref — prefix에 이미 mark가 있으므로 text 앞 mark 제거 (중복 방지)
         if simplified and lv in ("note", "ref") and text and text[0] in ("※", "*"):
             text = text[1:].lstrip()
@@ -316,9 +320,6 @@ class Composer:
             if not part: continue
             for j, bit in enumerate(re.split(r"(?<=\S)(\*{1,3})(?=[\s),.]|$)", part)):  # 문장 속 각주 표시 → 위첨자
                 if bit: segs.append((sup if j % 2 else (b if k % 2 else n), bit))
-        # 간소화 모드: 개요(outline) 수준 지정 안 함 (6차 수정)
-        outline_level = None
-        heading_level = None
         # 문단 위 간격(prev): 보도자료는 기관·전체 간격표 기관값→전체값, 보고서·기안문은 고정값
         if self.PRESS_SPACING:
             prev = self._sp["기관"].get(self.org, {}).get(lv, self._sp["전체"].get(lv, 0))
@@ -332,9 +333,8 @@ class Composer:
                     prev = 500
             else:
                 prev = 0
-        para_xml = self.p(self.para_pr("JUSTIFY", L_["line"], -hang, word=word is not False,
-                                        prev=prev,
-                                        heading_level=heading_level), segs, pno, outline_level=outline_level)
+        para_xml = self.p(self.para_pr("JUSTIFY", L_["line"], -hang, left=left, word=word is not False,
+                                        prev=prev, heading_level=heading_level), segs, pno)
         if ref_tag:  # 앞 글자와 빈칸 1칸(묶음 빈칸: 줄 끝에서 앞 어절과 떨어지지 않음), 자간 0으로 겹침 방지
             n0 = self.char(L_["font"], L_["pt"], 0, ratio=100)
             para_xml = para_xml.replace("</hp:p>", f'<hp:run charPrIDRef="{n0}"><hp:t><hp:nbSpace/></hp:t></hp:run><hp:run charPrIDRef="{n0}">{self.ref_box(ref_tag)}<hp:t/></hp:run></hp:p>')
@@ -644,7 +644,7 @@ class Composer:
              "caption": "caption", "table": "table", "box": "table", "image": "image"}
     LVMAP["h"] = "h"
 
-    def blocks(self, blocks, out, first_page_break=False):
+    def blocks(self, blocks, out, first_page_break=False, *, outline=False):
         prev = None
         for b in blocks:
             t = b["type"]; lv = self.LVMAP.get(t, "p")
@@ -654,7 +654,10 @@ class Composer:
                 # 보고서·기안문: 지금 동작 유지(g=None)
                 g = self.gap(prev, lv) if self.PRESS_SPACING else None
                 if g: out.append(g)
-            if t in ("l1", "l2", "l3", "note", "ref", "p", "plain"): out.append(self.item(self.LVMAP[t], b["text"]))
+            if outline and t in B.OUTLINE_LEVELS:
+                out.append(self.item(self.LVMAP.get(t, "l4"), b["text"],
+                                     heading_level=B.OUTLINE_LEVELS[t]))
+            elif t in ("l1", "l2", "l3", "note", "ref", "p", "plain"): out.append(self.item(self.LVMAP[t], b["text"]))
             elif t == "l4" and t in self.LVMAP:
                 out.append(self.item(lv, b["text"]))
             elif t == "h":
@@ -672,6 +675,8 @@ class Composer:
             elif t == "image":
                 bid, w, h = self.add_image(b["path"])
                 out.append(self.p_raw(self.para_pr("CENTER", 100), self.char("맑은 고딕", 10.0), self.picture(bid, w, h, min(b.get("width_mm", 150) * HU_MM, self.text_w - X.TEXT_PAD))))
+            if outline and b.get("body"):
+                self.blocks(b["body"], out, outline=True)
             prev = "box" if t == "box" else lv
 
     def heading(self, text, prev=None):

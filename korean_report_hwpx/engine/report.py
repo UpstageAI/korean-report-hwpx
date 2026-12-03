@@ -204,10 +204,18 @@ class ReportComposer(C.Composer):
         return self.p(self.para_pr("JUSTIFY", L_["line"], keep=True, prev=prev, heading_level=None),
                       [(hc, text.strip("* "))], outline_level=None)
 
+    def item(self, lv, text, *, heading_level=None):
+        if heading_level is not None:
+            text = _strip_existing_number(text)
+        return super().item(lv, text, heading_level=heading_level)
+
     # ── 조립 ──
     def render(self, doc):
         """문서를 조립해 self.section(본문 XML)·self.preview를 채운다. 저장은 save() — 분량 예측이 저장 전 XML을 그대로 쓴다."""
-        if self.style == "standard":
+        outline = doc.get("outline_numbering") is True
+        if outline:
+            self.header = B.with_body_outline(self.header)
+        elif self.style == "standard":
             doc = _simplify_numbers(doc, l4_only=True)
         out = []
         if self.logo_path:   # 사용자가 준 로고(선택): 제목 상자 위 가운데, 높이 12mm 안
@@ -217,11 +225,13 @@ class ReportComposer(C.Composer):
         bl = self.byline(doc)
         out += [self.spacer(4.0), bl] if bl else []
         out.append(self.title_gap())
-        controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal")
+        controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal",
+                                      outline=outline)
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
-        self.blocks(doc.get("body", []), out)
+        self.blocks(doc.get("body", []), out, outline=outline)
         for k, a in enumerate(doc.get("appendix", []), 1):   # 붙임·참고: 새 쪽
-            self.blocks([{"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}] + a.get("body", []), out)
+            heading = {"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}
+            self.blocks([heading] + a.get("body", []), out, outline=outline)
         out = [o for o in out if o]
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
@@ -350,11 +360,11 @@ def _gajja_for(i):
     return _GAJJA_ROUND3[i - 28]
 
 
-def _simplify_numbers(s, *, l4_only=False):
+def _simplify_numbers(s, *, l4_only=False, outline=False):
     """구조 JSON의 body와 appendix에 간소화 모드 번호(Ⅰ. 1. 가. 1) 가))를 자동 부여.
     level은 h=0, l1=1, l2=2, l3=3, 그 아래는 4(가)로 처리. 사용자가 번호를 직접 쓰지 않음.
     텍스트에 이미 붙은 번호 접두사는 정규화로 제거한 후 자동 번호를 부여한다.
-    표준 모드(l4_only)는 상위 항목의 텍스트를 유지하고 l4에만 번호를 붙인다."""
+    표준 모드(l4_only)는 l4에만, 개요 모드(outline)는 소제목(h)에만 텍스트 번호를 붙인다."""
     counters = [0, 0, 0, 0, 0]  # Ⅰ., 1., 가., 1), 가) 카운터
 
     def _number_for_level(level):
@@ -389,7 +399,7 @@ def _simplify_numbers(s, *, l4_only=False):
         for b in body:
             typ = b.get("type")
             new_b = dict(b)
-            if typ in levels:
+            if typ in levels and (not outline or typ == "h"):
                 level = levels[typ]
                 counters[level + 1:] = [0] * (4 - level)
                 if typ == "l4" or not l4_only:
@@ -590,7 +600,7 @@ def compose(org, doc, dst, override=None, logo_path=None, style="standard", repo
     c = ReportComposer(org, logo_path=logo_path, style=style, report_kind=report_kind, **kw); c.override = override or {}
     # 간소화 모드: 번호 부여, 표 제목 번호, 표 병합 풀어쓰기
     if style == "simplified":
-        doc = _simplify_numbers(doc)
+        doc = _simplify_numbers(doc, outline=doc.get("outline_numbering") is True)
         doc = _add_table_numbers(doc)
         def expand_tables(blocks):
             return [dict(b, rows=expand_table_merges(b.get("rows", []))) if b.get("type") == "table" else b
