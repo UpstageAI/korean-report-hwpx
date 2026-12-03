@@ -113,6 +113,7 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 | Length check | With a target page count (`target_pages`), the server measures body pages and last-page fill and warns on overflow, underfill or a missing appendix |
 | 1-page report rules | "The first page is the whole report": overview as a table, each □ compressed to one sentence, filled so nobody has to ask back, details in attachments (in the writing guide) |
 | Character spacing | Spacing and width are chosen per paragraph so the last line does not end with one or two characters. With macOS + Hangul, `polish=True` refines this against the real line layout |
+| Editable outline numbering | Set `"outline_numbering": true` in the document structure to let Hangul renumber report and official draft items when you insert, delete, or change their level. This also covers report appendices. |
 | Three styles | Standard · internal approval (`report_kind="internal"`) · simplified (`style="simplified"`, with Markdown output) |
 
 </details>

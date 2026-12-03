@@ -47,7 +47,10 @@ class OfficialComposer(Composer):
         self.L = {"page": B.page_settings("")}   # A4 페이지 정보 (blank.page_settings default)
         self.cache = {}
         self.images = []
+        self.outline = not self.CIVIL_REPLY and doc.get("outline_numbering") is True
         self.header = B.header_xml()
+        if self.outline:
+            self.header = B.with_body_outline(self.header)
         self.base_para = "0"
         self.base_char = "0"
         self._seq = 7000000
@@ -127,7 +130,7 @@ class OfficialComposer(Composer):
         out.extend(self._결문())
 
         out = [o for o in out if o]
-        controls = B.section_controls(self.L.get("page", {}), page_number=True)
+        controls = B.section_controls(self.L.get("page", {}), page_number=True, outline=self.outline)
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
@@ -222,7 +225,7 @@ class OfficialComposer(Composer):
 
         single_top = not self.CIVIL_REPLY and sum(1 for b in (self.doc.get("body") or []) if b.get("type") == "l1") == 1
 
-        levels = {"l1": 0, "l2": 1, "l3": 2, "l4": 3, "l5": 4, "l6": 5}
+        levels = B.OUTLINE_LEVELS
 
         def _process(blocks):
             for i, b in enumerate(blocks):
@@ -230,7 +233,8 @@ class OfficialComposer(Composer):
                 if typ in levels:
                     lvl = levels[typ]
                     text = _strip_existing_number(b.get("text", ""))
-                    prefix = "" if (lvl == 0 and single_top) else _번호(lvl)   # 항목이 하나뿐이면 번호 없이
+                    numbered = lvl != 0 or not single_top
+                    prefix = _번호(lvl) if numbered and not self.outline else ""
                     left = _왼쪽들여쓰기(lvl)
                     next_type = blocks[i + 1].get("type") if i + 1 < len(blocks) else None
                     # 번호가 있는 짧은 제목 다음의 하위 항목 또는 설명을 같은 쪽에 둔다.
@@ -249,7 +253,9 @@ class OfficialComposer(Composer):
                         pp = self.para_pr("JUSTIFY", line, indent=-H, left=left, keep=keep, tab_ids=[tab_id])
                     else:
                         prefix_xml = ""
-                        pp = self.para_pr("JUSTIFY", line, indent=0, left=0, keep=keep)
+                        native_level = lvl if self.outline and numbered else None
+                        pp = self.para_pr("JUSTIFY", line, left=left if native_level is not None else 0,
+                                          keep=keep, heading_level=native_level)
                     cp = self.char(font, pt)
                     segments = self._body_segments(text.lstrip(), cp, font, pt, keep_tail=True)
                     if prefix_xml and segments[0][0] != cp:
