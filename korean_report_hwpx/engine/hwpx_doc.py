@@ -4,6 +4,8 @@ HWPX = zip(mimetype, Contents/header.xml(글자·문단 모양), Contents/sectio
 import html, re, zipfile
 from pathlib import Path
 
+from .zip_limits import read_entries
+
 T_RE = re.compile(r"<hp:t\b[^>]*>(.*?)</hp:t>|<hp:t\s*/>", re.S)
 
 
@@ -11,9 +13,9 @@ class Hwpx:
     def __init__(self, path):
         self.path = Path(path)
         with zipfile.ZipFile(self.path) as z:
-            self.names = z.namelist()
-            self.infos = {n: z.getinfo(n) for n in self.names}
-            self.data = {n: z.read(n) for n in self.names}
+            entries, self.data = read_entries(z)
+        self.names = [entry.filename for entry in entries]
+        self.infos = {entry.filename: entry for entry in entries}
         self.header = self.data["Contents/header.xml"].decode("utf-8")
         self.section = self.data["Contents/section0.xml"].decode("utf-8")
         self._fonts = {lang: dict(re.findall(r'<hh:font id="(\d+)" face="([^"]+)"', blk))

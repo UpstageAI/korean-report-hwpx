@@ -37,6 +37,7 @@
 ```
 
 - No API key or environment variables required. Files are written to `~/korean-report-hwpx/` (override with `KOREAN_REPORT_HWPX_OUT_DIR`; the old `KOREAN_GOV_DOCS_OUT_DIR` is also read).
+- Documents and companion files must stay in the output folder. Relative output paths start there, and local images may be read from the working or output folder.
 - Windows: [docs/WINDOWS.md](docs/WINDOWS.md)
 
 ## How it works
