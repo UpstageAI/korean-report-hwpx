@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Upstage" }]
-dependencies = ["mcp>=2.2", "uvicorn>=0.30"]
+dependencies = ["mcp>=2.2", "uvicorn>=0.31.1"]
 keywords = ["mcp", "mcp-server", "korea", "korean", "hwpx", "hwp", "hangul", "hancom", "government", "korean-government", "official-document", "official-draft", "document-generation", "report", "press-release", "공문서", "보고서", "보도자료", "기안문", "한글"]
 
 [project.urls]
