@@ -97,7 +97,6 @@ class OfficialComposer(Composer):
         # ── 붙임 (마지막 줄에 "끝." 포함) ──
         atts = self.doc.get("attachments") or []
         if atts:
-            out.append(self._빈줄(5.0))
             att_out, 끝표시_포함 = self._붙임(atts)
             out.extend(att_out)
         else:
@@ -113,7 +112,6 @@ class OfficialComposer(Composer):
             if self.CIVIL_REPLY and not any(body_out):
                 out.extend(self._끝표시(False, False))
             elif body_ended_table:
-                out.append(self._빈줄(5.0))
                 out.extend(self._끝표시(True, False))
             else:
                 # 제4조⑤1호: 본문 마지막 글자에서 한 글자 띄우고 "끝." — 마지막 글 문단 끝에 붙인다 (Claude 10-14)
@@ -129,8 +127,8 @@ class OfficialComposer(Composer):
         out.extend(self._결문())
 
         out = [o for o in out if o]
-        sec = B.sec_pr(self.L.get("page", {}))
-        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + f'<hp:run charPrIDRef="0">{sec}</hp:run>', out[0], count=1)
+        controls = B.section_controls(self.L.get("page", {}), page_number=True)
+        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
         B.save(dst, self.header, section, self.images, html.unescape(prv)[:1000], self.DOCUMENT_LABEL)
@@ -192,6 +190,7 @@ class OfficialComposer(Composer):
     def _본문(self):
         """body 블록을 렌더링. 금액 한글 병기 경고는 server.build_document가 _check_amount_needed로 낸다."""
         out = []
+        table_indices = []
         numbering = self._body.get("numbering", ["1.", "가.", "1)", "가)", "(1)", "(가)", "①", "㉮"])
         counters = [0] * len(numbering)   # 각 번호 수준별 카운터
         indent = int(self._body.get("indent_per_level", 2))
@@ -261,7 +260,10 @@ class OfficialComposer(Composer):
                         prefix_xml = ""
                     out.append(X.para_xml(pp, "".join(runs)))
                 elif typ == "table":
-                    out.append(self._표(b))
+                    table = self._표(b)
+                    if table:
+                        table_indices.append(len(out))
+                        out.append(table)
                 elif typ == "lines":
                     out.extend(self._줄们(b.get("lines", [])))
                 elif typ == "note":
@@ -289,6 +291,10 @@ class OfficialComposer(Composer):
                     _process(b["body"])
 
         _process(self.doc.get("body", []))
+        # 본문 중간의 표 간격은 유지하고, 마지막 표 바로 뒤에는 붙임이나 끝 표시를 둔다.
+        for index in reversed(table_indices):
+            if index < len(out) - 1:
+                out.insert(index + 1, self._tiny_gap())
         return out
 
     def _표(self, block):
@@ -296,7 +302,7 @@ class OfficialComposer(Composer):
         rows = block.get("rows", [])
         if not rows:
             return ""
-        return self.table(rows, plain_text=plain_body_text, cell_segments=self._body_segments)
+        return self.table(rows, plain_text=plain_body_text, cell_segments=self._body_segments, gap_after=False)
 
     def _줄们(self, lines):
         """lines 블록 렌더링: 각 줄을 별도 문단."""

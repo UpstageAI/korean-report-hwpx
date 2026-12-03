@@ -214,10 +214,7 @@ class ReportComposer(C.Composer):
         bl = self.byline(doc)
         out += [self.spacer(4.0), bl] if bl else []
         out.append(self.title_gap())
-        sec = B.sec_pr(self.L.get("page", {}))
-        controls = X.run_xml("0", sec)
-        if self.report_kind == "internal":
-            controls += X.run_xml("0", '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>')
+        controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal")
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         self.blocks(doc.get("body", []), out)
         for k, a in enumerate(doc.get("appendix", []), 1):   # 붙임·참고: 새 쪽

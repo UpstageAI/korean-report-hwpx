@@ -456,7 +456,7 @@ class Composer:
         return self.p(pp, [(self.char("맑은 고딕", 13.0, -2, True), f"< {t} >")])
 
     # ── 표 ──
-    def table(self, rows, head=None, *, plain_text=None, cell_segments=None):
+    def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True):
         rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), str(c)) for c in r] for r in rows]
         source_rows = rows
         if plain_text is not None:
@@ -587,7 +587,7 @@ class Composer:
         # (떠 있는 표에 '나누지 않음'만 주면 표만 다음 쪽으로 가고 뒤 본문이 앞으로 올라와 순서가 바뀜 — 한글 실측)
         # 15차 Fix: 표 문단 next=0으로 변경, 대신 뒤따르는 5pt 빈 문단으로 간격 확보
         tbl_para = X.para_xml(self.para_pr("CENTER", 100, nxt=0), X.run_xml(self.char("맑은 고딕", 11.0), f"{tbl}<hp:t/>"))
-        return tbl_para + self._tiny_gap()
+        return tbl_para + self._tiny_gap() if gap_after else tbl_para
 
     def box(self, lines):
         """강조 상자: 연한 음영 1칸 표, 본문 글꼴."""
