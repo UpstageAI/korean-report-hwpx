@@ -37,6 +37,7 @@
 ```
 
 - API 키·환경변수 필요 없음. 만든 파일은 `~/korean-report-hwpx/`에 저장됩니다(`KOREAN_REPORT_HWPX_OUT_DIR`로 변경, 이전 이름 `KOREAN_GOV_DOCS_OUT_DIR`도 인식).
+- `build_document`는 문서와 부속 파일을 저장 폴더 안에만 씁니다. 상대 저장 경로는 저장 폴더 기준이며, 로컬 그림은 작업 폴더 또는 저장 폴더에서 읽습니다.
 - 윈도에서 쓰기: [docs/WINDOWS.md](docs/WINDOWS.md)
 
 ## 이렇게 동작합니다
