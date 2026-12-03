@@ -27,8 +27,8 @@ def test_generated_formats(generated):
         assert [row["번호"] for row in rows] == list(range(1, 10))
         expected = ["맞음"] + ["잴 수 없음"] * 8
         if kind != "report":
-            expected[6] = "틀림"
-            assert rows[6]["잰 값"]["사이 빈 문단"] > 0
+            expected[6] = "맞음"
+            assert rows[6]["잰 값"]["사이 빈 문단"] == 0
             assert rows[7]["잰 값"] == {"말미 끝 표시": True}
         assert [row["판정"] for row in rows] == expected
         assert result["틀린 규칙 수"] == expected.count("틀림")
@@ -55,27 +55,28 @@ def test_non_a4_paper_fails(generated, tmp_path):
     assert result["틀린 규칙 수"] == 1
 
 
-def test_attachment_number_fails_even_without_blank_paragraph(generated, tmp_path):
-    def remove_blank(root):
-        paragraphs = root.findall(HP + "p")
-        index = next(i for i, p in enumerate(paragraphs) if _text(p).startswith("붙임"))
-        assert not _text(paragraphs[index - 1]).strip()
-        while not _text(paragraphs[index - 1]).strip() and paragraphs[index - 1].find(f"{HP}run/{HP}tbl") is None:
-            index -= 1
-            root.remove(paragraphs[index])
+def test_blank_paragraph_before_attachment_fails(generated, tmp_path):
+    def insert_blank(root):
+        index = next(i for i, p in enumerate(root) if p.tag == HP + "p" and _text(p).startswith("붙임"))
+        root.insert(index, ET.Element(HP + "p"))
 
+    wrong = tmp_path / "blank-before-attachment.hwpx"
+    _rewrite_section(generated["official"], wrong, insert_blank)
+    result = server.check_official_format(str(wrong))
+    assert result["규칙별 결과"][6]["판정"] == "틀림"
+    assert result["규칙별 결과"][6]["잰 값"]["사이 빈 문단"] > 0
+    assert result["틀린 규칙 수"] == 1
+
+
+def test_attachment_number_fails_even_without_blank_paragraph(generated, tmp_path):
     def wrong_number(root):
-        remove_blank(root)
         paragraphs = root.findall(HP + "p")
         index = next(i for i, p in enumerate(paragraphs) if _text(p).startswith("붙임"))
         marker = next(t for t in paragraphs[index + 1].iter(HP + "t") if t.text == "2.")
         marker.text = "3."
 
-    ok = tmp_path / "adjacent.hwpx"
     wrong = tmp_path / "wrong-attachment.hwpx"
-    _rewrite_section(generated["official"], ok, remove_blank)
     _rewrite_section(generated["official"], wrong, wrong_number)
-    assert server.check_official_format(str(ok))["규칙별 결과"][6]["판정"] == "맞음"
     result = server.check_official_format(str(wrong))
     assert result["규칙별 결과"][6]["판정"] == "틀림"
     assert result["규칙별 결과"][6]["잰 값"]["사이 빈 문단"] == 0
