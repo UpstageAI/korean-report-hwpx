@@ -20,7 +20,7 @@ def test_existing_dir_puts_file_inside(tmp_path):
 
 
 def test_dot_dir(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path))
     p = SV._dst("", "보고", ".", "report")
     assert p.resolve().parent == tmp_path.resolve()
     assert p.suffix == ".hwpx"
@@ -49,7 +49,7 @@ def test_full_file_path_kept_and_parent_made(tmp_path):
 def test_default_name_same_rule_for_dir_and_empty(tmp_path, monkeypatch):
     monkeypatch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path / "기본"))
     a = SV._dst("행정안전부", "제목 하나", "", "press_release")
-    b = SV._dst("행정안전부", "제목 하나", str(tmp_path) + "/", "press_release")
+    b = SV._dst("행정안전부", "제목 하나", str(tmp_path / "기본" / "하위") + "/", "press_release")
     assert a.name == b.name
 
 

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__, format_check, http_security, letter_forms
+from . import __version__, format_check, http_security, letter_forms, local_files
 from .structure_limits import MAX_BYTES, validate_structure
 
 ROOT = Path(__file__).resolve().parent
@@ -101,7 +101,7 @@ def _tool():
 
 
 def out_dir():
-    d = Path(os.environ.get("KOREAN_REPORT_HWPX_OUT_DIR") or os.environ.get("KOREAN_GOV_DOCS_OUT_DIR") or Path.home() / "korean-report-hwpx")
+    d = local_files.output_root()
     d.mkdir(parents=True, exist_ok=True); return d
 
 
@@ -1156,16 +1156,7 @@ def _dst(ministry, title, out_path, doc_type):
     base = _default_file_name(name, doc_type, title)
     if http_security.current_http.get() is not None:
         return http_security.output_path(out_dir().resolve(), out_path, base)
-    if not out_path:
-        p = out_dir() / base
-    else:
-        p = Path(out_path).expanduser()
-        if (p.exists() and p.is_dir()) or out_path.endswith(("/", os.sep)):
-            p = p / base
-        elif not p.suffix:
-            p = p.with_suffix(".hwpx")
-        p.parent.mkdir(parents=True, exist_ok=True)
-    return p
+    return local_files.output_path(local_files.output_root().absolute(), out_path, base)
 
 
 # 중복 정의 제거 — report.py에서 import
@@ -1745,7 +1736,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
       doc_no: {issue, issue_date, receive, receive_date}, contact: {zip, address, homepage, phone, fax, email, disclosure:'공개'|'부분공개'|'비공개'}. 예시는 get_writing_guide(doc_type='official').example_official.
     입력은 정규화(text 앞 기호·대시·공백 제거)하고, 고칠 점을 warnings로 돌려준다 — 있으면 구조를 고쳐 다시 호출한다.
     ministry 인자로 check_structure에 기관을 넘겨 보도자료 작성 점검(E1~E18)을 수행한다.
-    out_path: 저장 경로(선택, 기본은 아웃폴더). 폴더면 그 안에 기본 파일 이름으로 저장, 확장자 없는 이름이면 .hwpx를 붙인다.
+    out_path: 저장 폴더 안의 경로(선택, 상대 경로는 저장 폴더 기준). 폴더면 그 안에 기본 파일 이름으로 저장, 확장자 없는 이름이면 .hwpx를 붙인다.
     logo_path: 기관 로고 그림(선택). slogan_path: 보도자료 슬로건 그림(선택).
     placeholder_contact: 보도자료 담당자가 없으면 '○○과 / 김○○ / 044-000-0000' 자리표시로 채움.
     polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
@@ -1835,6 +1826,12 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         return ""
 
     if remote is None:
+        root = local_files.output_root().absolute()
+        local_files.check_output(dst.with_suffix(".json"), root, {".json"})
+        if export_markdown:
+            local_files.check_output(dst.with_suffix(".md"), root, {".md"})
+        if polish:
+            local_files.check_output(Path(str(dst) + ".polish.json"), root, {".json"})
         md_path = write_documents(dst)
     else:
         from tempfile import TemporaryDirectory
