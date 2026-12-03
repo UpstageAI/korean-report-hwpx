@@ -10,9 +10,13 @@ from korean_report_hwpx.server import build_document, check_structure, get_writi
 def test_civil_reply_generation(tmp_path):
     fixture = Path(__file__).with_name("fixtures") / "civil_reply.json"
     manuscript = fixture.read_text(encoding="utf-8")
-    assert check_structure(manuscript) == {"ok": True, "doc_type": "civil_reply", "warnings": []}
+    checked = check_structure(manuscript)
+    assert checked["ok"] and checked["doc_type"] == "civil_reply" and checked["warnings"] == []
+    assert {"위치": "sender", "자리표시": "○○"} in checked["blanks"]
+    assert {"위치": "approval.drafter.name", "자리표시": ""} in checked["blanks"]
     result = build_document(manuscript, "civil_reply", out_path=str(tmp_path), export_markdown=True)
     assert result["warnings"] == []
+    assert result["blanks"] == checked["blanks"]
     assert Path(result["hwpx"]).name.startswith("○○구_민원 회신문_")
     with ZipFile(result["hwpx"]) as hwpx:
         assert hwpx.testzip() is None
@@ -30,7 +34,8 @@ def test_civil_reply_generation(tmp_path):
             "처리기한을 문의해 주셔서 감사합니다.", "1. 법령 해석을 요청하는",
             "2. 「민원 처리에 관한 법률 시행령」", "가. 법령 설명·해석 질의",
             "1) 14일 이내", "나. 제도·절차 질의", "1) 7일 이내",
-            "붙임  질의민원 처리기간 안내 1부  끝.", "○○구청장", "기안자", "검토자", "결재권자",
+            "붙임  질의민원 처리기간 안내 1부  끝.", "○○구청장",
+            "기안자", "검토자", "결재권자",
             "시행  ○○과-○○ (2026. 12. 1.)", "담당 부서  ○○과", "담당자", "전화번호", "공개",
         ]
         cursor = 0

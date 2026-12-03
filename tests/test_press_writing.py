@@ -86,12 +86,17 @@ def test_examples_roundtrip(m, tmp_path):
     assert r["structure"] == e["structure"]
     assert writing(r["warnings"]) == []
     c = SV.check_structure(e["structure"], "press_release", ministry=m)
-    assert c["ok"], c["warnings"]
+    assert c["ok"] and c["warnings"] == r["warnings"] == []
+    for i in (0, len(e["structure"]["body"]) - 1):
+        assert "○○○" in e["structure"]["body"][i]["text"]
+        assert {"위치": f"body[{i}].text", "자리표시": "○○○"} in c["blanks"]
+    assert r["blanks"] == c["blanks"]
     b = SV.build_document(r["structure"], "press_release", m, str(tmp_path / "x.hwpx"))
     assert Path(b["hwpx"]).exists() and b["warnings"] == []
+    assert b["blanks"] == c["blanks"]
     zipfile.ZipFile(b["hwpx"]).testzip()
     xml = zipfile.ZipFile(b["hwpx"]).read("Contents/section0.xml").decode("utf-8")
-    assert "보도자료" in xml and "라고 말했다" in xml
+    assert "보도자료" in xml and "라고 말했다" in xml and "○○○" in xml
 
 
 def test_example_missing_contact_people():

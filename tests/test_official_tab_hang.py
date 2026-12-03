@@ -101,12 +101,14 @@ def test_attachments_tabs(built):
     label = RULES["attachments"]["label"] + RULES["attachments"]["label_gap"]
     i = next(k for k, p in enumerate(ps) if _first_t(p).startswith(label))
     assert re.match(re.escape(label) + r'1\.<hp:tab\b[^>]*/>\S', _first_t(ps[i]))
-    assert re.match(r'<hp:tab\b[^>]*/>2\.<hp:tab\b[^>]*/>\S', _first_t(ps[i + 1]))
-    for p in (ps[i], ps[i + 1]):
-        pr = _pr(head, p)
-        assert _margin(pr, "intent") == -5 * C and _margin(pr, "left") == 0
-        t, case, dflt = _tabs(head, pr)
-        assert case == [3 * C, 5 * C] and dflt == [6 * C, 10 * C]
+    assert re.match(r'2\.<hp:tab\b[^>]*/>\S', _first_t(ps[i + 1]))
+    first, second = (_pr(head, p) for p in ps[i:i + 2])
+    assert [_margin(pr, "left") for pr in (first, second)] == [0, 3 * C]
+    for pr, tab_position in ((first, 5 * C), (second, 2 * C)):
+        assert _margin(pr, "intent") == -tab_position
+        _, case, dflt = _tabs(head, pr)
+        assert case == [tab_position] and dflt == [2 * tab_position]
+    assert Hwpx.text(ps[i + 1], True).rstrip().endswith("끝.")
 
 
 def test_single_item_no_tab(tmp_path):
