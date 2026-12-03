@@ -76,7 +76,30 @@ def header_xml(base_font="함초롬바탕"):
             '<hh:trackchageConfig flags="56"/></hh:head>')
 
 
-def sec_pr(page):
+OUTLINE_SHAPE_ID = 1
+OUTLINE_LEVELS = {f"l{level}": level - 1 for level in range(1, 7)}
+
+
+def with_body_outline(header):
+    """구역의 개요 모양. paraHead 수준은 1부터, 문단 heading 수준은 0부터 센다."""
+    formats = (
+        ("DIGIT", "^1."), ("HANGUL_SYLLABLE", "^2."),
+        ("DIGIT", "^3)"), ("HANGUL_SYLLABLE", "^4)"),
+        ("DIGIT", "(^5)"), ("HANGUL_SYLLABLE", "(^6)"),
+        ("CIRCLED_DIGIT", "^7"),
+    )
+    heads = "".join(
+        f'<hh:paraHead start="1" level="{level}" align="LEFT" useInstWidth="1" '
+        f'autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" '
+        f'numFormat="{fmt}" charPrIDRef="4294967295" checkable="0">{pattern}</hh:paraHead>'
+        for level, (fmt, pattern) in enumerate(formats, 1)
+    )
+    numbering = (f'<hh:numberings itemCnt="1"><hh:numbering id="{OUTLINE_SHAPE_ID}" start="0">'
+                 f'{heads}</hh:numbering></hh:numberings>')
+    return header.replace("</hh:tabProperties>", "</hh:tabProperties>" + numbering, 1)
+
+
+def sec_pr(page, *, outline=False):
     """구역 정의(쪽 크기·여백) + 단 정의. 첫 문단의 첫 글자 조각에 들어간다."""
     g = lambda k, d: page.get(k, d)
     note = lambda place, ln: (f'<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/>'
@@ -84,7 +107,7 @@ def sec_pr(page):
                               f'<hp:numbering type="CONTINUOUS" newNum="1"/><hp:placement place="{place}" beneathText="0"/>')
     pbf = lambda t: (f'<hp:pageBorderFill type="{t}" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER">'
                      '<hp:offset left="1417" right="1417" top="1417" bottom="1417"/></hp:pageBorderFill>')
-    return ('<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0">'
+    return (f'<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="{OUTLINE_SHAPE_ID if outline else 0}" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0">'
             '<hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="BOTH" page="0" pic="0" tbl="0" equation="0"/>'
             '<hp:visibility hideFirstHeader="0" hideFirstFooter="0" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/>'
             '<hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/>'

@@ -376,13 +376,15 @@ def _normalize(structure, t):
     letter = _is_letter(t)
     text_types = TEXT_TYPES + ("l4", "l5", "l6") if letter else TEXT_TYPES
     all_types = text_types + ("table", "lines") if letter else ALL_TYPES
+    report_outline = t == "report" and s.get("outline_numbering") is True
     lead_pattern = LETTER_LEAD if letter else LEAD
     for where, b in _walk(s):
         if not isinstance(b, dict):
             raise ValueError(_block_shape_error(where, b, t))
         typ = b.get("type")
-        if typ not in all_types: w.append(f"{where}: 알 수 없는 type '{typ}' (가능: {', '.join(all_types)})"); continue
-        if typ in text_types:
+        extra_outline_item = report_outline and where.startswith("body[") and typ in ("l4", "l5", "l6")
+        if typ not in all_types and not extra_outline_item: w.append(f"{where}: 알 수 없는 type '{typ}' (가능: {', '.join(all_types)})"); continue
+        if typ in text_types or extra_outline_item:
             txt = b.get("text")
             if not isinstance(txt, str) or not txt.strip(): w.append(f"{where}: text가 비어 있음"); continue
             new = DASH.sub("-", txt)
@@ -1563,7 +1565,7 @@ def _prepare_simplified_for_md(s, style="standard"):
     report·official이 같이 쓰는 공통 함수."""
     if style != "simplified":
         return s
-    s_md = _simplify_numbers(s)
+    s_md = _simplify_numbers(s, outline=s.get("outline_numbering") is True)
     s_md = _add_table_numbers(s_md)
     s_md = dict(s_md)
     s_md["body"] = [dict(b) for b in s_md.get("body", [])]
@@ -1579,11 +1581,12 @@ def _prepare_simplified_for_md(s, style="standard"):
     return s_md
 
 
-def _number_official_body_for_md(s):
+def _number_official_body_for_md(s, *, omit_single_top=False):
     """기안문 body에 항목 번호(1. 가. 1) …)를 부여한 구조 복사본을 반환 (마크다운 export용).
     OfficialComposer._본문()과 동일한 번호 부여 로직을 따른다."""
     numbering = ["1.", "가.", "1)", "가)", "(1)", "(가)", "①", "㉮"]
     counters = [0] * len(numbering)
+    single_top = omit_single_top and sum(b.get("type") == "l1" for b in s.get("body") or []) == 1
 
     def _process(blocks):
         result = []
@@ -1596,7 +1599,8 @@ def _number_official_body_for_md(s):
                     counters[i] = 0
                 counters[lvl] += 1
                 from .engine.official import item_label
-                new_b["text"] = f"{item_label(numbering[lvl], counters[lvl])}{_strip_existing_number(b.get('text', ''))}"
+                prefix = "" if lvl == 0 and single_top else item_label(numbering[lvl], counters[lvl])
+                new_b["text"] = prefix + _strip_existing_number(b.get("text", ""))
             if "body" in b:
                 new_b["body"] = _process(b.get("body", []))
             result.append(new_b)
@@ -1630,6 +1634,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     placeholder_contact: 보도자료 담당자가 없으면 '○○과 / 김○○ / 044-000-0000' 자리표시로 채움.
     polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용).
+    structure.outline_numbering: true이면 보고서·기안문 본문 l1~l6에 편집 가능한 한글 개요 번호 적용(1., 가., 1), 가), (1), (가)).
     export_markdown: True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트).
     report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, 기관 규칙에 지정된 경우 □ 글꼴 HY헤드라인M).
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
@@ -1682,8 +1687,9 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     # 마크다운 export를 위한 변환본 준비
     if export_markdown:
         s_for_md = render if t in letter_forms.current() else _prepare_simplified_for_md(s, style)
-        if _is_letter(t):
-            s_for_md = _number_official_body_for_md(s_for_md)
+        outline = s.get("outline_numbering") is True
+        if _is_letter(t) or (t == "report" and outline):
+            s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=t == "official" and outline)
     composed = None
     # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
     if t == "report":

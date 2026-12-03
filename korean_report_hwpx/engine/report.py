@@ -203,6 +203,11 @@ class ReportComposer(C.Composer):
         return self.p(self.para_pr("JUSTIFY", L_["line"], keep=True, prev=prev, heading_level=None),
                       [(hc, text.strip("* "))], outline_level=None)
 
+    def item(self, lv, text, *, heading_level=None):
+        if heading_level is not None:
+            text = _strip_existing_number(text)
+        return super().item(lv, text, heading_level=heading_level)
+
     # ── 조립 ──
     def render(self, doc):
         """문서를 조립해 self.section(본문 XML)·self.preview를 채운다. 저장은 save() — 분량 예측이 저장 전 XML을 그대로 쓴다."""
@@ -214,12 +219,15 @@ class ReportComposer(C.Composer):
         bl = self.byline(doc)
         out += [self.spacer(4.0), bl] if bl else []
         out.append(self.title_gap())
-        sec = B.sec_pr(self.L.get("page", {}))
+        outline = doc.get("outline_numbering") is True
+        if outline:
+            self.header = B.with_body_outline(self.header)
+        sec = B.sec_pr(self.L.get("page", {}), outline=outline)
         controls = X.run_xml("0", sec)
         if self.report_kind == "internal":
             controls += X.run_xml("0", '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>')
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
-        self.blocks(doc.get("body", []), out)
+        self.blocks(doc.get("body", []), out, outline=outline)
         for k, a in enumerate(doc.get("appendix", []), 1):   # 붙임·참고: 새 쪽
             self.blocks([{"type": "appx_h", "text": a.get("title") or f"붙임 {k}", "heading": a.get("heading", "")}] + a.get("body", []), out)
         out = [o for o in out if o]
@@ -354,7 +362,7 @@ def _gajja_for(i):
     return _GAJJA_ROUND3[i - 28]
 
 
-def _simplify_numbers(s):
+def _simplify_numbers(s, *, outline=False):
     """구조 JSON의 body와 appendix에 간소화 모드 번호(Ⅰ. 1. 가. 1) 가))를 자동 부여.
     level은 h=0, l1=1, l2=2, l3=3, 그 아래는 4(가)로 처리. 사용자가 번호를 직접 쓰지 않음.
     텍스트에 이미 붙은 번호 접두사는 정규화로 제거한 후 자동 번호를 부여한다."""
@@ -385,12 +393,12 @@ def _simplify_numbers(s):
             counters[4] += 1
             return f"{_gajja_for(counters[4])}) "
 
-    def _process_body(body):
+    def _process_body(body, *, native=False):
         result = []
         for b in body:
             typ = b.get("type")
             new_b = dict(b)
-            if typ in ("h", "l1", "l2", "l3"):
+            if typ == "h" or (not native and typ in ("l1", "l2", "l3")):
                 level = {"h": 0, "l1": 1, "l2": 2, "l3": 3}[typ]
                 # 번호 수준 리셋: 상위 수준 등장 시 하위 카운터만 리셋 (자기 카운터는 증가만)
                 if typ == "h":
@@ -408,12 +416,12 @@ def _simplify_numbers(s):
                 # note/ref는 현재 l1 수준 유지
                 pass
             if "body" in b:
-                new_b["body"] = _process_body(b["body"])
+                new_b["body"] = _process_body(b["body"], native=native)
             result.append(new_b)
         return result
 
     s = dict(s)
-    s["body"] = _process_body(s.get("body") or [])
+    s["body"] = _process_body(s.get("body") or [], native=outline)
     # 붙임(appendix)마다 번호 카운터 초기화: 각 붙임마다 1. 가. 1) 체계로 1부터 시작
     orig_appendix = s.get("appendix") or []
     s["appendix"] = []
@@ -544,7 +552,7 @@ def compose(org, doc, dst, override=None, logo_path=None, style="standard", repo
     c = ReportComposer(org, logo_path=logo_path, style=style, report_kind=report_kind, **kw); c.override = override or {}
     # 간소화 모드: 번호 부여, 표 제목 번호, 표 병합 풀어쓰기
     if style == "simplified":
-        doc = _simplify_numbers(doc)
+        doc = _simplify_numbers(doc, outline=doc.get("outline_numbering") is True)
         doc = _add_table_numbers(doc)
         doc = dict(doc)
         doc["body"] = [dict(b) for b in doc.get("body", [])]
