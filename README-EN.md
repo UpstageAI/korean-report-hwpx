@@ -8,7 +8,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [한국어](README.md)
 
-**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 8 tools; nothing leaves your machine and no API key is needed.
+**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 10 tools; nothing leaves your machine and no API key is needed.
 
 > Output is a draft — check it in Hangul before use. This server sends nothing anywhere.
 
@@ -84,7 +84,7 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 ---
 
 <details>
-<summary><b>Tools (8)</b></summary>
+<summary><b>Tools (10)</b></summary>
 
 | Tool | What it does |
 |---|---|
@@ -96,6 +96,8 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 | `build_from_structure` | Alias of `build_document` (former name, same arguments) |
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
+| `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. |
+| `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields. |
 
 </details>
 

@@ -8,7 +8,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [English](README-EN.md)
 
-**공무원 공문서(보고서·보도자료·기안문)를 기관 서식 HWPX로.** 쓰고 있는 AI(Claude·ChatGPT 등)가 메모·초안을 공문서 구조로 정리하면, 이 서버가 작성 규칙을 알려 주고 구조를 점검한 뒤 52개 중앙행정기관의 서식 규칙값으로 한글(HWPX) 파일을 그립니다. 서식은 정책브리핑 보도자료 2,670건 조사로 정한 값입니다. 도구 8개, 외부 전송 없음·API 키 불필요 — 모든 처리는 설치한 컴퓨터 안에서 끝납니다.
+**공무원 공문서(보고서·보도자료·기안문)를 기관 서식 HWPX로.** 쓰고 있는 AI(Claude·ChatGPT 등)가 메모·초안을 공문서 구조로 정리하면, 이 서버가 작성 규칙을 알려 주고 구조를 점검한 뒤 52개 중앙행정기관의 서식 규칙값으로 한글(HWPX) 파일을 그립니다. 서식은 정책브리핑 보도자료 2,670건 조사로 정한 값입니다. 도구 10개, 외부 전송 없음·API 키 불필요 — 모든 처리는 설치한 컴퓨터 안에서 끝납니다.
 
 > 결과물은 초안입니다. 한글에서 확인한 뒤 쓰세요. 이 서버는 원고를 외부로 보내지 않습니다.
 
@@ -121,7 +121,7 @@ korean-report-hwpx
 ---
 
 <details>
-<summary><b>도구 (8개)</b></summary>
+<summary><b>도구 (10개)</b></summary>
 
 | 도구 | 하는 일 |
 |---|---|
@@ -133,6 +133,8 @@ korean-report-hwpx
 | `build_from_structure` | `build_document`의 별칭(이전 이름, 인자 같음) |
 | `list_ministries` | 지원 기관과 문서 종류별 지원 여부(보고서: 기관 규칙/공통 규칙, 보도자료: 본문 방식, 기안문: 공통 서식) |
 | `get_rules` | 기관·문서 종류별 서식 규칙값(계층별 기호·글꼴·크기·내어쓰기·빈 줄, 제목 상자·표 머리, 기안문은 rules_official/_공통.json) |
+| `read_form` | 기존 HWPX의 이름 있는 표 칸과 왼쪽 제목으로 식별되는 빈 표 칸·체크 칸의 ID·이름·현재 값 반환 |
+| `fill_form` | 이름이나 ID에 한 줄 값 또는 체크 상태를 입력해 새 HWPX로 저장. 없는 칸은 찾지 못함으로 반환 |
 
 </details>
 

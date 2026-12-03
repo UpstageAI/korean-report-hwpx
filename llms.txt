@@ -18,6 +18,9 @@ Tool descriptions and document text are Korean. Your own AI structures the conte
 | Build the HWPX file | `build_document` (`build_from_structure` is an alias); fix the returned `warnings` and build again |
 | Which agencies and document types are supported? | `list_ministries` |
 | What are an agency's format rules (marks, fonts, sizes, spacing)? | `get_rules` |
+| Check the format of a saved HWPX file | `check_official_format` |
+| Find fillable table cells in an existing HWPX form | `read_form` |
+| Fill cells by name or ID and save a new HWPX file | `fill_form` |
 
 Typical flow: `get_writing_guide` → write the structure JSON → `check_structure` (optional) → `build_document`. For a press release: `get_writing_guide(doc_type='press_release', ministry=…)` → `draft_press_structure` → refine sentences → `check_structure` → `build_document`.
 
