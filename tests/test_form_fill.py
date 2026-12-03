@@ -1,3 +1,4 @@
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -59,6 +60,9 @@ def test_form_http_rejects_paths_outside_output_directory(template, monkeypatch)
     context = http_security.current_http.set(http_security.Downloads("", server.out_dir))
     try:
         assert server.read_form(inside.name)["fields"]
+        filled = server.fill_form(inside.name, {"신청인": "김민원"}, "filled")
+        assert filled["path"] == str(allowed.resolve() / "filled.hwpx")
+        assert server.read_form("filled.hwpx")["fields"]
         with pytest.raises(ValueError, match="기본 저장 폴더"):
             server.read_form(str(template))
         with pytest.raises(ValueError, match="기본 저장 폴더"):
@@ -84,6 +88,24 @@ def test_fill_form_rejects_existing_destination(template):
     assert template.read_bytes() == original_bytes
 
 
-def test_fill_form_requires_hwpx_filename(template):
+def test_fill_form_rejects_other_extensions(template):
     with pytest.raises(ValueError, match="새 .hwpx 파일 경로"):
-        server.fill_form(str(template), {"신청인": "김민원"}, str(template.parent / "new-dir"))
+        server.fill_form(str(template), {"신청인": "김민원"}, str(template.parent / "form.zip"))
+
+
+def test_fill_form_adds_extension_and_creates_parent_folders(template):
+    destination = template.parent / "new" / "nested" / "filled"
+    result = server.fill_form(str(template), {"신청인": "김민원"}, str(destination))
+    assert result["path"] == str(destination.with_suffix(".hwpx"))
+    assert {field["name"]: field["value"] for field in server.read_form(result["path"])["fields"]}["신청인"] == "김민원"
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_fill_form_accepts_local_directory(template, existing):
+    directory = template.parent / "output"
+    if existing:
+        directory.mkdir()
+    out_path = str(directory) if existing else f"{directory}/"
+    result = server.fill_form(str(template), {"신청인": "김민원"}, out_path)
+    assert list(directory.glob("*.hwpx")) == [Path(result["path"])]
+    assert server.read_form(result["path"])["fields"]

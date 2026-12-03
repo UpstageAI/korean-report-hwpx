@@ -199,6 +199,7 @@ class Form:
 
     def _save(self, destination, changed):
         try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(dir=destination.parent) as directory:
                 temporary = Path(directory) / "form.hwpx"
                 with ZipFile(BytesIO(self.data)) as source, ZipFile(temporary, "w") as target:
@@ -223,12 +224,20 @@ def read(file, root):
 
 def fill(file, values, out_path, root, default_dir):
     path, data = _source(file, root)
-    if out_path and (out_path.endswith(os.sep) or Path(out_path).suffix.lower() != ".hwpx"):
-        raise ValueError("out_path에는 새 .hwpx 파일 경로를 지정하세요")
     if root is not None:
+        if out_path.endswith(os.sep):
+            raise ValueError("out_path는 기본 저장 폴더의 .hwpx 파일이어야 함")
         destination = http_security.output_path(root, out_path, f"form-{uuid4().hex}.hwpx")
-    elif out_path:
-        destination = Path(out_path).expanduser()
     else:
-        destination = default_dir() / f"{path.stem}_{uuid4().hex}.hwpx"
+        base = f"{path.stem}_{uuid4().hex}.hwpx"
+        if out_path:
+            destination = Path(out_path).expanduser()
+            if out_path.endswith(("/", os.sep)) or destination.is_dir():
+                destination = destination / base
+            elif not destination.suffix:
+                destination = destination.with_suffix(".hwpx")
+            elif destination.suffix.lower() != ".hwpx":
+                raise ValueError("out_path에는 새 .hwpx 파일 경로를 지정하세요")
+        else:
+            destination = default_dir() / base
     return Form(data).fill(values, destination)

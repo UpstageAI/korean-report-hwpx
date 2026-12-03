@@ -23,7 +23,11 @@ def test_no_external_api():
 def test_tools_and_prompt_registered():
     import asyncio
     names = {t.name for t in asyncio.run(SV.mcp.list_tools())}
-    assert {"get_writing_guide", "check_structure", "build_document", "build_from_structure", "list_ministries", "get_rules"} <= names
+    assert {
+        "get_writing_guide", "check_structure", "build_document", "build_from_structure",
+        "list_ministries", "get_rules", "draft_press_structure", "check_official_format",
+        "read_form", "fill_form",
+    } <= names
     assert not names & {"write_document", "make_press_release"}
     assert "writing_guide" in {p.name for p in asyncio.run(SV.mcp.list_prompts())}
 

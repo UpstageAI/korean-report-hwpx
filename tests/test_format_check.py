@@ -29,6 +29,7 @@ def test_generated_formats(generated):
         if kind != "report":
             expected[6] = "맞음"
             assert rows[6]["잰 값"]["사이 빈 문단"] == 0
+            assert rows[6]["잰 값"]["사이 빈 줄"] == 0
             assert rows[7]["잰 값"] == {"말미 끝 표시": True}
         assert [row["판정"] for row in rows] == expected
         assert result["틀린 규칙 수"] == expected.count("틀림")
@@ -64,7 +65,7 @@ def test_blank_paragraph_before_attachment_fails(generated, tmp_path):
     _rewrite_section(generated["official"], wrong, insert_blank)
     result = server.check_official_format(str(wrong))
     assert result["규칙별 결과"][6]["판정"] == "틀림"
-    assert result["규칙별 결과"][6]["잰 값"]["사이 빈 문단"] > 0
+    assert result["규칙별 결과"][6]["잰 값"]["사이 빈 문단"] == 1
     assert result["틀린 규칙 수"] == 1
 
 
