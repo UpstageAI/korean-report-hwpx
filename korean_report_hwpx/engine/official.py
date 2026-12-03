@@ -422,7 +422,15 @@ class OfficialComposer(Composer):
             line = int(self._body.get("line", 160))
             pp2 = self.para_pr("JUSTIFY", line, keep=True)
             sender_paras.append(self.p(pp2, [(self.char(font, pt), txt)]))
-            sender_height += int(pt * X.PT * line / 100)
+            cell_width = int(self.text_w - X.TEXT_PAD)
+            widths = C.WIDTHS.get(font) or C.WIDTHS["바탕"]
+            line_count = sum(
+                max(1, len(C.F.wrap(part, pt, 0, cell_width, cell_width, w=widths)))
+                for part in txt.splitlines()
+            )
+            # 수신자란이 있으면 문단 모양의 default 분기에서도 두 문단이 들어갈 높이를 확보한다.
+            sender_height += before * (C.PARA_DEFAULT_MARGIN_SCALE - 1)
+            sender_height += line_count * int(pt * X.PT * line / 100)
 
         return [self._결문표(approval, doc_no, contact, "".join(sender_paras), sender_height)]
 
