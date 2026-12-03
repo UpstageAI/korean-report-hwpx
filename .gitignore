@@ -20,3 +20,5 @@ scripts/make_demo.py
 refs/press_guides/*.pdf
 refs/press_guides/*.hwp
 .DS_Store
+
+.pytest-*

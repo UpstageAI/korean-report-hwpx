@@ -22,7 +22,7 @@
    - macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
    - Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 2. **Claude app Settings → Developer → Edit Config** opens `claude_desktop_config.json`; add the `mcpServers` entry below and save.
-   If the app cannot find `uvx`, put the full path in `command` (on macOS, `which uvx` in Terminal, e.g. `/Users/you/.local/bin/uvx`).
+   If the app cannot find `uvx`, run `which uvx` in your terminal and use the full path it prints as the value of `command`.
 3. **Quit the Claude app completely, reopen it**, and ask "Turn this memo into a 1-page report".
 
 ```json
