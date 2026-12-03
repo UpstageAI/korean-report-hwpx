@@ -75,6 +75,43 @@ AI에게 평소처럼 말하면 됩니다. 도구 이름을 몰라도 됩니다.
 
 검토서·추진계획·회의 결과·현황 보고는 모두 보고서로 만듭니다. 같은 자료로 보고서 → 보도자료 → 기안문을 이어서 만들 수도 있습니다.
 
+## 기관·사무 서식 추가하기
+
+기안문 틀을 쓰는 통지문·회신문은 서식마다 UTF-8 JSON 파일 하나로 추가할 수 있습니다. [처분 사전통지](korean_report_hwpx/rules_letters/처분사전통지.json)와 [과태료 부과 사전통지](korean_report_hwpx/rules_letters/과태료사전통지.json)가 기본 제공됩니다. 두문·본문 번호·붙임·결문은 공통 기안문 틀을 사용합니다.
+
+서버를 실행할 때 환경변수 `KOREAN_REPORT_HWPX_LETTERS_DIR`에 기관 서식 폴더의 절대 경로를 지정합니다. MCP 클라이언트에서 서버를 시작한다면 해당 서버 설정의 `env`에도 같은 값을 넣을 수 있습니다.
+
+```sh
+export KOREAN_REPORT_HWPX_LETTERS_DIR=/path/to/agency/letters
+korean-report-hwpx
+```
+
+아래와 같은 파일을 지정한 폴더에 저장합니다. `doc_type`에는 소문자 영문으로 시작하는 고유 ID를 쓰고, 이후에는 소문자 영문·숫자·밑줄을 사용할 수 있습니다. `label`은 문서 종류 이름이며, 선택 항목 `aliases`에는 추가로 부를 이름을 적습니다. 이름과 별칭은 다른 서식과 겹치지 않게 정합니다.
+
+```json
+{
+  "doc_type": "local_consultation_notice",
+  "label": "협의 결과 안내",
+  "aliases": ["협의 안내"],
+  "when": "협의를 마친 뒤 협의 결과를 상대 기관에 알릴 때",
+  "basis": "○○기관 사무처리규정 제○조(실제 적용 조문으로 교체)",
+  "guide": ["협의 결과를 먼저 적고, 원고에 있는 사실만 쓴다."],
+  "required_roles": [{"role": "outcome", "label": "협의 결과"}],
+  "example": {
+    "org": "○○기관",
+    "to": "○○과",
+    "title": "협의 결과 안내",
+    "body": [{"type": "l1", "role": "outcome", "text": "○○ 안건을 원안대로 추진하기로 협의하였습니다."}],
+    "end_mark": "끝.",
+    "sender": "○○기관장"
+  }
+}
+```
+
+- 같은 `doc_type`의 서식이 양쪽에 있으면 기관 파일이 우선합니다. 기관 폴더 안에서는 ID마다 파일 하나를 둡니다.
+- 지정한 폴더에 파일을 추가·수정·삭제하면 다음 도구 호출부터 적용됩니다. 읽을 수 없는 파일은 서버 로그에 경고를 남기고, 같은 ID의 기본 서식이 있으면 기본 서식을 사용합니다.
+- `get_writing_guide(doc_type="auto")`에서 서식 목록을 볼 수 있습니다. 작성 안내, 구조 점검, 파일 생성에는 같은 서식 ID나 이름을 지정합니다. 필수 `role`이 빠졌거나 해당 블록의 내용이 비어 있으면 `warnings`에 표시됩니다. 본문 블록 순서는 작성 안내를 따라 원고를 구조화할 때 정합니다.
+
 ## 링크
 
 [English README](README-EN.md) · [llms.txt](llms.txt) · [CHANGELOG](CHANGELOG.md) · [PyPI](https://pypi.org/project/korean-report-hwpx/) · [소개 페이지](https://upstageai.github.io/korean-tax-mcp/) · 짝 서버 [korean-tax-mcp](https://github.com/UpstageAI/korean-tax-mcp)·[korean-tax-calc-mcp](https://github.com/UpstageAI/korean-tax-calc-mcp)

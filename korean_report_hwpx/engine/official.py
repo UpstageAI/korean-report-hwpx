@@ -566,7 +566,9 @@ class CivilReplyComposer(OfficialComposer):
     CIVIL_REPLY = True
 
 
-def compose_civil_reply(org, doc, dst, logo_path=None):
+def compose_civil_reply(org, doc, dst, logo_path=None, label=None):
     composer = CivilReplyComposer(org, doc, logo_path=logo_path)
+    if label is not None:
+        composer.DOCUMENT_LABEL = label
     composer.build(dst)
     return composer
