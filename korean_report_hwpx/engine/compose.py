@@ -21,6 +21,7 @@ PUA_MAP = {"\U000f007e": "☞ ", "\U000f02b1": "①", "\U000f02b2": "②", "\U00
 
 ROOT = Path(__file__).resolve().parent.parent
 WIDTHS = json.loads((Path(__file__).parent / "widths.json").read_text("utf-8"))
+PARA_DEFAULT_MARGIN_SCALE = 2
 MARK_W = {"□": 1.0, "■": 1.0, "ㅇ": 1.0, "○": 1.0, "◦": 1.0, "❍": 1.0, "※": 1.0, "-": 0.5, "*": 0.5, "": 0}
 LANGS = ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user")
 HU_MM = 283.465
@@ -199,7 +200,7 @@ class Composer:
             return block
         if "<hp:case" in el:
             el = re.sub(r"<hp:case.*?</hp:case>", lambda m: mg(m.group(0), 1), el, flags=re.S)
-            el = re.sub(r"<hp:default>.*?</hp:default>", lambda m: mg(m.group(0), 2), el, flags=re.S)
+            el = re.sub(r"<hp:default>.*?</hp:default>", lambda m: mg(m.group(0), PARA_DEFAULT_MARGIN_SCALE), el, flags=re.S)
         else: el = mg(el, 1)
         el = re.sub(r'<hh:border borderFillIDRef="\d+"', '<hh:border borderFillIDRef="1"', el)
         el = re.sub(r'keepWithNext="\d"', 'keepWithNext="%d"' % keep, el)  # 소제목·표 제목은 다음 문단과 같은 쪽에
