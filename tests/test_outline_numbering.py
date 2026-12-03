@@ -1,4 +1,5 @@
 """본문 개요 번호는 HWPX 문단 모양과 구역 번호 정의를 함께 사용한다."""
+from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -11,6 +12,24 @@ NS = {
     "hh": "http://www.hancom.co.kr/hwpml/2011/head",
     "hp": "http://www.hancom.co.kr/hwpml/2011/paragraph",
 }
+
+
+@pytest.mark.parametrize("doc_type,outline,expected", [
+    ("official", False, ["사업 추진 안내", "가. 세부 일정"]),
+    ("official", True, ["사업 추진 안내", "가. 세부 일정"]),
+    ("report", False, ["사업 추진 안내", "세부 일정"]),
+    ("report", True, ["1. 사업 추진 안내", "가. 세부 일정"]),
+])
+def test_markdown_single_top_numbering(tmp_path, doc_type, outline, expected):
+    doc = {
+        **(SAMPLE_OFFICIAL if doc_type == "official" else {"date": "2026. 12. 3."}),
+        "title": "상위 항목 번호 확인",
+        "outline_numbering": outline,
+        "body": [{"type": "l1", "text": "사업 추진 안내"}, {"type": "l2", "text": "세부 일정"}],
+    }
+    result = build_document(doc, doc_type=doc_type, export_markdown=True, out_path=str(tmp_path))
+    lines = Path(result["md"]).read_text("utf-8").splitlines()
+    assert [line.strip() for line in lines if line.endswith(("사업 추진 안내", "세부 일정"))] == expected
 
 
 @pytest.mark.parametrize("doc_type,style", [("report", "simplified"), ("report", "standard"), ("official", "standard")])

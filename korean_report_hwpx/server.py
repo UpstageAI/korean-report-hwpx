@@ -1689,7 +1689,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         s_for_md = render if t in letter_forms.current() else _prepare_simplified_for_md(s, style)
         outline = s.get("outline_numbering") is True
         if _is_letter(t) or (t == "report" and outline):
-            s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=t == "official" and outline)
+            s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=t == "official")
     composed = None
     # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
     if t == "report":
