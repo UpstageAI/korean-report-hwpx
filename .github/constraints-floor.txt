@@ -1,0 +1,4 @@
+mcp==2.2
+uvicorn==0.30
+pytest==8
+lxml==5
