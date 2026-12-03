@@ -1,6 +1,7 @@
 """회의록 HWPX의 표와 자리표시를 본문 XML에서 확인한다."""
 
 import json
+from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -69,3 +70,21 @@ def test_empty_minutes_placeholders(tmp_path):
     texts = [node.text for node in section.findall(".//hp:t", NS)]
     assert "○○○" in texts and "작성자  ○○○" in texts
     assert output["blanks"] == server.check_structure({}, doc_type="minutes")["blanks"]
+
+
+def test_explicit_empty_minutes_lists(tmp_path):
+    structure = {**server.get_writing_guide("minutes")["example_minutes"],
+                 "attendees": [], "agenda": []}
+    output = server.build_document(structure, doc_type="minutes",
+                                   out_path=str(tmp_path / "empty-lists.hwpx"), export_markdown=True)
+    checked = server.check_structure(structure, doc_type="minutes")
+    assert checked["blanks"] == output["blanks"] == []
+    for key in ("attendees", "agenda"):
+        assert output["structure"][key] == []
+    section = _section(output)
+    header, decisions, signatures = _tables(section)
+    assert header[-1] == ["참석자", ""]
+    assert decisions == [["안건", "의결 결과", "비고"]]
+    assert signatures == [["소속", "직위", "성명", "서명"]]
+    assert not any("○○○" in (node.text or "") for node in section.findall(".//hp:t", NS))
+    assert "○○○" not in Path(output["md"]).read_text(encoding="utf-8")

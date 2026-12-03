@@ -39,12 +39,12 @@ def _fields(source, keys, path=""):
 def _records(source, key, fields):
     rows = source.get(key)
     if rows is None:
-        rows = []
+        rows = [{}]
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError(f"{key}는 객체 배열이어야 합니다.")
     if len(rows) > 199:
         raise ValueError(f"{key}는 199개까지 입력할 수 있습니다.")
-    return [_fields(row, fields, f"{key}[{i}].") for i, row in enumerate(rows or [{}])]
+    return [_fields(row, fields, f"{key}[{i}].") for i, row in enumerate(rows)]
 
 
 def normalize(source):
