@@ -501,9 +501,13 @@ class OfficialComposer(Composer):
         return self._표블록(rows, r, k, W, H, none, page_break="NONE")
 
     def _표블록(self, rows, nrow, ncol, W, H, bf, page_break="CELL"):
-        """결문 표는 글자처럼 취급해 본문 흐름에서 한 덩어리로 배치한다."""
+        """결문 표는 글자처럼 취급하고 표 높이를 줄 높이에 반영한다."""
         from .compose import _rid
-        tbl = X.tbl_xml(_rid(), bf, nrow, ncol, int(W), int(H), "".join(f"<hp:tr>{r}</hp:tr>" for r in rows), page_break=page_break, treat_as_char=int(page_break == "NONE"), in_margin=X.TBL_MARGIN)
+        inline = int(page_break == "NONE")
+        tbl = X.tbl_xml(_rid(), bf, nrow, ncol, int(W), int(H),
+                        "".join(f"<hp:tr>{r}</hp:tr>" for r in rows),
+                        page_break=page_break, treat_as_char=inline,
+                        in_margin=X.TBL_MARGIN, affect_line_spacing=inline)
         return X.para_xml(self.para_pr("CENTER", 100, nxt=0), X.run_xml(self.char("맑은 고딕", 11.0), f"{tbl}<hp:t/>"))
 
     def _빈줄(self, pt):
