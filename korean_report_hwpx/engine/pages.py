@@ -106,8 +106,27 @@ def _parse_paraPr(header_xml):
     return out
 
 
-def _parse_page_pr(section_xml):
-    """section0.xml 문자열에서 hp:pagePr / hp:margin을 뽑아 쪽 크기·여백 dict로 반환."""
+def _parse_page_pr(root):
+    """첫 용지 설정과 그 안의 여백에서 본문 영역 계산에 필요한 값을 읽는다."""
+    page = root.find('.//hp:pagePr', NS)
+    if page is None:
+        return {}
+    margin = page.find('hp:margin', NS)
+    if margin is None:
+        return {}
+    metrics = {}
+    for element, keys in ((page, ("width", "height")),
+                          (margin, ("header", "footer", "left", "right", "top", "bottom"))):
+        for key in keys:
+            value = element.get(key, "")
+            if not value.isdecimal():
+                return {}
+            metrics[key] = int(value)
+    return metrics
+
+
+def _legacy_page_pr(section_xml):
+    """깨진 XML에서 기존 추정기가 본문 파싱까지 진행했는지 판별할 때만 쓴다."""
     pm = re.search(r'<hp:pagePr[^>]*width="(\d+)" height="(\d+)"[^>]*>', section_xml)
     if not pm:
         return {}
@@ -128,8 +147,8 @@ def _parse_page_pr(section_xml):
     }
 
 
-def _parse_section(section_xml):
-    """section0.xml 문자열을 ElementTree로 파싱하여 문단 목록 반환.
+def _parse_section(root):
+    """section0.xml의 요소 트리에서 문단 목록 반환.
 
     반환: [dict]
       - paraPrIDRef, pageBreak
@@ -137,7 +156,6 @@ def _parse_section(section_xml):
       - is_table_para: 표 문단이면 True
       - tbl_info: 표 문단이면 {pageBreak, repeatHeader, rows: [{cells: [{text, width, height, rowSpan, colSpan, cellMargin, row, col}]}]}
     """
-    root = ET.fromstring(section_xml)
     out = []
     for p in root.findall('hp:p', NS):
         paraPrIDRef = int(p.get('paraPrIDRef', 0))
@@ -463,7 +481,15 @@ def estimate(structure, style="standard", report_kind="standard", ministry="", x
 def _estimate_xml(header_xml, section_xml):
     charPrs = _parse_charPr(header_xml)
     paraPrs = _parse_paraPr(header_xml)
-    page_pr = _parse_page_pr(section_xml)
+    try:
+        root = ET.fromstring(section_xml)
+    except ET.ParseError:
+        # 기존에는 용지 정보를 읽고 본문 높이가 양수일 때만 문단 파싱 오류가 전달됐다.
+        legacy = _legacy_page_pr(section_xml)
+        if legacy and _page_body_metrics(legacy)[0] > 0:
+            raise
+        return {"본문_쪽수": 0, "마지막쪽_채움": 0.0, "본문_줄수": 0, "전체_쪽수": 0}
+    page_pr = _parse_page_pr(root)
     if not page_pr:
         return {"본문_쪽수": 0, "마지막쪽_채움": 0.0, "본문_줄수": 0, "전체_쪽수": 0}
 
@@ -471,7 +497,7 @@ def _estimate_xml(header_xml, section_xml):
     if H <= 0:
         return {"본문_쪽수": 0, "마지막쪽_채움": 0.0, "본문_줄수": 0, "전체_쪽수": 0}
 
-    paragraphs = _parse_section(section_xml)
+    paragraphs = _parse_section(root)
 
     # 본문(첫 pageBreak="1" 문단 앞까지)과 전체 구분
     # 첫 pageBreak="1"인 문단(붙임 머리 표 포함)을 찾으면 그 앞까지가 본문
