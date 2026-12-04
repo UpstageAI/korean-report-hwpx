@@ -20,6 +20,7 @@ from .xml import _INVALID_XML
 
 MAX_PACKAGE = 64 * 1024 * 1024
 CHECKBOXES = {"□": False, "■": True}
+REVIEW_VALUES = {"", "○○○"}
 PARAGRAPH_NS = HP[1:-1]
 SECTION_NS = "http://www.hancom.co.kr/hwpml/2011/section"
 TEXT_NODES = {Node.TEXT_NODE, Node.CDATA_SECTION_NODE}
@@ -54,8 +55,8 @@ class Field:
     name: str
     value: str
 
-    def current_value(self):
-        return CHECKBOXES.get(self.value, self.value)
+    def describe(self, key):
+        return {"id": key, "name": self.name, "value": CHECKBOXES.get(self.value, self.value)}
 
     def replace(self, value):
         document = self.cell.ownerDocument
@@ -70,6 +71,7 @@ class Field:
                     node.removeChild(child)
         if value:
             first_text.appendChild(document.createTextNode(value))
+        self.value = value
         # Keep an inferred field identifiable after its previously blank cell is filled.
         if not self.cell.getAttribute("name").strip():
             self.cell.setAttribute("name", self.name)
@@ -95,11 +97,13 @@ def _table_fields(section, table, prefix):
             name = cell.getAttribute("name").strip()
             if plain is not None:
                 runs, nodes, value = plain
-                if not name and (not value.strip() or value in CHECKBOXES) and cell.getAttribute("header") != "1":
+                text = value.strip()
+                can_infer_name = text in REVIEW_VALUES or value in CHECKBOXES
+                if not name and can_infer_name and cell.getAttribute("header") != "1":
                     name = left_label
                 if name and cell.getAttribute("protect") != "1":
                     yield f"{prefix}.r{row_number}.c{column}", Field(section, cell, runs, nodes, name, value)
-                left_label = value.strip() if not name and value not in CHECKBOXES else ""
+                left_label = text if not name and not can_infer_name else ""
             else:
                 left_label = ""
 
@@ -153,11 +157,15 @@ class Form:
         if not self.sections:
             raise ValueError("HWPX 본문 구역을 찾을 수 없음")
 
+    def _remaining_fields(self):
+        return [field.describe(key) for key, field in self.fields.items()
+                if field.value.strip() in REVIEW_VALUES]
+
     def read(self):
-        return {"fields": [
-            {"id": key, "name": field.name, "value": field.current_value()}
-            for key, field in self.fields.items()
-        ]}
+        return {
+            "fields": [field.describe(key) for key, field in self.fields.items()],
+            "remaining_fields": self._remaining_fields(),
+        }
 
     def fill(self, values, destination):
         names = defaultdict(list)
@@ -191,6 +199,7 @@ class Form:
             "path": None, "filled": filled,
             "not_found": {name: "찾지 못함" for name in missing},
             "ambiguous": {name: names[name] for name in ambiguous},
+            "remaining_fields": self._remaining_fields(),
         }
         if filled:
             self._save(destination, changed)
