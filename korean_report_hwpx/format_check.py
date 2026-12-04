@@ -449,7 +449,7 @@ def _numbering_row(document, number, label, heading, next_heading, formats):
                     start_location = p.location
                     changed = True
             for visibility in run.findall(f"{HP}secPr/{HP}visibility"):
-                hidden = visibility.get("hideFirstPageNum") in {"1", "true"}
+                hidden = visibility.get("hideFirstPageNum", "").strip(" \t\r\n") in {"1", "true"}
                 changed |= hidden
             for control in run.findall(f"{HP}ctrl/*"):
                 if control.tag == HP + "pageNum":
@@ -460,7 +460,7 @@ def _numbering_row(document, number, label, heading, next_heading, formats):
                     restart = _integer(control.get("num"))
                     start_location = p.location
                     changed = True
-                elif control.tag == HP + "pageHiding" and control.get("hidePageNum") in {"1", "true"}:
+                elif control.tag == HP + "pageHiding" and control.get("hidePageNum", "").strip(" \t\r\n") in {"1", "true"}:
                     hidden = changed = True
 
         if i == heading or (i > heading and changed):

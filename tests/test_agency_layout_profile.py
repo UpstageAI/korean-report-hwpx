@@ -134,6 +134,39 @@ def test_adjacent_page_break_headings_each_get_a_number(tmp_path, page_break):
         )
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(("section_hide", "page_hide", "hidden"), [
+    ("0", "0", False),
+    ("0", " true ", True),
+    (" 1 ", "0", True),
+])
+def test_summary_number_controls_in_document_order(tmp_path, reverse, section_hide, page_hide, hidden):
+    section_settings = blank.sec_pr(blank.page_settings()).replace(
+        'hideFirstPageNum="0"', f'hideFirstPageNum="{section_hide}"',
+    )
+    controls = [
+        '<hp:ctrl><hp:pageNum pos="TOP_CENTER" formatType="DIGIT" sideChar=""/></hp:ctrl>',
+        '<hp:ctrl><hp:newNum numType="PAGE" num="59"/></hp:ctrl>',
+        f'<hp:ctrl><hp:pageHiding hidePageNum="{page_hide}"/></hp:ctrl>',
+        '<hp:ctrl><hp:newNum numType="PAGE" num="4"/></hp:ctrl>',
+        '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="ROMAN_SMALL" sideChar=""/></hp:ctrl>',
+    ]
+    if reverse:
+        controls.reverse()
+    section = blank.section_xml([
+        paragraph("요약문", controls=xml.run_xml(0, section_settings + "".join(controls))),
+        paragraph("서론", controls=numbering("DIGIT", 59), page_break=1),
+    ])
+    path = tmp_path / "summary-controls.hwpx"
+    blank.save(path, ReportComposer("").header, section, title="연구과제 보고서")
+    row = results(path, RESEARCH)["요약문부터 서론 전 쪽번호"]
+    reading, = row["잰 값"]
+    expected = ("DIGIT", "TOP_CENTER", 59) if reverse else ("ROMAN_SMALL", "BOTTOM_CENTER", 4)
+    assert (reading["종류"], reading["배치"], reading["새 번호"]) == expected
+    assert reading["번호 숨김"] is hidden
+    assert row["판정"] == ("틀림" if reverse or hidden else "맞음")
+
+
 @pytest.mark.parametrize(("intro_break", "verdict"), [("0", "맞음"), ("1", "틀림"), (" true ", "틀림")])
 def test_control_before_intro_belongs_to_its_own_page(tmp_path, intro_break, verdict):
     path = tmp_path / "numbering-before-heading.hwpx"
