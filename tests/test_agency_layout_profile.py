@@ -1,0 +1,233 @@
+from io import BytesIO
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import pytest
+
+from korean_report_hwpx.engine import blank, xml
+from korean_report_hwpx.engine.report import ReportComposer
+from korean_report_hwpx.format_check import HP, OPF, check_format
+
+
+RESEARCH = dict(agency="화학물질안전원", doc_type="연구과제 보고서", edition="140076265")
+DECISION = dict(agency="국민권익위원회", doc_type="표준 의결서", edition="11-1140100-000055-01")
+
+
+def paragraph(text, pid=0, cid=0, *, controls="", page_break=0):
+    run = xml.run_xml(cid, f"<hp:t>{xml.escape(text)}</hp:t>")
+    return xml.para_xml(pid, controls + run, page_break)
+
+
+def numbering(fmt, start=None, pos="BOTTOM_CENTER"):
+    controls = f'<hp:ctrl><hp:pageNum pos="{pos}" formatType="{fmt}" sideChar=""/></hp:ctrl>'
+    if start is not None:
+        controls += f'<hp:ctrl><hp:newNum num="{start}" numType="PAGE"/></hp:ctrl>'
+    return xml.run_xml(0, controls)
+
+
+def research_report(path, *, body_line=180, intro_start=59, summary_fmt="ROMAN_SMALL",
+                    intro_pos="BOTTOM_CENTER", last_controls=""):
+    composer = ReportComposer("")
+    body_size = composer.char("휴먼명조", 10.5)
+    regular = composer.para_pr(line=180)
+    sample = composer.para_pr(line=body_line)
+    controls = blank.section_controls(blank.page_settings())
+    section = blank.section_xml([
+        paragraph("연구과제 보고서", controls=controls),
+        paragraph("요 약 문", controls=numbering(summary_fmt, 4), page_break=1),
+        paragraph("연구의 목적을 간추렸다."),
+        paragraph("Ⅰ. 서 론", controls=numbering("DIGIT", intro_start, intro_pos), page_break=1),
+        paragraph("두 시료를 비교했다.", regular, body_size),
+        paragraph("나머지 조건은 동일하게 두었다.", sample, body_size, controls=last_controls),
+        paragraph("참고문헌", page_break=1),
+    ])
+    blank.save(path, composer.header, section, title="연구과제 보고서")
+    return path
+
+
+def standard_decision(path, *, body_line=160, title_size=16, body_size=12):
+    composer = ReportComposer("")
+    heading = composer.char("휴먼명조", title_size, bold=True)
+    body = composer.char("휴먼명조", body_size)
+    section = blank.section_xml([
+        paragraph("주문", controls=blank.section_controls(blank.page_settings())),
+        paragraph("이 부분은 의결서 본문이다."),
+        paragraph("자료 열람 관련법령", composer.para_pr(align="CENTER", line=220), heading, page_break=1),
+        paragraph("〈예시 규정〉", composer.para_pr(line=160), body),
+        paragraph("제1조(목적) 이 규정은 예시용이다.", composer.para_pr(line=body_line), body),
+        paragraph("붙임 1. 참고 자료"),
+        paragraph("여기부터는 붙임 본문이다."),
+    ])
+    blank.save(path, composer.header, section, title="표준 의결서")
+    return path
+
+
+def changed_package(path, edit):
+    """Change specific XML parts while keeping the original generated package."""
+    result = BytesIO()
+    with ZipFile(path) as original, ZipFile(result, "w") as modified:
+        parts = {name: original.read(name) for name in original.namelist()}
+        edit(parts)
+        for name, data in parts.items():
+            modified.writestr(name, data)
+    result.seek(0)
+    return result
+
+
+def split_section(parts, at, controls):
+    first = ET.fromstring(parts["Contents/section0.xml"])
+    second = ET.fromstring(blank.section_xml([paragraph("", controls=controls)]))
+    for p in list(first)[at:]:
+        first.remove(p)
+        second.append(p)
+    second[1].set("pageBreak", "0")
+    parts["Contents/section0.xml"] = ET.tostring(first)
+    parts["Contents/section1.xml"] = ET.tostring(second)
+    parts["Contents/header.xml"] = parts["Contents/header.xml"].replace(b'secCnt="1"', b'secCnt="2"')
+    package = ET.fromstring(parts["Contents/content.hpf"])
+    ET.SubElement(package.find(OPF + "manifest"), OPF + "item", {
+        "id": "section1", "href": "Contents/section1.xml", "media-type": "application/xml",
+    })
+    ET.SubElement(package.find(OPF + "spine"), OPF + "itemref", {"idref": "section1"})
+    parts["Contents/content.hpf"] = ET.tostring(package)
+
+
+def results(path, profile):
+    return {r["규칙"]: r for r in check_format(path, **profile)["규칙별 결과"]}
+
+
+def test_only_an_exact_selection_adds_rules(tmp_path):
+    path = research_report(tmp_path / "research.hwpx")
+    common = check_format(path)
+    for selection in ({"agency": RESEARCH["agency"]}, dict(RESEARCH, agency="다른 기관"),
+                      dict(RESEARCH, doc_type="일반 보고서"), dict(RESEARCH, edition="다른 판본"),
+                      dict(DECISION, edition=RESEARCH["edition"])):
+        assert check_format(path, **selection) == common
+    checked = check_format(path, **RESEARCH)
+    assert checked["규칙별 결과"][:len(common["규칙별 결과"])] == common["규칙별 결과"]
+    assert checked["틀린 규칙 수"] == 0
+    rows = results(path, RESEARCH)
+    assert rows["요약문부터 서론 전 쪽번호"]["잰 값"] == [
+        {"위치": "Contents/section0.xml 문단 2", "종류": "ROMAN_SMALL", "배치": "BOTTOM_CENTER",
+         "번호 설정 위치": "Contents/section0.xml 문단 2", "시작값 설정 위치": "Contents/section0.xml 문단 2",
+         "새 번호": 4, "번호 숨김": False, "판정": "맞음"}
+    ]
+    assert rows["서론부터 끝 쪽번호"]["잰 값"][0]["새 번호"] == 59
+    assert rows["서론부터 끝 쪽번호"]["판정"] == "맞음"
+    assert rows["연구과제 본문 글자 크기"]["판정"] == rows["연구과제 본문 행간"]["판정"] == "맞음"
+    assert rows["연구과제 본문 행간"]["위치"] == ["Contents/section0.xml 문단 5", "Contents/section0.xml 문단 6"]
+    assert "렌더" in rows["서론부터 끝 쪽번호"]["비고"]
+
+
+@pytest.mark.parametrize(("change", "rule", "para"), [
+    ({"body_line": 160}, "연구과제 본문 행간", 6),
+    ({"summary_fmt": "DIGIT"}, "요약문부터 서론 전 쪽번호", 2),
+    ({"intro_start": None}, "서론부터 끝 쪽번호", 4),
+    ({"intro_pos": "TOP_CENTER"}, "서론부터 끝 쪽번호", 4),
+    ({"last_controls": numbering("ROMAN_CAPITAL")}, "서론부터 끝 쪽번호", 6),
+    ({"last_controls": numbering("DIGIT", 1)}, "서론부터 끝 쪽번호", 6),
+])
+def test_one_research_difference(tmp_path, change, rule, para):
+    path = research_report(tmp_path / "different.hwpx", **change)
+    checked = check_format(path, **RESEARCH)
+    assert checked["틀린 규칙 수"] == 1
+    wrong, = [r for r in checked["규칙별 결과"] if r["판정"] == "틀림"]
+    assert (wrong["규칙"], wrong["위치"]) == (rule, [f"Contents/section0.xml 문단 {para}"])
+
+
+def test_decision_scope(tmp_path):
+    path = standard_decision(tmp_path / "decision.hwpx")
+    rows = results(path, DECISION)
+    assert rows["관련법령 제목 글자 크기"]["위치"] == ["Contents/section0.xml 문단 3"]
+    for name in ("관련법령 본문 글자 크기", "관련법령 본문 행간"):
+        assert rows[name]["판정"] == "맞음"
+        assert rows[name]["위치"] == ["Contents/section0.xml 문단 4", "Contents/section0.xml 문단 5"]
+    assert rows["관련법령 제목 글자 크기"]["판정"] == "맞음"
+    assert set(rows) - set(results(path, {})) == {"관련법령 제목 글자 크기", "관련법령 본문 글자 크기", "관련법령 본문 행간"}
+
+
+@pytest.mark.parametrize(("change", "rule", "paras"), [
+    ({"body_line": 180}, "관련법령 본문 행간", [5]),
+    ({"title_size": 12}, "관련법령 제목 글자 크기", [3]),
+    ({"body_size": 10.5}, "관련법령 본문 글자 크기", [4, 5]),
+])
+def test_one_decision_difference(tmp_path, change, rule, paras):
+    path = standard_decision(tmp_path / "different.hwpx", **change)
+    checked = check_format(path, **DECISION)
+    assert checked["틀린 규칙 수"] == 1
+    wrong, = [r for r in checked["규칙별 결과"] if r["판정"] == "틀림"]
+    assert (wrong["규칙"], wrong["위치"]) == (rule, [f"Contents/section0.xml 문단 {i}" for i in paras])
+
+
+def test_unresolved_style_and_missing_boundary(tmp_path):
+    path = research_report(tmp_path / "research.hwpx")
+
+    def remove_evidence(parts):
+        del parts["Contents/header.xml"]
+        section = parts["Contents/section0.xml"].decode().replace("요 약 문", "앞부분")
+        parts["Contents/section0.xml"] = section.encode()
+
+    rows = results(changed_package(path, remove_evidence), RESEARCH)
+    assert rows["요약문부터 서론 전 쪽번호"]["판정"] == "잴 수 없음"
+    assert rows["연구과제 본문 글자 크기"]["판정"] == rows["연구과제 본문 행간"]["판정"] == "잴 수 없음"
+    assert rows["서론부터 끝 쪽번호"]["판정"] == "맞음"
+
+
+@pytest.mark.parametrize(("start", "expected"), [(59, "맞음"), (0, "틀림")])
+def test_section_start_precedes_intro_heading(tmp_path, start, expected):
+    path = research_report(tmp_path / "research.hwpx", intro_start=None)
+
+    def split_before_intro(parts):
+        control = blank.section_controls(blank.page_settings()).replace('page="0"', f'page="{start}"')
+        split_section(parts, 3, control)
+
+    rows = results(changed_package(path, split_before_intro), RESEARCH)
+    assert rows["연구과제 본문 행간"]["판정"] == rows["요약문부터 서론 전 쪽번호"]["판정"] == "맞음"
+    intro = rows["서론부터 끝 쪽번호"]
+    assert intro["잰 값"][0]["시작값 설정 위치"] == "Contents/section1.xml 문단 1"
+    assert (intro["판정"], intro["위치"], intro["잰 값"][0]["새 번호"]) == (
+        expected, ["Contents/section1.xml 문단 2"], start,
+    )
+
+
+def test_character_size_checks_all_text_runs(tmp_path):
+    path = research_report(tmp_path / "mixed-sizes.hwpx")
+
+    def append_small_run(parts):
+        section = ET.fromstring(parts["Contents/section0.xml"])
+        run = ET.SubElement(section[4], HP + "run", {"charPrIDRef": "0"})
+        ET.SubElement(run, HP + "t").text = "추가 문장."
+        parts["Contents/section0.xml"] = ET.tostring(section)
+
+    rows = results(changed_package(path, append_small_run), RESEARCH)
+    size = rows["연구과제 본문 글자 크기"]
+    assert size["판정"] == "틀림"
+    assert size["위치"] == ["Contents/section0.xml 문단 5"]
+    assert size["잰 값"][0]["글자 크기(pt)"] == [10.5, 10]
+    assert rows["연구과제 본문 행간"]["판정"] == "맞음"
+
+
+def test_spacing_requires_a_percentage(tmp_path):
+    path = standard_decision(tmp_path / "decision.hwpx")
+
+    def fixed_spacing(parts):
+        key = "Contents/header.xml"
+        parts[key] = parts[key].replace(b'type="PERCENT" value="160"', b'type="FIXED" value="160"')
+
+    spacing = results(changed_package(path, fixed_spacing), DECISION)["관련법령 본문 행간"]
+    assert spacing["판정"] == "틀림"
+    assert spacing["잰 값"][0]["행간 종류"] == "FIXED"
+
+
+def test_law_paragraphs_cross_section_until_next_decision_heading(tmp_path):
+    path = standard_decision(tmp_path / "decision.hwpx", body_line=180)
+
+    def continue_in_new_section(parts):
+        key = "Contents/section0.xml"
+        parts[key] = parts[key].replace("붙임 1. 참고 자료".encode(), "5. 결 론".encode())
+        split_section(parts, 4, blank.section_controls(blank.page_settings()))
+
+    rows = results(changed_package(path, continue_in_new_section), DECISION)
+    assert rows["관련법령 본문 행간"]["위치"] == ["Contents/section1.xml 문단 2"]
+    assert rows["관련법령 본문 행간"]["판정"] == "틀림"
+    assert rows["관련법령 본문 글자 크기"]["판정"] == "맞음"
