@@ -338,16 +338,18 @@ class _TextProperties:
     def __init__(self, header):
         def properties(group, tag):
             if header is None:
-                return ()
-            return header.findall(f"{HH}refList/{HH}{group}/{HH}{tag}[@id]")
+                return
+            for element in header.iterfind(f"{HH}refList/{HH}{group}/{HH}{tag}"):
+                if "id" in element.attrib:
+                    yield element
 
-        self.heights = {e.get("id"): _integer(e.get("height")) for e in properties("charProperties", "charPr")}
+        self.heights = {e.attrib["id"]: _integer(e.get("height")) for e in properties("charProperties", "charPr")}
         self.spacings = {}
         for para in properties("paraProperties", "paraPr"):
             # Producers can write both a compatibility case and a fallback.
             settings = {(e.get("type"), _integer(e.get("value"))) for e in para.iter(HH + "lineSpacing")}
             if len(settings) == 1:
-                self.spacings[para.get("id")] = settings.pop()
+                self.spacings[para.attrib["id"]] = settings.pop()
 
     def sizes(self, paragraph):
         sizes = {}

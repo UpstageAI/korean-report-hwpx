@@ -6,7 +6,7 @@ import pytest
 
 from korean_report_hwpx.engine import blank, xml
 from korean_report_hwpx.engine.report import ReportComposer
-from korean_report_hwpx.format_check import HP, OPF, check_format
+from korean_report_hwpx.format_check import HH, HP, OPF, check_format
 
 
 RESEARCH = dict(agency="화학물질안전원", doc_type="연구과제 보고서", edition="140076265")
@@ -171,6 +171,28 @@ def test_unresolved_style_and_missing_boundary(tmp_path):
     assert rows["요약문부터 서론 전 쪽번호"]["판정"] == "잴 수 없음"
     assert rows["연구과제 본문 글자 크기"]["판정"] == rows["연구과제 본문 행간"]["판정"] == "잴 수 없음"
     assert rows["서론부터 끝 쪽번호"]["판정"] == "맞음"
+
+
+def test_missing_references_do_not_match_header_properties_without_ids(tmp_path):
+    path = research_report(tmp_path / "research.hwpx")
+
+    def remove_ids(parts):
+        header = ET.fromstring(parts["Contents/header.xml"])
+        for tag in ("charPr", "paraPr"):
+            default = header.find(f".//{HH}{tag}[@id='0']")
+            del default.attrib["id"]
+        parts["Contents/header.xml"] = ET.tostring(header)
+
+        section = ET.fromstring(parts["Contents/section0.xml"])
+        last_body = section[5]
+        del last_body.attrib["paraPrIDRef"]
+        del last_body.find(HP + "run").attrib["charPrIDRef"]
+        parts["Contents/section0.xml"] = ET.tostring(section)
+
+    rows = results(changed_package(path, remove_ids), RESEARCH)
+    for rule in ("연구과제 본문 글자 크기", "연구과제 본문 행간"):
+        assert [r["판정"] for r in rows[rule]["잰 값"]] == ["맞음", "잴 수 없음"]
+        assert rows[rule]["위치"] == ["Contents/section0.xml 문단 6"]
 
 
 @pytest.mark.parametrize(("start", "expected"), [(59, "맞음"), (0, "틀림")])
