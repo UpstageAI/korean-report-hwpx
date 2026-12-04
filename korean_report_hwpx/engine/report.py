@@ -489,7 +489,8 @@ def normalize_table_grid(rows):
                 if value:
                     raise ValueError(f"{where}: 병합으로 덮인 칸에 값이 있음")
                 continue
-            grid[ri][ci] = value
+            # 셀 높이 계산과 HWPX 문단 생성이 같은 줄 경계를 사용한다.
+            grid[ri][ci] = value.replace("\r\n", "\n").replace("\r", "\n")
             if not has_merge:
                 continue
             merge = cell["merge"]
