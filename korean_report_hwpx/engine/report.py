@@ -481,13 +481,14 @@ def _convert_table_titles(s):
     표 제목이 자동으로 출력되도록 한다."""
     def _process_body(body):
         result = []
-        for b in body:
+        for block in body:
+            b = dict(block)
             if b.get("type") == "table" and (b.get("title") or b.get("caption")):
                 title = b.pop("title", None) or b.pop("caption", "")
                 result.append({"type": "caption", "text": title})
-            result.append(dict(b))
             if "body" in b:
                 b["body"] = _process_body(b["body"])
+            result.append(b)
         return result
 
     s = dict(s)
