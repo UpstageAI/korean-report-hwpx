@@ -13,10 +13,13 @@ CANDS = [(sp, 100) for sp in range(0, -11, -1)] + [(sp, 100) for sp in (1, 2, 3)
 
 
 def score(sec, pno):
-    m = re.search(r'<hp:p id="%s"[^>]*>.*?</hp:p>' % pno, sec, re.S)
-    if not m: return None
-    p = m.group(0); txt = Hwpx.text(p)
-    starts = [int(x) for x in re.findall(r'<hp:lineseg textpos="(\d+)"', p)]
+    pid = re.escape(str(pno))
+    m = re.search(rf'<hp:p(?=\s)[^>]*?\sid="{pid}"[^>]*?(?:/>|>.*?</hp:p>)', sec, re.S)
+    if not m:
+        return None
+    p = m.group(0)
+    txt = Hwpx.text(p)
+    starts = [int(x) for x in re.findall(r'<hp:lineseg(?=\s)[^>]*?\stextpos="(\d+)"', p)]
     if len(starts) < 2: return (0, 0, len(starts))
     lines = [txt[a:b] for a, b in zip(starts, starts[1:] + [len(txt)])]
     mid = sum(1 for a, c in zip(lines, lines[1:]) if a and c and a[-1].strip() and c[0].strip() and a[-1].isalnum() and c[0].isalnum())
