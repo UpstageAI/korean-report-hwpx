@@ -3,6 +3,7 @@
 서식 값: rules_official/_공통.json에서만 읽는다(코드 상수 금지)."""
 import copy, html, re
 
+from .. import letter_forms
 from . import blank as B
 from . import compose as C
 from . import xml as X
@@ -602,14 +603,114 @@ def compose(org, doc, dst, logo_path=None):
     return c
 
 
+_DRAFT_BLANK = "○○○"
+_EVIDENCE_LABELS = {
+    "source": "출처",
+    "as_of": "기준일",
+    "status": "전달된 확인 범위",
+    "reviewer": "확인 담당자",
+    "question": "담당자 확인 질문",
+}
+
+
+def _basis_blocks(blocks):
+    for block in blocks:
+        if block.get("role") == "basis":
+            yield block
+        yield from _basis_blocks(block.get("body") or [])
+
+
+def _with_draft_footer(doc):
+    """확인란이 있는 기안의 결재·연락 칸에만 자리표시를 넣는다."""
+    def with_blanks(fields, *keys):
+        fields = dict(fields or {})
+        for key in keys:
+            if not str(fields.get(key) or "").strip():
+                fields[key] = _DRAFT_BLANK
+        return fields
+
+    approval = dict(doc.get("approval") or {})
+    for role in ("drafter", "approver"):
+        approval[role] = with_blanks(approval.get(role), "name")
+    reviewers = approval.get("reviewers") or [{"title": "검토자"}]
+    approval["reviewers"] = [with_blanks(person, "name") for person in reviewers]
+    return {
+        **with_blanks(doc, "sender"),
+        "approval": approval,
+        "doc_no": with_blanks(doc.get("doc_no"), "issue"),
+        "contact": with_blanks(doc.get("contact"), "dept", "name", "zip", "phone", "fax"),
+    }
+
+
+def _review_basis(doc, label):
+    basis = list(_basis_blocks(doc.get("body") or []))
+    if not any("evidence" in block for block in basis):
+        return []
+    if label is not None:
+        # 서버가 같은 함수에 다른 공문형 서식의 표시 이름도 전달한다.
+        kinds = {kind for kind, form in letter_forms.current().items() if form["label"] == label}
+        if kinds and "civil_reply" not in kinds:
+            return []
+        if len(kinds) > 1:
+            raise ValueError("민원 회신과 다른 서식의 이름이 같아 내부 근거 확인란을 구분할 수 없습니다.")
+    return basis
+
+
+def _evidence_fields(block, index):
+    evidence = block.get("evidence")
+    if evidence is None:
+        evidence = {}
+    if not isinstance(evidence, dict):
+        raise ValueError(f"근거 {index}의 evidence는 객체여야 합니다.")
+
+    fields = {}
+    for key in ("citation", *_EVIDENCE_LABELS):
+        text = evidence.get(key)
+        if text is not None and not isinstance(text, str):
+            raise ValueError(f"근거 {index}의 evidence.{key}는 문자열이어야 합니다.")
+        fields[key] = (text or "").strip()
+    if not fields["citation"]:
+        fields["citation"] = plain_body_text(block.get("text") or "").strip()
+    return fields
+
+
 class CivilReplyComposer(OfficialComposer):
     DOCUMENT_LABEL = "민원 회신문"
     CIVIL_REPLY = True
 
+    def __init__(self, org, doc, logo_path=None, *, label=None):
+        self.review_basis = _review_basis(doc, label)
+        if label is not None:
+            self.DOCUMENT_LABEL = label
+        super().__init__(org, _with_draft_footer(doc) if self.review_basis else doc, logo_path)
+
+    def _결문(self):
+        closing = super()._결문()
+        if not self.review_basis:
+            return closing
+
+        font = self._body["font"]
+        pt = self._foot["pt"]
+        heading = self.char(font, self._body["pt"], bold=True)
+        label = self.char(font, pt, bold=True)
+        value = self.char(font, pt)
+        line = self._body["line"]
+        keep = self.para_pr("LEFT", line, keep=True)
+        detail = self.para_pr("LEFT", line)
+        title = X.run_xml(heading, "<hp:t>근거 확인란 (내부 검토용)</hp:t>")
+        closing.append(X.para_xml(keep, title, page_break=1))
+        for index, block in enumerate(self.review_basis, 1):
+            fields = _evidence_fields(block, index)
+            citation = fields["citation"] or _DRAFT_BLANK
+            closing.append(self.p(keep, [(label, f"근거 {index}  {citation}")]))
+            for key, name in _EVIDENCE_LABELS.items():
+                closing.append(self.p(detail, [(label, name + "  "), (value, fields[key] or _DRAFT_BLANK)]))
+            if fields["source"] in ("", _DRAFT_BLANK):
+                closing.append(self.p(detail, [(label, "출처 미입력 · 재확인 필요")]))
+        return closing
+
 
 def compose_civil_reply(org, doc, dst, logo_path=None, label=None):
-    composer = CivilReplyComposer(org, doc, logo_path=logo_path)
-    if label is not None:
-        composer.DOCUMENT_LABEL = label
+    composer = CivilReplyComposer(org, doc, logo_path=logo_path, label=label)
     composer.build(dst)
     return composer
