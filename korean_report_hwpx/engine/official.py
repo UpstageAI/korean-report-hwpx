@@ -604,6 +604,7 @@ def compose(org, doc, dst, logo_path=None):
 
 
 _DRAFT_BLANK = "○○○"
+_EVIDENCE_BLANKS = ("", _DRAFT_BLANK)
 _EVIDENCE_LABELS = {
     "source": "출처",
     "as_of": "기준일",
@@ -674,6 +675,25 @@ def _evidence_fields(block, index):
     return fields
 
 
+def _evidence_action(fields):
+    """담당자 질문이 없을 때 내부 확인란에 덧붙일 대조 방법."""
+    if fields["question"] not in _EVIDENCE_BLANKS:
+        return ""
+    if all(fields[key] in _EVIDENCE_BLANKS for key in ("source", "as_of", "status")):
+        return ""
+
+    when = "적힌 기준일에"
+    if fields["as_of"] in _EVIDENCE_BLANKS:
+        when = "적용 기준일을 확인한 뒤 그날"
+    status = fields["status"]
+    if "편람" in status:
+        return (f"{when} 적용되는 편람의 판과 쪽·행을 찾아 인용 문구를 대조하세요. "
+                "법령도 인용했다면 그날 시행 중인 조문을 원문에서 확인하세요.")
+    if status == "본문 확인" or any(term in status for term in ("기준일 본문 확인", "법령", "조문")):
+        return f"{when} 시행 중인 법령 원문에서 인용한 조·항과 회신 문구를 대조하세요."
+    return f"{when} 적용되는 자료 원문에서 인용 위치(조·항이나 쪽·행)를 찾아 회신 문구와 대조하세요."
+
+
 class CivilReplyComposer(OfficialComposer):
     DOCUMENT_LABEL = "민원 회신문"
     CIVIL_REPLY = True
@@ -705,8 +725,11 @@ class CivilReplyComposer(OfficialComposer):
             closing.append(self.p(keep, [(label, f"근거 {index}  {citation}")]))
             for key, name in _EVIDENCE_LABELS.items():
                 closing.append(self.p(detail, [(label, name + "  "), (value, fields[key] or _DRAFT_BLANK)]))
-            if fields["source"] in ("", _DRAFT_BLANK):
+            if fields["source"] in _EVIDENCE_BLANKS:
                 closing.append(self.p(detail, [(label, "출처 미입력 · 재확인 필요")]))
+            action = _evidence_action(fields)
+            if action:
+                closing.append(self.p(detail, [(label, "확인할 일  "), (value, action)]))
         return closing
 
 
