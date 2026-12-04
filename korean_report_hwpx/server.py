@@ -836,6 +836,36 @@ _APPROVAL_SHAPE = ("approval 형태: {drafter: {title, name, mark:'★'|'⊙'|''
                    "approver: {title, name}, coordinators: [{title}]} — get_writing_guide(doc_type='official')의 example_official 참고")
 
 
+def _validate_approval(appr, *, required, internal_report=False):
+    label = "내부결재 보고서" if internal_report else "기안문"
+    shape = ("approval 형태: {drafter: {title, name}, reviewers: [{title, name}], approver: {title, name}}"
+             if internal_report else _APPROVAL_SHAPE)
+    if not isinstance(appr, dict):
+        raise ValueError(f"{label} approval은 객체여야 함(받은 값: {type(appr).__name__}) — {shape}")
+
+    def validate_role(key, role):
+        if not isinstance(role, dict) or not isinstance(role.get("title", ""), str):
+            raise ValueError(f"{label} approval.{key}는 직위와 이름을 나눈 객체여야 함"
+                             f"(받은 값: {json.dumps(role, ensure_ascii=False)[:40]}) — {shape}")
+        if internal_report and role.get("name") is not None and not isinstance(role["name"], str):
+            raise ValueError(f"{label} approval.{key}.name은 성명 문자열이어야 함 — {shape}")
+
+    for key, role_label in (("drafter", "기안자"), ("approver", "결재권자")):
+        if required and not appr.get(key):
+            raise ValueError(f"{label} approval.{key}({role_label}) 누락 — {shape}")
+        validate_role(key, appr.get(key, {}))
+
+    reviewers = appr.get("reviewers", [])
+    if not internal_report:
+        reviewers = reviewers or []
+    if not isinstance(reviewers, list) or not all(isinstance(role, dict) for role in reviewers):
+        raise ValueError(f"{label} approval.reviewers는 객체의 목록이어야 함"
+                         f"(받은 값: {json.dumps(reviewers, ensure_ascii=False)[:40]}) — {shape}")
+    if internal_report:
+        for i, role in enumerate(reviewers):
+            validate_role(f"reviewers[{i}]", role)
+
+
 def _validate_official(structure, required=True):
     """기안문 구조 필수 검증: 필수 키, to·disclosure 허용값, 결재란 drafter·approver 필수, attachments 문자열 목록.
     위반 시 Exception 발생 (check_structure 테스트용)."""
@@ -852,23 +882,11 @@ def _validate_official(structure, required=True):
     disclosure = (s.get("contact") or {}).get("disclosure", "")
     if disclosure and disclosure not in ("공개", "부분공개", "비공개"):
         raise ValueError(f"disclosure는 '공개'|'부분공개'|'비공개'만 허용: {disclosure}")
-    # approval 필수 키·형태
     appr = s.get("approval") or {}
-    if not isinstance(appr, dict):
-        raise ValueError(f"기안문 approval은 객체여야 함(받은 값: {type(appr).__name__}) — {_APPROVAL_SHAPE}")
-    if required and not appr.get("drafter"):
-        raise ValueError(f"기안문 approval.drafter(결재란 기안자) 누락 — {_APPROVAL_SHAPE}")
-    if required and not appr.get("approver"):
-        raise ValueError(f"기안문 approval.approver(결재권자) 누락 — {_APPROVAL_SHAPE}")
-    for key in ("drafter", "approver"):
-        v = appr.get(key, {})
-        if not isinstance(v, dict) or not isinstance(v.get("title", ""), str):
-            raise ValueError(f"기안문 approval.{key}는 {{title, name{', mark' if key == 'drafter' else ''}}} 객체여야 함"
-                             f"(받은 값: {json.dumps(v, ensure_ascii=False)[:40]}) — '주무관 김철수'처럼 한 문자열로 주지 말고 직위와 이름을 나눈다. {_APPROVAL_SHAPE}")
-    for key, fields in (("reviewers", "{title, name, opinion}"), ("coordinators", "{title}")):
-        lst = appr.get(key) or []
-        if not isinstance(lst, list) or not all(isinstance(x, dict) for x in lst):
-            raise ValueError(f"기안문 approval.{key}는 {fields} 객체의 목록이어야 함(받은 값: {json.dumps(lst, ensure_ascii=False)[:40]}) — {_APPROVAL_SHAPE}")
+    _validate_approval(appr, required=required)
+    coords = appr.get("coordinators") or []
+    if not isinstance(coords, list) or not all(isinstance(role, dict) for role in coords):
+        raise ValueError(f"기안문 approval.coordinators는 {{title}} 객체의 목록이어야 함(받은 값: {json.dumps(coords, ensure_ascii=False)[:40]}) — {_APPROVAL_SHAPE}")
     for key, fields in (("doc_no", "{issue, issue_date, receive, receive_date}"), ("contact", "{zip, address, homepage, phone, fax, email, disclosure}")):
         v = s.get(key)
         if v not in (None, "") and not isinstance(v, dict):
@@ -1026,7 +1044,7 @@ def _letter_markdown_warnings(value, path=""):
 
 
 @letter_forms.snapshot
-def check(structure, doc_type="report", style="standard", ministry=""):
+def check(structure, doc_type="report", style="standard", ministry="", report_kind="standard"):
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
     if t == "minutes":
@@ -1039,6 +1057,8 @@ def check(structure, doc_type="report", style="standard", ministry=""):
     if _is_letter(t):
         _validate_official(s, required=t == "official")
         w.extend(_letter_markdown_warnings(structure))
+    elif t == "report" and report_kind == "internal" and "approval" in s:
+        _validate_approval(s["approval"], required=True, internal_report=True)
     form = letter_forms.current().get(t)
     if form:
         return t, s, w + _letter_form_checks(s, t, form)
@@ -1092,7 +1112,7 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
-    t, s, w = check(structure, doc_type, style, ministry)
+    t, s, w = check(structure, doc_type, style, ministry, report_kind)
     result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, t)}
     # 보고서일 때 분량 예측
     if t == "report":
@@ -1744,6 +1764,9 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     structure.outline_numbering: true이면 보고서·기안문 본문 l1~l6에 편집 가능한 한글 개요 번호 적용(1., 가., 1), 가), (1), (가)).
     export_markdown: True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트).
     report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, 기관 규칙에 지정된 경우 □ 글꼴 HY헤드라인M).
+    내부결재 보고서의 선택 입력 structure.approval은 {drafter: {title, name}, reviewers: [{title, name}], approver: {title, name}}.
+    기안자와 결재권자를 입력하고 검토자는 생략하거나 여러 명을 적을 수 있다. 제목·작성일 바로 아래 오른쪽에 직위 행과 서명 행을 두며, name을 생략하면 서명 칸을 비운다.
+    결재란 배치는 기관 서식에 따라 다를 수 있음 — 원문 확인 전 기본 배치.
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
     remote = http_security.current_http.get()
@@ -1759,7 +1782,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
-    t, s, w = check(structure, doc_type, style, ministry)
+    t, s, w = check(structure, doc_type, style, ministry, report_kind)
     if t == A4.DOC_TYPE:
         if polish or logo_path or slogan_path or export_markdown or style != "standard" or report_kind != "standard" or target_pages:
             raise ValueError("별표 4 서식에는 기관 서식용 부가 옵션을 사용할 수 없습니다.")

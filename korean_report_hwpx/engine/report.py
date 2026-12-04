@@ -6,6 +6,7 @@
 - 본문은 항상 개조식(□ → ㅇ → - → *, ※), 소제목(Ⅰ. 추진 배경 등)은 "h".
 - 간소화 모드(style="simplified"): 제목 상자 없음(일반 제목 문단), 표 머리 음영 없음, 번호 자동 부여, 표 병합 금지."""
 import copy
+import math
 import re
 
 from . import blank as B
@@ -178,6 +179,32 @@ class ReportComposer(C.Composer):
         L_ = self.level("l2")
         return self.p(self.para_pr("RIGHT", 130), [(self.char(L_["font"], 12.0, -2), txt)])
 
+    def approval_block(self, approval):
+        """기안자·검토자·결재권자 순서로 직위 아래에 성명 또는 빈 서명 칸을 둔다."""
+        roles = [approval["drafter"], *approval.get("reviewers", []), approval["approver"]]
+        font, pt = self.TH["font"], self.TH["pt"]
+        metrics = C.WIDTHS.get(font) or C.WIDTHS["바탕"]
+        labels = [[role.get(field) or "" for role in roles] for field in ("title", "name")]
+        measured = [[C.F.width(text, pt, 0, w=metrics) for text in row] for row in labels]
+        # 성명이 비어도 손으로 서명할 폭을 확보하고, 칸이 많으면 본문 폭에 맞춘다.
+        padding = 2 * X.CELL_MARGIN
+        widths = self.fit_widths([
+            max(20 * C.HU_MM, min(self.text_w, math.ceil(max(title, name)) + padding))
+            for title, name in zip(*measured)
+        ])
+        border = self.border()
+        char, para = self.char(font, pt), self.para_pr("CENTER", 130)
+        line_height = int(pt * X.PT * 1.3)
+        rows, heights = [], []
+        for r, (texts, lengths) in enumerate(zip(labels, measured)):
+            lines = max(math.ceil(length / max(1, width - padding)) for length, width in zip(lengths, widths))
+            # 서명 행은 내용이 없어도 두 줄 높이를 둔다.
+            height = padding + max(1 if r == 0 else 2, lines) * line_height
+            heights.append(height)
+            rows.append("".join(self.cell(c, r, width, height, self.p(para, [(char, text)]), border)
+                                for c, (text, width) in enumerate(zip(texts, widths))))
+        return self.tbl_para(rows, len(rows), len(roles), sum(widths), sum(heights), border, align="RIGHT")
+
     def _format_internal_date(self, date_str):
         """내부 결재용 날짜 형식 변환: '2026. 10. 8.' -> "'26. 10. 8.(목)'"."""
         import datetime, re
@@ -224,6 +251,8 @@ class ReportComposer(C.Composer):
         out.append(self.title_box(doc))
         bl = self.byline(doc)
         out += [self.spacer(4.0), bl] if bl else []
+        if self.report_kind == "internal" and doc.get("approval"):
+            out.append(self.approval_block(doc["approval"]))
         out.append(self.title_gap())
         controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal",
                                       outline=outline)
