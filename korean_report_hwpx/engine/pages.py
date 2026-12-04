@@ -55,9 +55,12 @@ def _font_id_to_face(header_xml, fid):
 def _parse_charPr(header_xml):
     """header.xml 문자열에서 charPr 목록을 파싱. 반환: {id: {height, font_face, spacing, ratio, bold}}."""
     out = {}
-    for m in re.finditer(r'<hh:charPr id="(\d+)"[^>]*height="(\d+)"[^>]*>.*?</hh:charPr>', header_xml, re.S):
-        cid = int(m.group(1))
-        height = int(m.group(2))
+    for m in re.finditer(r'<hh:charPr\s+([^>]*)(?<!/)>.*?</hh:charPr>', header_xml, re.S):
+        attrs = dict(re.findall(r'([^\s=]+)\s*=\s*"([^"]*)"', m.group(1)))
+        if not attrs.get("id", "").isdecimal() or not attrs.get("height", "").isdecimal():
+            continue
+        cid = int(attrs["id"])
+        height = int(attrs["height"])
         fm = re.search(r'<hh:fontRef hangul="(\d+)"', m.group(0))
         font_id = int(fm.group(1)) if fm else 0
         sm = re.search(r'<hh:spacing hangul="(-?\d+)"', m.group(0))
