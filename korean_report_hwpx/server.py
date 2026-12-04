@@ -1958,12 +1958,16 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
     def _table_to_gfm(rows):
         if not rows: return ""
         col_count = max(len(r) for r in rows)
-        header = rows[0]
+
+        def cell_text(value):
+            text = str(value).replace("\\", "\\\\").replace("|", "\\|")
+            return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+
         lines = []
-        lines.append("| " + " | ".join(str(header[i]) if i < len(header) else "" for i in range(col_count)) + " |")
-        lines.append("|" + "|".join("---" for _ in range(col_count)) + "|")
-        for row in rows[1:]:
-            lines.append("| " + " | ".join(str(row[i]) if i < len(row) else "" for i in range(col_count)) + " |")
+        for row in rows:
+            cells = [cell_text(value) for value in row] + [""] * (col_count - len(row))
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.insert(1, "|" + "|".join("---" for _ in range(col_count)) + "|")
         return "\n".join(lines)
 
     md_lines = []
