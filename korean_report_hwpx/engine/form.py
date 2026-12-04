@@ -56,7 +56,7 @@ class Field:
     value: str
 
     def describe(self, key):
-        return {"id": key, "name": self.name, "value": CHECKBOXES.get(self.value, self.value)}
+        return {"id": key, "name": self.name, "value": CHECKBOXES.get(self.value.strip(), self.value)}
 
     def replace(self, value):
         document = self.cell.ownerDocument
@@ -98,7 +98,7 @@ def _table_fields(section, table, prefix):
             if plain is not None:
                 runs, nodes, value = plain
                 text = value.strip()
-                can_infer_name = text in REVIEW_VALUES or value in CHECKBOXES
+                can_infer_name = text in REVIEW_VALUES or text in CHECKBOXES
                 if not name and can_infer_name and cell.getAttribute("header") != "1":
                     name = left_label
                 if name and cell.getAttribute("protect") != "1":
@@ -182,15 +182,16 @@ class Form:
                 ambiguous.append(name)
                 continue
             key = matches[0]
-            field = self.fields[key]
-            if field.value in CHECKBOXES:
-                if not isinstance(value, bool):
-                    raise ValueError("체크 칸 값은 true 또는 false여야 함")
-                value = "■" if value else "□"
-            if not isinstance(value, str) or _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
-                raise ValueError("칸 값은 줄바꿈·탭·제어문자 없는 문자열이어야 함")
             if key in filled:
                 raise ValueError("같은 칸에는 이름 또는 ID 중 하나로만 값을 지정하세요")
+            field = self.fields[key]
+            symbol = field.value.strip()
+            if symbol in CHECKBOXES:
+                if not isinstance(value, bool):
+                    raise ValueError("체크 칸 값은 true 또는 false여야 함")
+                value = field.value.replace(symbol, "■" if value else "□")
+            elif not isinstance(value, str) or _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
+                raise ValueError("칸 값은 줄바꿈·탭·제어문자 없는 문자열이어야 함")
             field.replace(value)
             changed.add(field.section)
             filled.append(key)

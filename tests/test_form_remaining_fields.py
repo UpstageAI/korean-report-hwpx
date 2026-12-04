@@ -1,10 +1,13 @@
 import asyncio
 import json
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 
 from fixtures.form_template import make_form
 from korean_report_hwpx import server
+from korean_report_hwpx.format_check import HP
 from sample_official import SAMPLE_OFFICIAL
 
 
@@ -95,3 +98,38 @@ def test_remaining_fields_follow_saved_text(tmp_path, replacement):
     expected = [] if replacement == "○○○ 민원실" else [{**by_name["부서"], "value": replacement}]
     assert result["remaining_fields"] == expected
     assert server.read_form(result["path"])["remaining_fields"] == expected
+
+
+@pytest.mark.parametrize(("symbol", "checked"), [("□", False), ("■", True)])
+def test_padded_checkbox_does_not_label_the_next_cell(tmp_path, symbol, checked):
+    source = tmp_path / "checkbox.hwpx"
+    rows = [["항목", "기재 내용", "여백"], ["확인", f" {symbol} ", "○○○"]]
+    document = {**SAMPLE_OFFICIAL, "body": [{"type": "table", "rows": rows}]}
+    server.build_document(document, "official", out_path=str(source))
+
+    initial = server.read_form(str(source))
+    assert initial["remaining_fields"] == []
+    checkbox, = initial["fields"]
+    assert checkbox["name"] == "확인"
+    assert checkbox["value"] is checked
+
+    result = server.fill_form(str(source), {"확인": not checked}, str(tmp_path / "toggled.hwpx"))
+    assert result["filled"] == [checkbox["id"]]
+    assert result["remaining_fields"] == []
+    assert server.read_form(result["path"]) == {
+        "fields": [{**checkbox, "value": not checked}], "remaining_fields": [],
+    }
+    with ZipFile(result["path"]) as saved:
+        section = ElementTree.fromstring(saved.read("Contents/section0.xml"))
+    cell = section.find(f".//{HP}tc[@name='확인']")
+    assert "".join(node.text or "" for node in cell.iter(HP + "t")) == (" □ " if checked else " ■ ")
+
+
+def test_duplicate_field_is_rejected_before_reinterpreting_its_value(tmp_path):
+    template = make_form(tmp_path)
+    field, = server.read_form(str(template))["remaining_fields"]
+    destination = tmp_path / "duplicate.hwpx"
+    values = {field["id"]: "□", field["name"]: "담당자"}
+    with pytest.raises(ValueError, match="같은 칸"):
+        server.fill_form(str(template), values, str(destination))
+    assert not destination.exists()

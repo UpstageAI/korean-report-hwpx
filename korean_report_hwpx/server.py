@@ -1146,6 +1146,7 @@ def check_official_format(hwpx_path: str) -> dict:
 @_tool()
 def read_form(file: str) -> dict:
     """HWPX의 채울 수 있는 표 칸 목록(fields)을 ID, 이름, 현재 값으로 반환한다.
+    remaining_fields에는 앞뒤 공백을 제외한 값이 비어 있거나 ○○○인 칸을 같은 형식으로 담는다.
     HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다.
     """
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
@@ -1156,6 +1157,7 @@ def read_form(file: str) -> dict:
 def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> dict:
     """read_form에서 찾은 칸 이름 또는 ID에 한 줄 문자열(체크 칸은 true/false)을 입력해 새 HWPX로 저장한다.
     같은 이름의 칸이 여럿이면 ID를 사용한다. 못 찾은 이름은 not_found로 반환한다.
+    remaining_fields에는 입력을 반영한 뒤에도 비어 있거나 ○○○만 적힌 칸의 ID, 이름, 현재 값을 담는다.
     out_path를 생략하면 기본 저장 폴더에 새 이름으로 저장한다. 확장자 없는 파일 이름에는 .hwpx를 붙인다.
     로컬에서는 폴더를 지정할 수 있고, 필요한 상위 폴더는 저장할 때 만든다.
     HTTP에서는 입력·출력 모두 기본 저장 폴더 바로 아래의 파일이어야 한다.
