@@ -65,12 +65,16 @@ def _load(source, *, with_header=False):
                 raise ValueError("검사할 HWPX XML은 합계 32 MiB 이하여야 함")
 
             def read(info):
-                return ET.fromstring(package.read(info))
+                try:
+                    data = package.read(info)
+                except RuntimeError:  # zipfile raises this for encryption or unavailable compression.
+                    raise ValueError("HWPX XML 항목의 압축 또는 암호화를 읽을 수 없음") from None
+                return ET.fromstring(data)
 
             title = (read(metadata[0]).findtext(f"{OPF}metadata/{OPF}title") or "") if metadata else ""
             roots = [(info.filename, read(info)) for info in sections]
             header = read(headers[0]) if headers else None
-    except (BadZipFile, ET.ParseError, OSError, RuntimeError, NotImplementedError):
+    except (BadZipFile, ET.ParseError, OSError, NotImplementedError):
         raise ValueError("HWPX 파일 또는 본문 XML을 읽을 수 없음") from None
 
     paragraphs = [
@@ -394,27 +398,31 @@ def _unique_heading(paragraphs, pattern):
     return matches[0] if len(matches) == 1 else None
 
 
-def _boundary_start(paragraphs, index):
+def _boundary_start(paragraphs, index, *, lower_bound=0):
     """Include control-only paragraphs opening the same section/page as the heading."""
-    while index > 0:
+    while index > lower_bound:
         current, previous = paragraphs[index], paragraphs[index - 1]
-        if (current.section != previous.section or current.element.get("pageBreak") in {"1", "true"}
+        if (current.section != previous.section or current.element.get("pageBreak", "").strip() in {"1", "true"}
                 or _has_content(previous)):
             break
         index -= 1
     return index
 
 
-def _numbering_row(document, number, label, heading, end, formats):
+def _numbering_row(document, number, label, heading, next_heading, formats):
     paragraphs = document.paragraphs
     numerals = "아라비아 숫자" if "DIGIT" in formats else "로마자"
     standard = f"{numerals}, 구간 시작에서 새 번호, 하단 중앙"
     note = "XML 설정값. 실제 쪽 경계·번호·배치는 렌더 확인 필요"
-    if heading is None or end is None or heading >= end:
+    if heading is None or next_heading is None or heading >= next_heading:
         return _result(number, label + " 쪽번호", standard, location=label,
                        note="요약문·서론 경계를 특정할 수 없음 / " + note)
 
     start = _boundary_start(paragraphs, heading)
+    end = next_heading
+    if next_heading < len(paragraphs):
+        # Controls for the next heading can never take the current heading out of its range.
+        end = _boundary_start(paragraphs, next_heading, lower_bound=heading + 1)
     fmt = position = number_location = None
     restart = 0  # zero continues the numbering, None means the XML value is unreadable
     start_location = None
@@ -482,8 +490,7 @@ def _research_rules(document):
                 body.append(p)
     rows = _text_rules(_TextProperties(document.header), body, "연구과제 본문", 10.5, 180, 10,
                        paragraphs[intro].location if intro is not None else "서론")
-    end = _boundary_start(paragraphs, intro) if intro is not None else None
-    rows.append(_numbering_row(document, 12, "요약문부터 서론 전", summary, end, {"ROMAN_SMALL", "ROMAN_CAPITAL"}))
+    rows.append(_numbering_row(document, 12, "요약문부터 서론 전", summary, intro, {"ROMAN_SMALL", "ROMAN_CAPITAL"}))
     intro_end = None if summary is not None and intro is not None and summary > intro else len(paragraphs)
     rows.append(_numbering_row(document, 13, "서론부터 끝", intro, intro_end, {"DIGIT"}))
     return rows
