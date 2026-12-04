@@ -40,7 +40,7 @@ class Hwpx:
     @staticmethod
     def text(p, tables=False):
         """본문 텍스트 추출. <hp:tab>은 공백 한 칸으로 읽는다(<hp:nbSpace/>와 같은 방식)."""
-        body = p if tables else re.sub(r"<hp:tbl\b.*?</hp:tbl>", "", p, flags=re.S)
+        body = p if tables else _without_tables(p)
         parts = []
         for m in T_RE.finditer(body):
             s = m.group(1) or ""
@@ -72,7 +72,7 @@ class Hwpx:
     @staticmethod
     def ids(p):
         pp = re.search(r'paraPrIDRef="(\d+)"', p).group(1)
-        runs = re.findall(r'<hp:run charPrIDRef="(\d+)"[^>]*>(.*?)</hp:run>', p, re.S)
+        runs = re.findall(r'<hp:run charPrIDRef="(\d+)"[^>]*>(.*?)</hp:run>', _without_tables(p), re.S)
         # 글자가 가장 많은 조각의 글자 모양 = 대표
         best = max(runs, key=lambda r: len(Hwpx.text(r[1])), default=(None, ""))
         return pp, best[0]
@@ -110,6 +110,19 @@ def first_tbl(x):
     """첫 최상위 표 xml."""
     b = balanced(x, "tbl")
     return b[0][2] if b else None
+
+
+def _without_tables(xml):
+    """최상위 표 사이의 본문 조각을 원래 순서로 잇는다."""
+    if "<hp:tbl" not in xml:
+        return xml
+    parts = []
+    cursor = 0
+    for start, end, _ in balanced(xml, "tbl"):
+        parts.append(xml[cursor:start])
+        cursor = end
+    parts.append(xml[cursor:])
+    return "".join(parts)
 
 
 def cells_of(tbl):
