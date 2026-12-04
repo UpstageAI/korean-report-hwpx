@@ -40,31 +40,35 @@ def wrap(text, pt, spacing, first_w, rest_w, ratio=100, w=W, keep_word=True):
     words = re.split(r"(?<= )", text) if keep_word else re.findall(r"[A-Za-z0-9]+ ?|. ?", text)
     lines, cur, limit = [], "", first_w
     for wd in words:
-        if cur and width((cur + wd).rstrip(" "), pt, spacing, ratio, w) > limit:
-            lines.append(cur); cur = wd; limit = rest_w
-            # 한 어절이 줄보다 길면 글자 단위로 자름
-            text_end = len(cur.rstrip(" "))
-            start = 0
-            while start < text_end:
-                # Exponential probing bounds the search by one line's width.
-                low, high = 1, 2
-                remaining = text_end - start
-                while high < remaining and width(cur[start:start + high], pt, spacing, ratio, w) <= limit:
-                    low, high = high, high * 2
-                high = min(high, remaining)
-                if high == remaining and width(cur[start:text_end], pt, spacing, ratio, w) <= limit:
-                    break
-                while low < high:
-                    middle = (low + high + 1) // 2
-                    if width(cur[start:start + middle], pt, spacing, ratio, w) <= limit:
-                        low = middle
-                    else:
-                        high = middle - 1
-                lines.append(cur[start:start + low])
-                start += low
-            cur = cur[start:]
-        else:
-            cur += wd
+        content = wd.rstrip(" ")
+        if cur:
+            if not content or width(cur + content, pt, spacing, ratio, w) <= limit:
+                cur += wd
+                continue
+            lines.append(cur)
+            limit = rest_w
+        # 새 줄에서도 넘치는 어절만 글자 단위로 나눈다. 끝 공백은 마지막 조각에 둔다.
+        start = 0
+        text_end = len(content)
+        while start + 1 < text_end:
+            # Exponential probing bounds the search by one line's width.
+            low, high = 1, 2
+            remaining = text_end - start
+            while high < remaining and width(wd[start:start + high], pt, spacing, ratio, w) <= limit:
+                low, high = high, high * 2
+            high = min(high, remaining)
+            if high == remaining and width(wd[start:text_end], pt, spacing, ratio, w) <= limit:
+                break
+            while low < high:
+                middle = (low + high + 1) // 2
+                if width(wd[start:start + middle], pt, spacing, ratio, w) <= limit:
+                    low = middle
+                else:
+                    high = middle - 1
+            lines.append(wd[start:start + low])
+            start += low
+            limit = rest_w
+        cur = wd[start:]
     if cur: lines.append(cur)
     return lines
 
