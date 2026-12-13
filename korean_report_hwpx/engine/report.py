@@ -588,7 +588,7 @@ def _unroll_table_merges(rows):
                 new_row.append(cell.get("text", ""))
             else:
                 # 일반 셀 또는 병합 대상 위치
-                val = str(cell) if cell else ""
+                val = str(cell) if cell or type(cell) in (int, float) else ""
                 if not val:
                     # 위쪽 병합 확인
                     for look_ri in range(ri - 1, -1, -1):
