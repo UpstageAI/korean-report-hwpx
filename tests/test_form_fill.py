@@ -1,5 +1,5 @@
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile, ZipInfo
 
 import pytest
 from lxml import etree
@@ -42,6 +42,23 @@ def test_fill_form_round_trip(template):
         for name in original.namelist():
             if name != section:
                 assert filled.read(name) == original.read(name)
+
+
+@pytest.mark.parametrize("error", [BadZipFile, RuntimeError, NotImplementedError])
+def test_fill_form_reports_save_error_for_unreadable_header(template, monkeypatch, error):
+    original_read = ZipFile.read
+
+    def read_entry(package, name, *args, **kwargs):
+        filename = name.filename if isinstance(name, ZipInfo) else name
+        if filename == "Contents/header.xml":
+            raise error
+        return original_read(package, name, *args, **kwargs)
+
+    monkeypatch.setattr(ZipFile, "read", read_entry)
+    destination = template.with_name("filled.hwpx")
+    with pytest.raises(ValueError, match="^새 HWPX 파일을 저장할 수 없음$"):
+        server.fill_form(str(template), {"신청인": "김민원"}, str(destination))
+    assert not destination.exists()
 
 
 def test_fill_form_reports_unknown_name(template):

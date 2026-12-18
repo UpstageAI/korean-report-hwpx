@@ -231,11 +231,11 @@ class Form:
 
     @cached_property
     def _char_styles(self):
-        # Header metadata is optional for plain-text filling.
+        # Styles are optional. _save reports unreadable entries when copying the package.
         with ZipFile(BytesIO(self.data)) as package:
             try:
                 header = SectionParser().parseString(package.read("Contents/header.xml"))
-            except (ValueError, ExpatError, LookupError):
+            except (ValueError, ExpatError, LookupError, BadZipFile, OSError, RuntimeError):
                 return {}
         styles = [header.documentElement]
         for tag in ("refList", "charProperties", "charPr"):
