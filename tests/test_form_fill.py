@@ -1,5 +1,5 @@
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile, ZipInfo
 
 import pytest
 from lxml import etree
@@ -44,6 +44,23 @@ def test_fill_form_round_trip(template):
                 assert filled.read(name) == original.read(name)
 
 
+@pytest.mark.parametrize("error", [BadZipFile, RuntimeError, NotImplementedError])
+def test_fill_form_reports_save_error_for_unreadable_header(template, monkeypatch, error):
+    original_read = ZipFile.read
+
+    def read_entry(package, name, *args, **kwargs):
+        filename = name.filename if isinstance(name, ZipInfo) else name
+        if filename == "Contents/header.xml":
+            raise error
+        return original_read(package, name, *args, **kwargs)
+
+    monkeypatch.setattr(ZipFile, "read", read_entry)
+    destination = template.with_name("filled.hwpx")
+    with pytest.raises(ValueError, match="^새 HWPX 파일을 저장할 수 없음$"):
+        server.fill_form(str(template), {"신청인": "김민원"}, str(destination))
+    assert not destination.exists()
+
+
 def test_fill_form_reports_unknown_name(template):
     destination = template.with_name("unknown.hwpx")
     result = server.fill_form(str(template), {"없는 칸": "값"}, str(destination))
@@ -58,6 +75,7 @@ def test_fill_form_warns_by_text_width_and_keeps_full_values(template, tmp_path)
     applicant, = server.read_form(str(template))["remaining_fields"]
     # This cell has 26,764 HWPUNIT of inner width and uses 11 pt with -2% spacing.
     cases = [("latin", "a" * 25, False), ("hangul-fit", "가" * 24, False),
+             ("hangul-trailing-spaces", "가" * 24 + "  ", False),
              ("hangul-overflow", "가" * 25, True)]
     for label, text, overflows in cases:
         destination = tmp_path / f"{label}.hwpx"
@@ -89,9 +107,10 @@ def test_fill_form_uses_two_lines_when_the_cell_has_room(template, tmp_path):
             target.writestr(entry, data)
 
     field_id = next(f["id"] for f in server.read_form(str(source))["fields"] if f["name"] == "부서")
-    fits = server.fill_form(str(source), {field_id: "가가 가가"}, str(tmp_path / "fits.hwpx"))
-    assert fits["filled"] == [field_id]
-    assert fits["warnings"] == []
+    for filename, value in [("fits.hwpx", "가가 가가"), ("trailing-space.hwpx", "가가 가가 ")]:
+        fits = server.fill_form(str(source), {field_id: value}, str(tmp_path / filename))
+        assert fits["filled"] == [field_id]
+        assert fits["warnings"] == []
     longer = server.fill_form(str(source), {field_id: "가가 가가 가"}, str(tmp_path / "extra-line.hwpx"))
     assert longer["filled"] == [field_id]
     warning, = longer["warnings"]
