@@ -59,6 +59,8 @@ def _number(element, attribute, default=0):
 
 
 def _overflows(cell, text, style):
+    # Trailing spaces do not start another line in the cell.
+    text = text.rstrip(" ")
     size = next(_children(cell, "cellSz"), None)
     width, height = _number(size, "width"), _number(size, "height")
     em = _number(style, "height")
@@ -88,7 +90,7 @@ def _overflows(cell, text, style):
     used = gap = 0
     for token in re.finditer(r" +|[^ ]+", text):
         word = token[0]
-        if word[0] == " " and used and token.end() < len(text):
+        if word[0] == " " and used:
             gap = len(word) * glyph_width(" ")
             continue
         if used:

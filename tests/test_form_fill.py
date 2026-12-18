@@ -58,6 +58,7 @@ def test_fill_form_warns_by_text_width_and_keeps_full_values(template, tmp_path)
     applicant, = server.read_form(str(template))["remaining_fields"]
     # This cell has 26,764 HWPUNIT of inner width and uses 11 pt with -2% spacing.
     cases = [("latin", "a" * 25, False), ("hangul-fit", "가" * 24, False),
+             ("hangul-trailing-spaces", "가" * 24 + "  ", False),
              ("hangul-overflow", "가" * 25, True)]
     for label, text, overflows in cases:
         destination = tmp_path / f"{label}.hwpx"
@@ -89,9 +90,10 @@ def test_fill_form_uses_two_lines_when_the_cell_has_room(template, tmp_path):
             target.writestr(entry, data)
 
     field_id = next(f["id"] for f in server.read_form(str(source))["fields"] if f["name"] == "부서")
-    fits = server.fill_form(str(source), {field_id: "가가 가가"}, str(tmp_path / "fits.hwpx"))
-    assert fits["filled"] == [field_id]
-    assert fits["warnings"] == []
+    for filename, value in [("fits.hwpx", "가가 가가"), ("trailing-space.hwpx", "가가 가가 ")]:
+        fits = server.fill_form(str(source), {field_id: value}, str(tmp_path / filename))
+        assert fits["filled"] == [field_id]
+        assert fits["warnings"] == []
     longer = server.fill_form(str(source), {field_id: "가가 가가 가"}, str(tmp_path / "extra-line.hwpx"))
     assert longer["filled"] == [field_id]
     warning, = longer["warnings"]
