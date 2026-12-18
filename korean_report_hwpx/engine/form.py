@@ -1,9 +1,11 @@
 """Read and fill plain-text table cells in an existing HWPX package."""
 
 import os
+import re
 from collections import defaultdict
 from copy import copy
 from dataclasses import dataclass
+from functools import cached_property, lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,13 +18,15 @@ from zipfile import BadZipFile, ZipFile
 
 from .. import http_security
 from ..format_check import HP, SECTION
-from .xml import _INVALID_XML
+from . import fit
+from .xml import PT, _INVALID_XML
 
 MAX_PACKAGE = 64 * 1024 * 1024
 CHECKBOXES = {"□": False, "■": True}
 REVIEW_VALUES = {"", "○○○"}
 PARAGRAPH_NS = HP[1:-1]
 SECTION_NS = "http://www.hancom.co.kr/hwpml/2011/section"
+HEAD_NS = "http://www.hancom.co.kr/hwpml/2011/head"
 TEXT_NODES = {Node.TEXT_NODE, Node.CDATA_SECTION_NODE}
 
 
@@ -35,15 +39,78 @@ def _elements(node):
     return (child for child in node.childNodes if child.nodeType == Node.ELEMENT_NODE)
 
 
-def _children(node, name):
+def _children(node, name, namespace=PARAGRAPH_NS):
     return (
         child for child in _elements(node)
-        if child.namespaceURI == PARAGRAPH_NS and child.localName == name
+        if child.namespaceURI == namespace and child.localName == name
     )
 
 
 def _text(node):
     return "".join(child.data for child in node.childNodes if child.nodeType in TEXT_NODES)
+
+
+def _number(element, attribute, default=0):
+    raw = element.getAttribute(attribute) if element is not None else ""
+    # HWPUNIT dimensions and style percentages fit in a 32-bit integer.
+    if not re.fullmatch(r"-?[0-9]{1,10}", raw):
+        return default
+    return int(raw)
+
+
+def _overflows(cell, text, style):
+    # Trailing spaces do not start another line in the cell.
+    text = text.rstrip(" ")
+    size = next(_children(cell, "cellSz"), None)
+    width, height = _number(size, "width"), _number(size, "height")
+    em = _number(style, "height")
+    if not text or min(width, height, em) <= 0:
+        return False
+    if cell.getAttribute("hasMargin") in ("1", "true"):
+        margin = next(_children(cell, "cellMargin"), None)
+    else:
+        table = cell.parentNode.parentNode
+        margin = next(_children(table, "inMargin"), None)
+    width -= _number(margin, "left") + _number(margin, "right")
+    height -= _number(margin, "top") + _number(margin, "bottom")
+    # Allow one line and estimate room for wrapped lines at 160% line spacing.
+    lines = 1 + max(0, height - em) // max(1, em * 160 // 100)
+    properties = {child.localName: child for child in _elements(style) if child.namespaceURI == HEAD_NS}
+
+    @lru_cache(maxsize=256)
+    def glyph_width(char):
+        kind = fit.kind(char)
+        script = {"latin": "latin", "upper": "latin", "digit": "latin", "hangul": "hangul"}.get(kind, "symbol")
+        pt = em / PT * max(1, _number(properties.get("relSz"), script, 100)) / 100
+        ratio = max(1, _number(properties.get("ratio"), script, 100))
+        spacing = max(-99, _number(properties.get("spacing"), script))
+        return fit.width(char, pt, spacing, ratio)
+
+    line = 1
+    used = gap = 0
+    for token in re.finditer(r" +|[^ ]+", text):
+        word = token[0]
+        if word[0] == " " and used:
+            gap = len(word) * glyph_width(" ")
+            continue
+        if used:
+            if used + gap + sum(map(glyph_width, word)) > width:
+                line += 1
+                used = 0
+            else:
+                used += gap
+        gap = 0
+        for char in word:
+            advance = glyph_width(char)
+            if advance > width:
+                return True
+            if used + advance > width:
+                line += 1
+                used = 0
+            if line > lines:
+                return True
+            used += advance
+    return False
 
 
 @dataclass
@@ -75,6 +142,7 @@ class Field:
         # Keep an inferred field identifiable after its previously blank cell is filled.
         if not self.cell.getAttribute("name").strip():
             self.cell.setAttribute("name", self.name)
+        return first_text.parentNode
 
 
 def _plain_cell(cell):
@@ -161,6 +229,19 @@ class Form:
         return [field.describe(key) for key, field in self.fields.items()
                 if field.value.strip() in REVIEW_VALUES]
 
+    @cached_property
+    def _char_styles(self):
+        # Styles are optional. _save reports unreadable entries when copying the package.
+        with ZipFile(BytesIO(self.data)) as package:
+            try:
+                header = SectionParser().parseString(package.read("Contents/header.xml"))
+            except (ValueError, ExpatError, LookupError, BadZipFile, OSError, RuntimeError):
+                return {}
+        styles = [header.documentElement]
+        for tag in ("refList", "charProperties", "charPr"):
+            styles = [child for node in styles for child in _children(node, tag, HEAD_NS)]
+        return {style.getAttribute("id"): style for style in styles}
+
     def read(self):
         return {
             "fields": [field.describe(key) for key, field in self.fields.items()],
@@ -173,6 +254,7 @@ class Form:
             names[field.name].append(key)
 
         filled, missing, ambiguous, changed = [], [], [], set()
+        warnings = []
         for name, value in values.items():
             matches = [name] if name in self.fields else names.get(name, [])
             if not matches:
@@ -192,12 +274,14 @@ class Form:
                 value = field.value.replace(symbol, "■" if value else "□")
             elif not isinstance(value, str) or _INVALID_XML.search(value) or any(c in value for c in "\r\n\t"):
                 raise ValueError("칸 값은 줄바꿈·탭·제어문자 없는 문자열이어야 함")
-            field.replace(value)
+            run = field.replace(value)
+            if value and _overflows(field.cell, value, self._char_styles.get(run.getAttribute("charPrIDRef"))):
+                warnings.append(f"{key} ({field.name}): 입력한 글이 칸 크기를 초과할 수 있습니다.")
             changed.add(field.section)
             filled.append(key)
 
         result = {
-            "path": None, "filled": filled,
+            "path": None, "filled": filled, "warnings": warnings,
             "not_found": {name: "찾지 못함" for name in missing},
             "ambiguous": {name: names[name] for name in ambiguous},
             "remaining_fields": self._remaining_fields(),

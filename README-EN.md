@@ -98,7 +98,7 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
 | `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. |
-| `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields. |
+| `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields and lists the IDs and names of cells with estimated text overflow in `warnings`. |
 
 </details>
 
