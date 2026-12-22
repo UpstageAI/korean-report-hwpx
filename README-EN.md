@@ -8,7 +8,11 @@
 
 [![PyPI](https://img.shields.io/pypi/v/korean-report-hwpx)](https://pypi.org/project/korean-report-hwpx/) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-korean--report--hwpx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.UpstageAI/korean-report-hwpx) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Built with Upstage Solar Pro 4](https://img.shields.io/badge/Built%20with-Upstage%20Solar%20Pro%204-7A3FF2)](https://www.upstage.ai/) · [한국어](README.md)
 
-**Korean civil-service documents (reports, press releases and official drafts) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases. 10 tools; nothing leaves your machine and no API key is needed.
+**Korean civil-service documents (reports, press releases, official drafts and more) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases.
+
+- Documents: reports, press releases, official drafts; meeting minutes, civil-petition replies, prior notices; the statutory general form (Annex 4)
+- Finds and fills blank table cells in existing Hangul forms
+- Nothing leaves your machine and no API key is needed — everything runs on the computer where it is installed.
 
 > Output is a draft — check it in Hangul before use. This server sends nothing anywhere.
 
@@ -39,6 +43,7 @@
 - No API key or environment variables required. Files are written to `~/korean-report-hwpx/` (override with `KOREAN_REPORT_HWPX_OUT_DIR`; the old `KOREAN_GOV_DOCS_OUT_DIR` is also read).
 - `build_document` writes documents and companion files inside the output folder. Relative output paths start there, and local images may be read from the working or output folder.
 - Windows: [docs/WINDOWS.md](docs/WINDOWS.md)
+- Calling it over HTTP from another device: see "Remote mode (HTTP)" below
 
 ## How it works
 
@@ -73,8 +78,48 @@ Ask your AI as usual; you do not need the tool names.
 | "Write the official draft (기안문) to get this report approved, attaching the report" | Official draft (별지 제1호서식) with item numbers, approval table and "끝." added |
 | "Rebuild the report from before with a new □ sentence in section Ⅲ" | Rebuilt from the structure (.json) saved next to the file |
 | "Show the report format rules for 산림청" | Marks, fonts, sizes and blank lines per level |
+| "Turn this meeting memo into **minutes** (회의록)" | Meeting minutes (meeting name, date and time, place, author; attendees' affiliation, position and name; per-agenda summary of remarks, resolution and remarks column) |
+| "Write a **reply** to this civil petition (민원 회신문)" | Civil-petition reply on the official-draft layout, with a warning when required parts such as the conclusion or grounds are missing |
+| "**Fill in the blanks** of this Hangul application form" | A new HWPX with values and check marks in the table cells, plus a list of cells still empty |
 
-Reviews, plans, meeting results and status reports are all built as reports ("These are meeting notes — format them as an official document" works too; no agency → common format). You can chain report → press release → official draft from the same material.
+Reviews, plans, meeting results and status reports are all built as reports. Ask for "minutes" (회의록) when you need the minutes format. You can chain report → press release → official draft from the same material.
+
+## Adding agency letter forms
+
+Notices and replies that use the official-draft layout can be added as one UTF-8 JSON file per form. [Civil-petition reply](korean_report_hwpx/rules_letters/민원회신문.json), [prior notice of disposition](korean_report_hwpx/rules_letters/처분사전통지.json) and [prior notice of a fine](korean_report_hwpx/rules_letters/과태료사전통지.json) are built in. The header, body numbering, attachments and closing use the common official-draft layout.
+
+Set the environment variable `KOREAN_REPORT_HWPX_LETTERS_DIR` to the absolute path of your agency's form folder when you start the server. If an MCP client starts the server, you can put the same value in that server's `env` setting.
+
+```sh
+export KOREAN_REPORT_HWPX_LETTERS_DIR=/path/to/agency/letters
+korean-report-hwpx
+```
+
+Save a file like the one below in that folder. `doc_type` is a unique ID that starts with a lowercase English letter and may then use lowercase letters, digits and underscores. `label` is the name of the document type, and the optional `aliases` lists other names for it. Names and aliases must not collide with other forms.
+
+```json
+{
+  "doc_type": "local_consultation_notice",
+  "label": "협의 결과 안내",
+  "aliases": ["협의 안내"],
+  "when": "협의를 마친 뒤 협의 결과를 상대 기관에 알릴 때",
+  "basis": "○○기관 사무처리규정 제○조(실제 적용 조문으로 교체)",
+  "guide": ["협의 결과를 먼저 적고, 원고에 있는 사실만 쓴다."],
+  "required_roles": [{"role": "outcome", "label": "협의 결과"}],
+  "example": {
+    "org": "○○기관",
+    "to": "○○과",
+    "title": "협의 결과 안내",
+    "body": [{"type": "l1", "role": "outcome", "text": "○○ 안건을 원안대로 추진하기로 협의하였습니다."}],
+    "end_mark": "끝.",
+    "sender": "○○기관장"
+  }
+}
+```
+
+- When the same `doc_type` exists in both places, the agency file wins. Keep one file per ID in the agency folder.
+- Adding, changing or deleting files in that folder takes effect from the next tool call. Unreadable files are logged as a server warning, and the built-in form with the same ID, if any, is used.
+- `get_writing_guide(doc_type="auto")` lists the forms. Pass the same form ID or name to the writing guide, structure check and build. A missing required `role`, or an empty block for it, appears in `warnings`. Block order in the body is decided when the draft is structured following the guide.
 
 ## Links
 
@@ -85,20 +130,20 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 ---
 
 <details>
-<summary><b>Tools (10)</b></summary>
+<summary><b>Tools</b></summary>
 
 | Tool | What it does |
 |---|---|
-| `get_writing_guide` | Type-choice criteria, writing rules (□ one-sentence conclusion first, ㅇ grounds, - details, noun-form endings, no invented facts/numbers, no marks in text, appendix structure, official doc item numbering/dates/amounts/end mark/attachments), structure JSON schema and examples. Also as MCP prompt `writing_guide` |
+| `get_writing_guide` | Type-choice criteria, writing rules (□ one-sentence conclusion first, ㅇ grounds, - details, noun-form endings, no invented facts/numbers, no marks in text, appendix structure, official doc item numbering/dates/amounts/end mark/attachments), structure JSON schema and examples. `doc_type` selects report, press release, official draft, civil-petition reply, minutes, statutory form (Annex 4) or an added letter form; `auto` returns the type-choice criteria and the list of added forms. Also as MCP prompt `writing_guide` |
 | `draft_press_structure` | Turns a fact memo (who·when·what, background·key points·plan, quote, contact, numbers, etc.) into a press-release structure JSON draft. It does not invent sentences, numbers, or names not in the memo; it places the lead, quote, tables, and appendix per the rules |
-| `check_structure` | Pre-build check: required fields, marks in text, skipped levels, multi-sentence □, non-noun-form endings, long titles, `target_pages` length; for official docs also: required keys, to/disclosure allowed values, approval drafter/approver required, attachments must be string list |
+| `check_structure` | Pre-build check (no file written): required fields, marks in text, skipped levels, multi-sentence □, non-noun-form endings, long titles, `target_pages` length; for official docs also: required keys, to/disclosure allowed values, approval drafter/approver required, attachments must be string list. For press releases with an agency, it also checks lead, title, quotes, numbers and plain language. Cells the user must fill are returned in `blanks` |
 | `check_official_format` | Checks nine official format rules against a saved HWPX and returns measurements, verdicts, locations, and a failure count. Rules requiring unavailable layout or applicability information are marked unmeasurable. |
-| `build_document` | Structure JSON → agency-format HWPX; normalizes input (strips marks, dashes, leading spaces) and returns `warnings`. For official docs use `doc_type="official"`; amount Korean annotation warnings and date normalization included |
+| `build_document` | Structure JSON → agency-format HWPX (report, press release, official draft, civil-petition reply, minutes, statutory form (Annex 4) or an added letter form); normalizes input (strips marks, dashes, leading spaces) and returns `warnings`. For official docs use `doc_type="official"`; amount Korean annotation warnings and date normalization included. The structure is also saved as a .json with the same name |
 | `build_from_structure` | Alias of `build_document` (former name, same arguments) |
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
-| `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. |
-| `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields and lists the IDs and names of cells with estimated text overflow in `warnings`. |
+| `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. Cells that are empty or hold only ○○○ are also returned in `remaining_fields` |
+| `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields and lists the IDs and names of cells with estimated text overflow in `warnings`. Cells still empty after filling are returned in `remaining_fields` |
 
 </details>
 
@@ -107,7 +152,7 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 
 | Feature | What you get |
 |---|---|
-| Outline levels | Section headings (Ⅰ. Ⅱ.) → □ one-sentence conclusion → ㅇ grounds → - details → * footnote, ※ note. Marks, indents and fonts follow the agency's rule values |
+| Outline levels | Section headings (Ⅰ. Ⅱ.) → □ one-sentence conclusion → ㅇ grounds → - details → 가) level 4, * footnote, ※ note. Level 4 restarts at 가) when its parent item changes, and a number already in the input is shown only once. Marks, indents and fonts follow the agency's rule values |
 | Emphasis and footnotes | `**key phrase**` becomes bold; `*` and `**` inside a sentence become superscript footnote marks |
 | Attachment marks | "붙임 1" or "참고 2" at the end of a sentence is drawn as a box; attachment and reference pages start on a new page with a header table |
 | Tables | Thick top and bottom rules, double rule under the header row, light header shading, no left/right outer border. Columns of one-line cells are centered. The header row repeats when a table crosses a page |
@@ -127,12 +172,15 @@ Reviews, plans, meeting results and status reports are all built as reports ("Th
 | **Report (개조식 outline)** | Title box, date/department line (optional), section headings (Ⅰ. Ⅱ.) → □ → ㅇ → - → *, ※ notes, tables, attachment pages (붙임·참고) | Optional — 42 agencies have their own rules; others or none use common rules | `rules_report/` (1,326 report-style sections) |
 | **Press release (보도자료)** | Cover (logo slot), embargo/distribution, title and subtitles, body (paragraph / □ outline), contact table, appendix pages | Required — 52 agencies | `rules/`, `templates/` (2,670 releases) |
 | **Draft approval document / official notice (기안문·시행문, 별지 제1호서식)** | Header (org centered), body with auto-numbered items (1.→가.→1)→가)→(1)→(가)), attachments, "끝." end mark, closing block (sender, recipients, approval table, coordinators, issue/receive, address, contact, disclosure) | Common format (rules_official/_공통.json), no agency needed | `rules_official/_공통.json` (Regulation Art.7, Enforcement Rule Art.2/4/6) |
+| **Civil-petition reply, prior notices** (`civil_reply`, `prior_notice`, `fine_prior_notice`) | Official-draft layout (header, body, closing) + required parts per form (e.g. conclusion and grounds for a reply) | No agency needed; add your own via the agency form folder | `rules_letters/` |
+| **Meeting minutes (회의록)** (`minutes`) | Meeting name, date and time, place, author; attendees (affiliation, position, name); per-agenda summary of remarks, resolution and remarks column | No agency needed | Schema from `get_writing_guide(doc_type="minutes")` |
+| **Statutory general form (별표 4)** (`annex4`) | The general form of Annex 4 of the Enforcement Rule. Paragraphs and tables per page; page numbers follow the `pages` array | No agency needed | Annex 4, Enforcement Rule of the Regulation on Administrative Business Operation and Innovation |
 
 **Flow** — ask your AI "turn this memo into a <agency name> report" → it reads `get_writing_guide` → writes the structure JSON → calls `build_document` → if `warnings` come back, it fixes the structure and builds again.
 
 **Length check**: when the user gives a length ("1 page", "within 3 pages"), the AI passes it as `target_pages`; the server predicts the body page count and last-page fill and warns when the document overflows, is underfilled (below 80%), or has no appendix. Without a length, there is no page limit. The prediction is built by stacking the document with Hangul's layout rules (widow/orphan control, heading kept with next paragraph, tables split by row with repeated header). Page counts matched on all 54 documents measured in Hancom Office Hangul for Mac (1–6 pages, all three styles).
 
-Type choice (in the guide): public announcement or distribution → press release; internal reporting, plans or reviews → report; for a draft approval document / official notice (별지 제1호서식) → `official`.
+Type choice (in the guide): public announcement or distribution → press release; internal reporting, plans or reviews → report; for a draft approval document / official notice (별지 제1호서식) → `official`. Minutes, civil-petition replies and the Annex 4 form are built when the user names them.
 
 </details>
 
@@ -153,7 +201,7 @@ Call `get_writing_guide(doc_type='press_release', ministry=agency)` to get press
   "when": "11월 3일(화)",
   "what": "올해 어르신 디지털 배움터 키오스크 교육 운영 결과를 발표했다",
   "points": ["3월부터 10월까지 전국 교육장 37곳에서 어르신 4,820명이 교육을 마쳤다."],
-  "numbers": [{"item": "수료 인원", "value": "4,820", "unit": "명", "basis": "2026. 3.~10."}],
+  "numbers": [{"item": "수료 인원", "value": "4,820", "unit": "명", "basis": "2026. 3.–10."}],
   "quote": {"speaker": "○○○ 과학기술정보통신부 장관", "text": ["어르신 누구나 무인 기기를 불편 없이 쓸 수 있도록 가까운 곳에서 배울 기회를 넓히겠다."], "verb": "말했다"},
   "contact": {"dept": "과학기술정보통신부 디지털포용정책과", "people": [["책임자", "과장", "○○○", "(044-202-0000)"]]}
 }
@@ -189,7 +237,7 @@ A report style that is easy for AI to read (standardized numbering, prose senten
 - No merged cells: merged values are repeated in every row
 - `export_markdown=True`: saves a .md file from the same structure (GFM tables, #, ##, ### headings)
 - Line spacing 150%, space before paragraphs 10pt (level 1) / 5pt (others), no blank lines
-- Numbers are inserted as text. Linking to Hangul's outline numbering is planned for a later version
+- Numbers are inserted as text by default. With `"outline_numbering": true` in the structure, body numbers use Hangul's outline numbering and update when you edit items in Hangul (section headings Ⅰ. stay as text)
 
 </details>
 
@@ -312,13 +360,30 @@ Government symbols and agency logos are not bundled (usage regulations). Agency 
 </details>
 
 <details>
+<summary><b>Remote mode (HTTP)</b></summary>
+
+By default the server runs directly on the computer where it is installed (stdio). To call it from another device or a web client, start it over HTTP.
+
+```sh
+korean-report-hwpx --http          # http://127.0.0.1:8002/mcp
+```
+
+- Address and port: `--host` (default 127.0.0.1), `--port` or the environment variable `PORT` (default 8002)
+- Authentication: put a token in the environment variable `KOREAN_REPORT_HWPX_HTTP_TOKEN` to turn on authentication (Bearer token). Binding beyond 127.0.0.1/localhost or using `--allow-host` requires the token.
+- To accept an external address (such as a tunnel address), allow it with `--allow-host <host>`.
+- Download links: give the publicly reachable address with `--public-url` or the environment variable `KOREAN_REPORT_HWPX_PUBLIC_URL`, and results include an expiring per-file `download_url`.
+- In remote mode, logos and images are read only from the folder in the environment variable `KOREAN_REPORT_HWPX_ASSET_DIR`. `read_form` and `fill_form` work only on .hwpx files in the output folder.
+
+</details>
+
+<details>
 <summary><b>Basis — study of 2,670 press releases and official standards</b></summary>
 
 - Full parse of **2,670 press release HWPX files (52 central agencies)** from Korea.kr (정책브리핑). Press release body formatting measured on 2,016 releases: 35,465 paragraphs, 35,434 blank lines, 32,392 table cells.
 - Report formatting comes from the **1,326** releases that contain a report-style attachment section (13,757 paragraphs), per agency (42 agencies with 3+ documents). The common skeleton (□ - * ※ marks, one space after the mark, one-row title box, table header in 맑은 고딕 centered bold) agrees across 90%+ of agencies.
 - Official standards: item numbering in the Enforcement Rule of the Regulation on Administrative Business Operation and Innovation (1. → 가. → 1) → 가) …), and Gyeonggi Provincial Office of Education's guide 「한 곳에 정리한 공문서 작성법」 (wrapped lines align to the item's first character, one space after the mark, sub-items indented by two spaces, etc.).
 - Measurement: 2,670 Korea.kr press releases from 52 agencies (1,326 with a report section), from which per-agency marks, fonts, blank lines and cover-table values were derived.
-- Rule documents: `korean_report_hwpx/refs/`. Rule values: `rules/`, `rules_report/`; press release cover/contact numbers: `templates/`.
+- Rule documents: [press release format rules](korean_report_hwpx/refs/보도자료_서식_규칙.md), [report format rules](korean_report_hwpx/refs/보고서_서식_규칙.md). Rule values: `rules/`, `rules_report/`; press release cover/contact numbers: `templates/`.
 - Source releases are published on Korea.kr under KOGL (공공누리). This repository contains no source files, text or images — only format numbers.
 - Counts: format rules (marks, fonts, blank lines, report sections) come from a full parse of all 2,670 collected releases; body-text measurement and page settings use 2,667 of the same releases.
 
