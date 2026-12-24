@@ -28,7 +28,7 @@
   - `press_writing`: `{"steps", "facts_template", "facts_fields", "kinds", "types_order"}` (PRESS_GUIDE 값 그대로)
   - `examples_press_release`: PRESS_GUIDE `examples` 목록 그대로(facts·structure 포함). `include_examples=True`일 때만 넣는다(기본 응답 길이를 줄임 — 사실 메모 칸은 `facts_template`·`facts_fields`로, 구조는 `example_press_release`로 이미 전달)
   - `example_press_release`: `ministry`가 예시 기관 중 하나면 그 예시의 `structure`, 아니면 첫 예시의 `structure`
-- `auto`이면 `example_press_release`만 위 규칙으로(첫 예시). 기존 `EXAMPLE_PRESS` 상수는 지우고 이것으로 바꾼다(`writing_guide_prompt`도 같은 값 사용).
+- `auto`이면 `example_press_release`만 위 규칙으로(첫 예시). `include_examples`를 켜도 `examples_press_release`는 넣지 않는다. 기존 `EXAMPLE_PRESS` 상수는 지우고 이것으로 바꾼다(`writing_guide_prompt`도 같은 값 사용).
 - `PRESS_RULES`의 `기관장 인용은 마지막 문단으로.` 줄은 `기관장 인용은 본문 끝(마지막 문단), 형식 '○○○ 장관은 “….”라고 말했다.'`로 바꾸고, `kind`(보도자료|보도참고자료|설명자료|해명자료, 머리 이름) 한 줄을 넣는다.
 - `SCHEMA["press_release"]`에 `"kind": "str(보도자료|보도참고자료|설명자료|해명자료, 선택)"` 추가. 엔진(compose.py 표지)은 이미 `doc["kind"]`를 머리 이름으로 쓴다 — 엔진 수정 없음.
 

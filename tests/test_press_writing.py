@@ -80,6 +80,11 @@ def test_writing_guide_other_types_unchanged():
     assert "[보도자료 작성 방법" not in SV.get_writing_guide("official")["guide"]
     a = SV.get_writing_guide("auto")
     assert "[보도자료 작성 방법" in a["guide"] and a["example_press_release"] == EX[MSIT]["structure"]
+    # auto는 명세대로 구조 예시 하나만: 예시 묶음은 include_examples를 켜도 넣지 않는다.
+    assert "examples_press_release" not in a
+    assert SV.get_writing_guide("auto", include_examples=True) == a
+    for doc_type in ("report", "official"):
+        assert SV.get_writing_guide(doc_type, include_examples=True) == SV.get_writing_guide(doc_type)
     assert not hasattr(SV, "EXAMPLE_PRESS")
     assert "“" in SV.writing_guide_prompt("press_release")
 
