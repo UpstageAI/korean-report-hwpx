@@ -323,9 +323,10 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
 
 @_tool()
 @letter_forms.snapshot
-def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard") -> dict:
+def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard", include_examples: bool = False) -> dict:
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
-    보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 기관별 가상 예시를 함께 준다.
+    보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 구조 예시 하나를 함께 준다.
+    include_examples=True면 사실 메모와 구조가 짝을 이룬 가상 예시 묶음(examples_press_release)도 준다(doc_type='press_release'일 때만).
     doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
     회의록은 doc_type='minutes' 또는 '회의록'을 지정한다.
     법정 서식(별표 4)은 doc_type='annex4'로 선택한다.
@@ -342,7 +343,8 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     if t in ("press_release", "auto"):
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])
         out["example_press_release"] = ex["structure"]
-        out["examples_press_release"] = PRESS_GUIDE["examples"]
+        if include_examples and t == "press_release":
+            out["examples_press_release"] = PRESS_GUIDE["examples"]
         out["press_writing"] = {"steps": PRESS_GUIDE["steps"], "facts_template": PRESS_GUIDE["facts_template"],
                                  "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
                                  "types_order": PRESS_GUIDE["types_order"]}

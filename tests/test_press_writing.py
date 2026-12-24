@@ -62,7 +62,14 @@ def test_writing_guide_press_has_content_method():
     pw = g["press_writing"]
     assert set(pw) >= {"steps", "facts_template", "facts_fields", "kinds", "types_order"}
     assert set(pw["kinds"]) == {"보도자료", "보도참고자료", "설명자료", "해명자료"}
-    assert [e["ministry"] for e in g["examples_press_release"]] == [MSIT, MOIS]
+    # 예시 묶음은 요청할 때만: 기본 응답에는 구조 예시 하나와 사실 메모 양식·칸 설명이 남는다.
+    assert "examples_press_release" not in g
+    full = SV.get_writing_guide("press_release", MOIS, include_examples=True)
+    assert [e["ministry"] for e in full["examples_press_release"]] == [MSIT, MOIS]
+    assert {k: v for k, v in full.items() if k != "examples_press_release"} == g
+    assert set(pw["facts_template"]) == set(pw["facts_fields"]) >= set(EX[MOIS]["facts"]) | set(EX[MSIT]["facts"])
+    size = lambda value: len(json.dumps(value, ensure_ascii=False))
+    assert size(full) - size(g) > 3000
     assert g["example_press_release"] == EX[MOIS]["structure"]
     assert SV.get_writing_guide("press_release", "국토교통부")["example_press_release"] == EX[MSIT]["structure"]
     assert "kind" in g["schema"]["press_release"]
@@ -73,6 +80,11 @@ def test_writing_guide_other_types_unchanged():
     assert "[보도자료 작성 방법" not in SV.get_writing_guide("official")["guide"]
     a = SV.get_writing_guide("auto")
     assert "[보도자료 작성 방법" in a["guide"] and a["example_press_release"] == EX[MSIT]["structure"]
+    # auto는 명세대로 구조 예시 하나만: 예시 묶음은 include_examples를 켜도 넣지 않는다.
+    assert "examples_press_release" not in a
+    assert SV.get_writing_guide("auto", include_examples=True) == a
+    for doc_type in ("report", "official"):
+        assert SV.get_writing_guide(doc_type, include_examples=True) == SV.get_writing_guide(doc_type)
     assert not hasattr(SV, "EXAMPLE_PRESS")
     assert "“" in SV.writing_guide_prompt("press_release")
 

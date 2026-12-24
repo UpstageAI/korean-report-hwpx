@@ -1,0 +1,1 @@
+보도자료 작성 안내(`get_writing_guide(doc_type="press_release")`)의 기본 응답에서 사실 메모·구조 예시 묶음(`examples_press_release`)을 빼 응답이 약 3,600자 짧아졌습니다. 구조 예시 하나(`example_press_release`)와 사실 메모 양식·칸 설명은 그대로이고, 묶음이 필요하면 `include_examples=True`로 받습니다. `doc_type="auto"` 응답에도 섞여 나오던 예시 묶음은 명세대로 빠집니다(구조 예시 하나는 그대로).
