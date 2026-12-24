@@ -505,12 +505,18 @@ class OfficialComposer(Composer):
         names = [drafter.get("name", "") or ""] + [r.get("name", "") or "" for r in reviewers] + [approver.get("name", "") or ""]
         if self.CIVIL_REPLY and not reviewers:
             names.insert(1, "")
+        # 전결·대결 표시와 서명 날짜(시행규칙 제7조①~④): 결재한 사람의 서명란 위 줄에 적는다.
+        marks = [""] * (len(titles) - 1) + [approval_mark(approver)]
+        absent = approval.get("absent_approver") or {}
+        if absent.get("title"):
+            # 위임전결 사항을 대결: 전결권자 서명란에는 "전결"만, 대결한 사람 서명란에 "대결"과 서명(제7조③)
+            titles.insert(-1, absent["title"]); names.insert(-1, ""); marks.insert(-1, ap.get("decision_values", ["전결"])[0])
         k = len(titles)
         approval_pt = float(ap.get("pt", 11.0))
         font_widths = C.WIDTHS.get(ap.get("font", "맑은 고딕")) or C.WIDTHS["바탕"]
         labels = [f"{t}  {n}".strip() for t, n in zip(titles, names)]
-        needs = [C.F.width(label, approval_pt, 0, 100, font_widths) + 2 * X.CELL_MARGIN
-                 for label in labels]
+        needs = [max(C.F.width(text, approval_pt, 0, 100, font_widths) for text in pair) + 2 * X.CELL_MARGIN
+                 for pair in zip(labels, marks)]
         if sum(needs) <= W:
             widths = [int(need + (W - sum(needs)) / k) for need in needs]
         else:
@@ -524,7 +530,12 @@ class OfficialComposer(Composer):
         bar_h = int(2.2 * C.HU_MM)
         rows.append(self.cell(0, r, W, bar_h, self.p(self.para_pr("LEFT", 100), [(self.char("바탕", 2.0), "")]), self.border_sides((), fill="#BFBFBF"), colspan=k, margin=X.NO_MARGIN)); H += bar_h; r += 1
         # 기안자·검토자·결재권자: 직위 (서명은 성명이 있으면 뒤에)
-        rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
+        if any(marks):
+            h2 = 2 * h1 - 200
+            rows.append("".join(self.cell(i, r, width, h2, para(mark, cpa) + para(label, cpa), none)
+                                for i, (width, label, mark) in enumerate(zip(widths, labels, marks)))); H += h2; r += 1
+        else:
+            rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
         coords = approval.get("coordinators", [])
         coord_titles = [c.get("title", "") for c in coords]
         if self.CIVIL_REPLY:
@@ -582,6 +593,12 @@ def _정규화날짜(s):
     if m:
         return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}."
     return s
+
+
+def approval_mark(approver):
+    """결재권자 서명란 위 줄: "전결"|"대결" 표시와 서명 날짜(시행규칙 제7조①②③). 둘 다 없으면 빈 문자열."""
+    approver = approver or {}
+    return "  ".join(filter(None, (str(approver.get("decision") or "").strip(), _정규화날짜(str(approver.get("date") or "")))))
 
 
 def civil_reply_footer(doc_no, contact, labels=None):
