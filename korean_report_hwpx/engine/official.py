@@ -424,6 +424,9 @@ class OfficialComposer(Composer):
         cp = self.ch({"font": snd.get("font"), "pt": sender_pt, "bold": False})
         pp = self.para_pr("CENTER", 100, prev=before, keep=True)
         mark = "" if self.CIVIL_REPLY else (self.doc.get("seal_omission") or "")
+        if internal_without_sender(self.doc) and not self.CIVIL_REPLY:
+            # 발신할 필요가 없는 내부결재문서: 발신 명의를 표시하지 않는다(영 제13조③)
+            return [self._결문표(approval, doc_no, contact, "", 0)]
         if mark:
             sender_xml, name_height = self._생략표시(pp, cp, sender, sender_pt, mark)
             sender_paras.append(sender_xml)
@@ -542,8 +545,10 @@ class OfficialComposer(Composer):
         widths[-1] += W - sum(widths)
         h1 = int(float(fl.get("pt", 11.0)) * X.PT * 1.5) + 200
         # 발신명의·수신자 참조까지 같은 표에 넣어 쪽 경계에서 결문과 분리되지 않게 한다.
-        rows = [self.cell(0, 0, W, sender_height, sender_paras, none, colspan=k, margin=X.NO_MARGIN)]
-        H, r = sender_height, 1
+        rows, H, r = [], 0, 0
+        if sender_paras:
+            rows.append(self.cell(0, 0, W, sender_height, sender_paras, none, colspan=k, margin=X.NO_MARGIN))
+            H, r = sender_height, 1
         # 회색 구분선(서식의 굵은 회색 띠)
         bar_h = int(2.2 * C.HU_MM)
         rows.append(self.cell(0, r, W, bar_h, self.p(self.para_pr("LEFT", 100), [(self.char("바탕", 2.0), "")]), self.border_sides((), fill="#BFBFBF"), colspan=k, margin=X.NO_MARGIN)); H += bar_h; r += 1
@@ -652,6 +657,11 @@ def blank_below_body(doc):
     r, c = cells[written[-1] + 1]
     rows[r][c] = text
     return body
+
+
+def internal_without_sender(doc):
+    """수신란이 "내부결재"(시행규칙 제4조②2호가목)이고 sender를 비운 문서 — 발신 명의를 표시하지 않는다(영 제13조③)."""
+    return str(doc.get("to") or "").strip() == "내부결재" and not str(doc.get("sender") or "").strip()
 
 
 def approval_mark(approver):

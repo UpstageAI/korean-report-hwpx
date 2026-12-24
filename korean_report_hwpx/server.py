@@ -232,7 +232,7 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   "끝."은 쓰지 않는다(시행규칙 제4조⑤2호). 빈 행 없이 마지막 행의 뒤쪽 칸만 빈 표는 그 table 블록에 blank_below: true일 때만
   넣는다(비고처럼 원래 비는 칸일 수 있음). blank_below: false면 넣지 않는다. "이하 빈칸"은 직접 적지 않아도 된다(적어도 한 곳으로 정리).
 - recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
-- sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨.
+- sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨. to가 "내부결재"면 비운다 — 발신하지 않는 내부결재문서는 발신 명의를 표시하지 않는다(영 제13조③).
 - seal_omission(선택): "관인생략" | "서명생략". 발신 명의 오른쪽에 가로 3㎝·세로 1㎝ 상자로 표시(시행규칙 제11조④·별표 1).
   일일명령 등 단순 업무처리 지시, 행정기관 간 단순한 자료요구·업무연락·통보 문서에만 쓴다. "서명생략"은 보조기관·보좌기관 상호 간 문서만.
   그 밖의 시행문은 비워 둔다 — 시행문은 따로 서식이 없고 결재가 끝난 기안문(결재란 포함)에 관인을 찍은 것이다(시행규칙 제9조①).
@@ -921,7 +921,7 @@ def _validate_official(structure, required=True):
     s = structure or {}
     # 필수 키
     for key in (("org", "to", "title", "sender", "approval") if required else ()):
-        if not s.get(key):
+        if not s.get(key) and not (key == "sender" and O.internal_without_sender(s)):
             raise ValueError(f"기안문 필수 필드 누락: {key}")
     # to 허용값
     to = s.get("to") or ""
@@ -940,6 +940,8 @@ def _validate_official(structure, required=True):
     seal_values = O._common().get("seal_omission", {}).get("values", [])
     if seal not in (None, "") and seal not in seal_values:
         raise ValueError(f"seal_omission은 {'|'.join(repr(v) for v in seal_values)}만 허용(시행규칙 제11조④): {seal}")
+    if seal and O.internal_without_sender(s):
+        raise ValueError("seal_omission은 발신 명의가 있는 문서에만 쓴다 — 내부결재문서는 발신 명의를 표시하지 않음(영 제13조③)")
     appr = s.get("approval") or {}
     _validate_approval(appr, required=required)
     coords = appr.get("coordinators") or []
@@ -1866,6 +1868,8 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             txt = b.get("text", "")
             if O._check_amount_needed(txt):
                 w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
+        if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
+            w.append("내부결재문서는 발신 명의를 표시하지 않음(영 제13조③) — 발신하지 않는 문서면 sender를 비우세요")
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
     if t == "press_release":
         s["kind"] = s.get("kind") or "보도자료"
