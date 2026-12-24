@@ -91,3 +91,86 @@ def test_readme_tool_tables_match_registered_tools():
         lines = (root / filename).read_text(encoding="utf-8").splitlines()
         documented = {line.split("`")[1] for line in lines if line.startswith("| `") and line.split("`")[1] in expected}
         assert documented == expected
+
+
+# ── 5번(중요 문서 쪽번호)·9번(관인생략·서명생략 표시): 생성기가 넣은 표시를 읽어 판정 ──
+
+def _rule(path, number):
+    return server.check_official_format(str(path))["규칙별 결과"][number - 1]
+
+
+def _official(tmp_path, name="doc.hwpx", **extra):
+    return Path(server.build_document({**SAMPLE_OFFICIAL, **extra}, "official", out_path=str(tmp_path / name))["hwpx"])
+
+
+def test_total_page_number_form_is_read(tmp_path):
+    row = _rule(_official(tmp_path, page_number_format="total"), 5)
+    assert row["판정"] == "맞음"
+    assert row["잰 값"] == {"꼴": "전체 쪽수-일련번호", "구분 글자": ["-"], "자동 번호": True}
+
+
+def test_serial_page_number_stays_unmeasured_but_reports_form(tmp_path):
+    row = _rule(_official(tmp_path), 5)
+    assert row["판정"] == "잴 수 없음" and row["잰 값"] == {"꼴": "일련번호"}
+    assert "중요 문서" in row["비고"]
+
+
+def test_total_page_number_with_wrong_separator_fails(tmp_path):
+    source = _official(tmp_path, page_number_format="total")
+    wrong = tmp_path / "wrong-separator.hwpx"
+
+    def change(root):
+        footer = root.find(f".//{HP}footer")
+        footer.find(f".//{HP}t").text = "/"
+
+    _rewrite_section(source, wrong, change)
+    row = _rule(wrong, 5)
+    assert row["판정"] == "틀림" and row["잰 값"]["구분 글자"] == ["/"]
+
+
+def test_typed_page_number_cannot_be_measured(tmp_path):
+    source = _official(tmp_path, page_number_format="total")
+    typed = tmp_path / "typed.hwpx"
+
+    def change(root):
+        run = root.find(f".//{HP}footer//{HP}run")
+        for ctrl in run.findall(f"{HP}ctrl"):
+            run.remove(ctrl)
+        run.find(f"{HP}t").text = "4-1"
+
+    _rewrite_section(source, typed, change)
+    row = _rule(typed, 5)
+    assert row["판정"] == "잴 수 없음" and row["잰 값"] == {"꼴": "글자로 적은 번호", "적힌 값": ["4-1"]}
+
+
+@pytest.mark.parametrize("extra", [
+    {"seal_omission": "관인생략"},
+    {"seal_omission": "서명생략"},
+    {"seal_omission": "관인생략", "sender_acting": {"type": "직무대리", "title": "차관", "name": "김가상"}},
+])
+def test_seal_omission_mark_is_measured(tmp_path, extra):
+    row = _rule(_official(tmp_path, **extra), 9)
+    assert row["판정"] == "맞음", row
+    (reading,) = row["잰 값"]
+    assert reading["표시"] == extra["seal_omission"] and reading["발신 명의 오른쪽"] is True
+    assert abs(reading["가로㎜"] - 30) <= 0.5 and abs(reading["세로㎜"] - 10) <= 0.5
+
+
+def test_seal_omission_mark_with_wrong_size_fails(tmp_path):
+    source = _official(tmp_path, seal_omission="관인생략")
+    wrong = tmp_path / "wrong-box.hwpx"
+
+    def change(root):
+        for cell in root.iter(f"{HP}tc"):
+            if "".join(_text(p) for p in cell.iter(f"{HP}p")).strip() == "관인생략":
+                cell.find(f"{HP}cellSz").set("height", "5000")
+
+    _rewrite_section(source, wrong, change)
+    row = _rule(wrong, 9)
+    assert row["판정"] == "틀림" and row["잰 값"][0]["세로㎜"] > 10.5
+
+
+def test_seal_rule_unchanged_without_mark(tmp_path):
+    row = _rule(_official(tmp_path), 9)
+    assert row["판정"] == "잴 수 없음" and row["잰 값"] is None
+    assert row["기준값"].startswith("발신명의 마지막 글자와 인영 중심")
