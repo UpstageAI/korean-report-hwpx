@@ -1749,7 +1749,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
                    style: str = "standard", export_markdown: bool = False, report_kind: str = "standard",
                    target_pages: int = 0) -> dict:
     """보고서·보도자료(보도참고·설명·해명자료 포함)·기안문을 기관 서식 HWPX(한글 파일)로 만든다.
-    구조 JSON을 기관 서식 HWPX로 만든다(외부 전송 없음, 모두 로컬). 구조는 get_writing_guide 규칙대로 사용자 AI가 작성한다.
+    구조 JSON은 get_writing_guide 규칙대로 작성한다(외부 전송 없음, 모두 로컬).
     structure는 JSON 문자열로 줘도 된다.
     doc_type='report': {title, date, dept, body, appendix} — ministry를 비우면 공통 서식(기관명 칸 비움).
     doc_type='press_release': {release, distribute, title, subtitles, body, appendix, contact} — ministry 필수.
@@ -1760,18 +1760,18 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
       body: [{type: l1~l6|table|lines, text|rows|lines}] (문자열 목록 아님, 번호는 서버가 붙임), attachments: [str],
       approval: {drafter: {title, name, mark:'★'|'⊙'|''}, reviewers: [{title, name, opinion:bool}], approver: {title, name}, coordinators: [{title}]},
       doc_no: {issue, issue_date, receive, receive_date}, contact: {zip, address, homepage, phone, fax, email, disclosure:'공개'|'부분공개'|'비공개'}. 예시는 get_writing_guide(doc_type='official').example_official.
-    입력은 정규화(text 앞 기호·대시·공백 제거)하고, 고칠 점을 warnings로 돌려준다 — 있으면 구조를 고쳐 다시 호출한다.
+    text 앞 기호·대시·공백은 서버가 지운다. warnings가 있으면 구조를 고쳐 다시 호출한다.
     ministry 인자로 check_structure에 기관을 넘겨 보도자료 작성 점검(E1~E18)을 수행한다.
-    out_path: 저장 폴더 안의 경로(선택, 상대 경로는 저장 폴더 기준). 폴더면 그 안에 기본 파일 이름으로 저장, 확장자 없는 이름이면 .hwpx를 붙인다.
+    out_path: 저장 폴더 안의 경로(선택). 폴더면 기본 파일 이름으로 저장, 확장자가 없으면 .hwpx를 붙인다.
     logo_path: 기관 로고 그림(선택). slogan_path: 보도자료 슬로건 그림(선택).
     placeholder_contact: 보도자료 담당자가 없으면 '○○과 / 김○○ / 044-000-0000' 자리표시로 채움.
     polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
-    style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용).
+    style: 'standard'(기본) | 'simplified'(간소화 — 항목·표 제목 자동 번호, 제목 상자·표 머리 음영 없음, 서술식 허용).
     structure.outline_numbering: true이면 보고서·기안문 본문 l1~l6에 편집 가능한 한글 개요 번호 적용(1., 가., 1), 가), (1), (가)).
-    export_markdown: True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트).
-    report_kind: 'standard'(기본, 기존 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식, 표 머리 음영 없음/회색, 기관 규칙에 지정된 경우 □ 글꼴 HY헤드라인M).
+    export_markdown: True이면 같은 구조의 .md를 HWPX 옆에 저장(GFM 표, 병합 없음).
+    report_kind: 'standard'(기본) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명").
     내부결재 보고서의 선택 입력 structure.approval은 {drafter: {title, name}, reviewers: [{title, name}], approver: {title, name}}.
-    기안자와 결재권자를 입력하고 검토자는 생략하거나 여러 명을 적을 수 있다. 제목·작성일 바로 아래 오른쪽에 직위 행과 서명 행을 두며, name을 생략하면 서명 칸을 비운다.
+    기안자·결재권자는 필수, 검토자는 0명 이상. name을 생략하면 서명 칸을 비운다.
     결재란 배치는 기관 서식에 따라 다를 수 있음 — 원문 확인 전 기본 배치.
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
