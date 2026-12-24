@@ -13,6 +13,7 @@ ATTACHMENT = re.compile(r"붙임(?=\s|[:：]|$)[:：]?\s*")
 ITEM = re.compile(r"([0-9]+)\.\s*")
 QUANTITY = re.compile(r".*?[^\s\d]\s*[1-9][0-9]*\s*[^\W\d_]+\.?")
 END = re.compile(r"(?:^|\s)끝\.?\s*$")
+OPINION = re.compile(r"\(본문\s*내용에 대한 의견 있음\)")  # 본문 끝 표시 다음에 적는 다른 의견의 머리 줄(영 제9조③④)
 SPACES = {HP + "tab": "\t", HP + "nbSpace": " ", HP + "fwSpace": "　", HP + "lineBreak": "\n"}
 
 
@@ -171,7 +172,13 @@ def _official_body(document):
             if not any(re.match(r"(?:전화번호|공개\s*구분)(?:\s|[:：]|$)", line) for line in lines):
                 continue
         if any(re.match(r"시행(?:\s|[:：]|$)", line) for line in lines):
-            return paragraphs[title + 1:index]
+            body = paragraphs[title + 1:index]
+            # "끝" 표시 뒤에 오는 다른 의견은 본문·붙임·끝 표시 점검에서 뺀다(끝 표시 앞의 같은 글은 본문이다).
+            for i, paragraph in enumerate(body):
+                if i and OPINION.fullmatch(paragraph.text.strip()) and any(
+                        END.search(line) or "이하 빈칸" in line for p in body[:i] for line in p.text.split("\n")):
+                    return body[:i]
+            return body
     return None
 
 

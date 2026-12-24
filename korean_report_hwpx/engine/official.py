@@ -128,6 +128,9 @@ class OfficialComposer(Composer):
                         out[i] = out[i][:k] + X.escape(gap + txt, quote=True) + out[i][k:]
                         break
 
+        # ── 다른 의견(영 제9조③④): 본문의 마지막에 표시. 시행문에는 싣지 않는다 ──
+        out.extend(self._다른의견())
+
         # ── 결문 ──
         out.append(self._빈줄(12.0))
         out.extend(self._결문())
@@ -405,6 +408,18 @@ class OfficialComposer(Composer):
             pp = self.para_pr("JUSTIFY", line)
             return [self.p(pp, [(cp, f"{gap}{txt}")])]
 
+    # ── 다른 의견 ──
+
+    def _다른의견(self):
+        lines = opinion_lines(self.doc, self.R.get("opinions", {}))
+        if not lines or self.CIVIL_REPLY:
+            return []
+        pt = float(self._body.get("pt", 15.0))
+        font = self._body.get("font", "휴먼명조")
+        pp = self.para_pr("JUSTIFY", int(self._body.get("line", 160)), left=int(pt * X.PT))
+        cp = self.char(font, pt)
+        return [self._빈줄(pt)] + [self.p(pp, [(cp, line)]) if line else self._빈줄(pt / 2) for line in lines]
+
     # ── 결문 ──
 
     def _결문(self):
@@ -584,7 +599,8 @@ class OfficialComposer(Composer):
             titles[-1] = titles[-1] or "결재권자"
             if not reviewers:
                 titles.insert(1, "검토자")
-        names = [drafter.get("name", "") or ""] + [r.get("name", "") or "" for r in reviewers] + [approver.get("name", "") or ""]
+        # 검토를 생략한 검토자의 서명란에는 출장 등 사유를 적는다(영 제9조①, 시행규칙 제6조④)
+        names = [drafter.get("name", "") or ""] + [reviewer_sign(r) for r in reviewers] + [approver.get("name", "") or ""]
         if self.CIVIL_REPLY and not reviewers:
             names.insert(1, "")
         # 전결·대결 표시와 서명 날짜(시행규칙 제7조①~④): 결재한 사람의 서명란 위 줄에 적는다.
@@ -631,7 +647,7 @@ class OfficialComposer(Composer):
         else:
             rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
         coords = approval.get("coordinators", [])
-        coord_titles = [c.get("title", "") for c in coords]
+        coord_titles = [f"{c.get('title', '')}{opinion}" if c.get("opinion") and c.get("title") and not self.CIVIL_REPLY else c.get("title", "") for c in coords]
         if self.CIVIL_REPLY:
             coord_titles = [title.strip() for title in coord_titles if title and title.strip()]
         txt = f"{ap.get('coordinator_label', '협조자')}{ap.get('label_gap', '  ')}{' / '.join(coord_titles)}" if coord_titles else ap.get("coordinator_label", "협조자")
@@ -733,6 +749,27 @@ def blank_below_body(doc):
 def internal_without_sender(doc):
     """수신란이 "내부결재"(시행규칙 제4조②2호가목)이고 sender를 비운 문서 — 발신 명의를 표시하지 않는다(영 제13조③)."""
     return str(doc.get("to") or "").strip() == "내부결재" and not str(doc.get("sender") or "").strip()
+
+
+def reviewer_sign(reviewer):
+    """검토자 서명란: 성명, 검토를 생략했으면 그 사유("출장" 등 — 영 제9조①)."""
+    name = str(reviewer.get("name") or "")
+    return name if name.strip() else str(reviewer.get("absent_reason") or "").strip() or name
+
+
+def opinion_lines(doc, rule=None):
+    """본문의 마지막에 적는 다른 의견 줄(영 제9조③④, 편람 '다른 의견의 표시' 예시): 의견마다 머리 줄, "1. 의견 내용",
+    "2. 의견을 낸 사람의 소속·직위·성명". 시행문(as_dispatch)에는 그 내용을 표시하지 않으므로 빈 목록."""
+    rule = rule if rule is not None else _common().get("opinions", {})
+    opinions = doc.get("opinions") or []
+    if not opinions or doc.get("as_dispatch") is True:
+        return []
+    lines = []
+    for opinion in opinions:
+        if lines:
+            lines.append("")
+        lines += [rule.get("heading", "(본문내용에 대한 의견 있음)"), f"1. {opinion['text'].strip()}", f"2. {opinion['by'].strip()}"]
+    return lines
 
 
 def sender_acting(doc):

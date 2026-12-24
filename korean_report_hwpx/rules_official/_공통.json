@@ -10,6 +10,7 @@
   "sender_acting": {"values": ["권한대행", "직무대리"], "without_title": ["직무대리"], "line": 130, "gap_mm": 5, "slack_mm": 1, "blank_name_chars": 3, "min_ratio": 60, "basis": "시행규칙 제10조(직위를 적는 두 줄 표시), 제11조③(보조기관·보좌기관 직무대리)"},
   "recipients": {"label": "수신자", "label_gap": "  ", "sep": ", "},
   "approval_table": {"font": "맑은 고딕", "pt": 11.0, "title_row_fill": null, "sign_row_height_mm": 12.0, "opinion_text": "(의견 있음)", "coordinator_label": "협조자", "label_gap": "  ", "decision_values": ["전결", "대결"], "min_ratio": 70, "decision_basis": "시행규칙 제7조①~④"},
+  "opinions": {"heading": "(본문내용에 대한 의견 있음)", "basis": "영 제9조③④, 시행규칙 제6조③④, 행정업무운영 편람 '다른 의견의 표시'(시행문에는 그 내용을 표시하지 않는다)"},
   "footer_lines": {"font": "맑은 고딕", "pt": 11.0, "line": 150,
     "issue": "시행", "receive": "접수", "zip": "우", "phone": "전화번호", "fax": "팩스번호", "sep": "  /  ",
     "disclosure_values": ["공개", "부분공개", "비공개"],
