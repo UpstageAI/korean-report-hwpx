@@ -144,3 +144,39 @@ def test_format_check_end_marker_ignores_opinion_block(tmp_path):
         plain, with_opinion = rows(_doc(**extra), "a.hwpx"), rows(_doc(opinions=OPINIONS, **extra), "b.hwpx")
         assert with_opinion[7] == plain[7] and with_opinion[8] == plain[8]
         assert with_opinion[8][0] != "틀림"
+
+
+# ── 검토에서 나온 경계 ──
+
+@pytest.mark.parametrize("value", [1, 0, "true"])
+def test_as_dispatch_must_be_boolean(value):
+    with pytest.raises(ValueError, match="as_dispatch"):
+        server.check({**copy.deepcopy(SAMPLE_OFFICIAL), "as_dispatch": value}, "official")
+
+
+def test_coordinator_opinion_must_be_boolean():
+    doc = copy.deepcopy(SAMPLE_OFFICIAL)
+    doc["approval"]["coordinators"] = [{"title": "정보공개정책과장", "opinion": "false"}]
+    with pytest.raises(ValueError, match="coordinators"):
+        server.check(doc, "official")
+
+
+def test_blank_name_still_shows_absent_reason():
+    assert official.reviewer_sign({"title": "과장", "name": "  ", "absent_reason": "출장"}) == "출장"
+    assert official.reviewer_sign({"title": "과장", "name": "김가상"}) == "김가상"
+    assert official.reviewer_sign({"title": "과장"}) == ""
+
+
+def test_untitled_coordinator_gets_no_opinion_mark_in_either_output(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path))
+    doc = copy.deepcopy(SAMPLE_OFFICIAL)
+    for reviewer in doc["approval"]["reviewers"]:
+        reviewer.pop("opinion", None)
+    doc["approval"]["coordinators"] = [{"title": "", "opinion": True}]
+    doc["opinions"] = [{"text": "기간을 줄일 필요", "by": "디지털정부국장 김가상"}]
+    result = server.build_document(doc, "official", out_path=str(tmp_path / "a.hwpx"), export_markdown=True)
+    import zipfile
+    xml = zipfile.ZipFile(result["hwpx"]).read("Contents/section0.xml").decode("utf-8")
+    md = open(result["md"], encoding="utf-8").read()
+    assert "(의견 있음)" not in xml and "(의견 있음)" not in md
+    assert any("의견 있음" in w for w in result["warnings"])

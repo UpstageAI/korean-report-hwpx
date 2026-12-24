@@ -173,9 +173,12 @@ def _official_body(document):
                 continue
         if any(re.match(r"시행(?:\s|[:：]|$)", line) for line in lines):
             body = paragraphs[title + 1:index]
-            # 다른 의견은 "끝" 표시 뒤에 오므로 본문·붙임·끝 표시 점검에서는 뺀다.
-            opinion = next((i for i, p in enumerate(body) if OPINION.fullmatch(p.text.strip())), len(body))
-            return body[:opinion]
+            # "끝" 표시 뒤에 오는 다른 의견은 본문·붙임·끝 표시 점검에서 뺀다(끝 표시 앞의 같은 글은 본문이다).
+            for i, paragraph in enumerate(body):
+                if i and OPINION.fullmatch(paragraph.text.strip()) and any(
+                        END.search(line) or "이하 빈칸" in line for p in body[:i] for line in p.text.split("\n")):
+                    return body[:i]
+            return body
     return None
 
 

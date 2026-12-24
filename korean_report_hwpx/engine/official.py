@@ -647,7 +647,7 @@ class OfficialComposer(Composer):
         else:
             rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
         coords = approval.get("coordinators", [])
-        coord_titles = [f"{c.get('title', '')}{opinion if c.get('opinion') and c.get('title') and not self.CIVIL_REPLY else ''}" for c in coords]
+        coord_titles = [f"{c.get('title', '')}{opinion}" if c.get("opinion") and c.get("title") and not self.CIVIL_REPLY else c.get("title", "") for c in coords]
         if self.CIVIL_REPLY:
             coord_titles = [title.strip() for title in coord_titles if title and title.strip()]
         txt = f"{ap.get('coordinator_label', '협조자')}{ap.get('label_gap', '  ')}{' / '.join(coord_titles)}" if coord_titles else ap.get("coordinator_label", "협조자")
@@ -753,7 +753,8 @@ def internal_without_sender(doc):
 
 def reviewer_sign(reviewer):
     """검토자 서명란: 성명, 검토를 생략했으면 그 사유("출장" 등 — 영 제9조①)."""
-    return str(reviewer.get("name") or "") or str(reviewer.get("absent_reason") or "").strip()
+    name = str(reviewer.get("name") or "")
+    return name if name.strip() else str(reviewer.get("absent_reason") or "").strip() or name
 
 
 def opinion_lines(doc, rule=None):

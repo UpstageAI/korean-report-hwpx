@@ -932,8 +932,11 @@ def _validate_review_marks(s):
             raise ValueError(f"기안문 approval.reviewers[{i}].absent_reason은 검토를 생략한 사유 문자열이어야 함(예: '출장' — 영 제9조①)")
         if str(role.get("name") or "").strip() or role.get("opinion"):
             raise ValueError(f"기안문 approval.reviewers[{i}]: absent_reason은 검토를 생략한 검토자에게만 쓴다 — name·opinion과 함께 쓸 수 없음(영 제9조①)")
-    if s.get("as_dispatch") not in (None, True, False):
+    if s.get("as_dispatch") is not None and not isinstance(s["as_dispatch"], bool):
         raise ValueError("기안문 as_dispatch는 true 또는 false여야 함")
+    for i, role in enumerate(appr.get("coordinators") or []):
+        if isinstance(role, dict) and role.get("opinion") is not None and not isinstance(role["opinion"], bool):
+            raise ValueError(f"기안문 approval.coordinators[{i}].opinion은 true 또는 false여야 함")
     opinions = s.get("opinions")
     if opinions in (None, "", []):
         return
@@ -1918,7 +1921,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             if O._check_amount_needed(txt):
                 w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
         marked = [r for r in (s.get("approval") or {}).get("reviewers") or [] if r.get("opinion")] + \
-                 [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion")]
+                 [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion") and c.get("title")]
         if s.get("opinions") and not marked:
             w.append("다른 의견을 적었으면 그 검토자·협조자에 opinion: true로 \"(의견 있음)\"을 표시(시행규칙 제6조③)")
         if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
@@ -2176,7 +2179,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         coords = appr.get("coordinators", [])
         if coords:
             md_lines.append("협조자  " + " / ".join(
-                f"{c.get('title', '')}{opinion_text if c.get('opinion') and doc_type == 'official' else ''}" for c in coords))
+                f"{c.get('title', '')}{opinion_text if c.get('opinion') and c.get('title') and doc_type == 'official' else ''}" for c in coords))
         # 시행/접수
         dn = s.get("doc_no") or {}
         contact = s.get("contact", {}) or {}
