@@ -142,47 +142,55 @@ def check_electronic_page_numbers(document):
                    note="입력 누락: 영 제19조 적용 여부 / 측정 자료 없음: 출력된 번호 좌표")
 
 
-def _footer_number_forms(document):
-    """꼬리말 문단별 쪽번호 꼴: ("전체-일련", 구분 글자) | ("글자", 적힌 글) — 자동 번호 칸과 글자를 적힌 순서대로 읽는다."""
+def _footer_number_forms(root):
+    """한 구역의 꼬리말 문단별 쪽번호 꼴: ("전체-일련", 구분 글자) | ("글자", 적힌 글) | ("그 밖의 자동 번호", 종류)."""
     forms = []
-    for name, root in document.sections:
-        for footer in root.iter(HP + "footer"):
-            for paragraph in footer.iter(HP + "p"):
-                tokens = []
-                for run in paragraph.findall(HP + "run"):
-                    for node in run:
-                        if node.tag == HP + "ctrl":
-                            tokens += [("번호", auto.get("numType")) for auto in node.findall(HP + "autoNum")]
-                        elif node.tag == HP + "t" and "".join(node.itertext()):
-                            tokens.append(("글자", "".join(node.itertext())))
-                kinds = [value for kind, value in tokens if kind == "번호"]
-                text = "".join(value for kind, value in tokens if kind == "글자").strip()
-                if kinds == ["TOTAL_PAGE", "PAGE"] and [kind for kind, _ in tokens] == ["번호", "글자", "번호"]:
-                    forms.append(("전체-일련", text, name))
-                elif not kinds and text:
-                    forms.append(("글자", text, name))
-                elif kinds:
-                    forms.append(("그 밖의 자동 번호", "·".join(k or "" for k in kinds), name))
+    for footer in root.iter(HP + "footer"):
+        for paragraph in footer.iter(HP + "p"):
+            tokens = []                      # 자동 번호 칸과 글자를 적힌 순서대로
+            for run in paragraph.findall(HP + "run"):
+                for node in run:
+                    if node.tag == HP + "ctrl":
+                        tokens += [("번호", auto.get("numType") or "") for auto in node.findall(HP + "autoNum")]
+                    elif node.tag == HP + "t":
+                        tokens.append(("글자", "".join(node.itertext())))
+            numbers = [i for i, (kind, _) in enumerate(tokens) if kind == "번호"]
+            text = lambda part: "".join(value for kind, value in part if kind == "글자").strip()
+            if not numbers:
+                if text(tokens):
+                    forms.append(("글자", text(tokens)))
+            elif [tokens[i][1] for i in numbers] == ["TOTAL_PAGE", "PAGE"] and not text(tokens[:numbers[0]]) and not text(tokens[numbers[1]:]):
+                forms.append(("전체-일련", text(tokens[numbers[0]:numbers[1]])))
+            else:
+                forms.append(("그 밖의 자동 번호", "·".join(tokens[i][1] for i in numbers)))
     return forms
 
 
 def check_important_page_numbers(document):
     name = "중요 문서 쪽번호"
     standard = "전체 쪽수-일련번호. 실제 총 쪽수와 순번에 정확히 일치"
-    forms = _footer_number_forms(document)
+    by_section = [(where, _footer_number_forms(root),
+                   any(control.get("pos") not in (None, "", "NONE") for control in root.iter(HP + "pageNum")))
+                  for where, root in document.sections]
+    forms = [form for _, section_forms, _ in by_section for form in section_forms]
     total = [form for form in forms if form[0] == "전체-일련"]
-    if total and len(total) == len(forms):
-        separators = sorted({separator for _, separator, _ in total})
-        valid = separators == ["-"]
-        return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호", "구분 글자": separators, "자동 번호": True},
-                       status="맞음" if valid else "틀림", location=[where for _, _, where in total],
-                       note="전체 쪽수와 쪽 번호가 자동 번호 칸이라 실제 쪽수·순번과 일치" if valid
-                       else "전체 쪽수와 일련번호는 붙임표(-)로 잇는다(시행규칙 제18조제1호)")
-    typed = [text for kind, text, _ in forms if kind == "글자" and re.fullmatch(r"\d+\s*-\s*\d+", text)]
+    serial = any(positioned for _, _, positioned in by_section)
+    if total:
+        separators = sorted({separator for _, separator in total})
+        locations = [where for where, section_forms, _ in by_section if section_forms]
+        if separators != ["-"]:
+            return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호", "구분 글자": separators, "자동 번호": True},
+                           status="틀림", location=locations, note="전체 쪽수와 일련번호는 붙임표(-)로 잇는다(시행규칙 제18조제1호)")
+        # 모든 구역이 같은 꼴이고 다른 쪽번호가 섞이지 않았을 때만 맞음.
+        if len(total) == len(forms) and not serial and all(section_forms for _, section_forms, _ in by_section):
+            return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호", "구분 글자": separators, "자동 번호": True},
+                           status="맞음", location=locations, note="전체 쪽수와 쪽 번호가 자동 번호 칸이라 실제 쪽수·순번과 일치")
+        return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호와 다른 쪽번호가 섞임"}, location=locations,
+                       note="측정 자료 없음: 구역·꼬리말마다 쪽번호 꼴이 달라 한 가지로 판정할 수 없음")
+    typed = [text for kind, text in forms if kind == "글자" and re.fullmatch(r"\d+\s*-\s*\d+", text)]
     if typed:
         return _result(5, name, standard, measured={"꼴": "글자로 적은 번호", "적힌 값": typed},
                        note="측정 자료 없음: 자동 번호가 아니라 실제 총 쪽수·순번과 대조할 수 없음")
-    serial = any(control.get("pos") for _, root in document.sections for control in root.iter(HP + "pageNum"))
     if serial and not forms:
         return _result(5, name, standard, measured={"꼴": "일련번호"},
                        note="입력 누락: 중요 문서 해당 여부 — 중요 문서라면 전체 쪽수-일련번호로 표시(시행규칙 제18조제1호)")
@@ -361,24 +369,36 @@ def _deep_text(cell):
     return "".join(_text(p) for p in cell.iter(HP + "p")).strip()
 
 
+def _column(cell):
+    address = cell.find(HP + "cellAddr")
+    return _integer(address.get("colAddr")) if address is not None else None
+
+
 def _seal_omission_marks(document):
-    """관인생략·서명생략 표시 칸: (표시, 가로㎜, 세로㎜, 같은 줄 왼쪽에 글이 있는지, 위치)."""
+    """관인생략·서명생략 표시 칸: (표시, 가로㎜, 세로㎜, 왼쪽에 발신 명의 글이 있는지, 위치). 본문 안의 표는 보지 않는다."""
     to_mm = lambda value: None if value is None else round(value * 25.4 / 7200, 2)
+    body = {id(paragraph) for paragraph in _official_body(document) or []}
     marks = {}
     for paragraph in document.paragraphs:
-        for row in paragraph.element.iter(HP + "tr"):
-            cells = row.findall(HP + "tc")
-            for index, cell in enumerate(cells):
-                text = _deep_text(cell)
-                if text not in SEAL_OMISSION:
-                    continue
-                # 상자는 표시 글자만 든 가장 안쪽 칸이다(바깥 칸 안에 작은 표로 든 경우 포함).
-                box = [c for c in cell.iter(HP + "tc") if _deep_text(c) == text][-1]
-                size = box.find(HP + "cellSz")
-                width, height = (_integer(size.get(key)) if size is not None else None for key in ("width", "height"))
-                right_of_text = any(_deep_text(c) for c in cells[:index])
-                previous = marks.get(id(box))
-                marks[id(box)] = (text, to_mm(width), to_mm(height), right_of_text or bool(previous and previous[3]), paragraph.location)
+        if id(paragraph) in body:
+            continue
+        for table in paragraph.element.iter(HP + "tbl"):
+            rows = [row.findall(HP + "tc") for row in table.findall(HP + "tr")]
+            for cells in rows:
+                for index, cell in enumerate(cells):
+                    text = _deep_text(cell)
+                    if text not in SEAL_OMISSION:
+                        continue
+                    # 상자는 표시 글자만 든 가장 안쪽 칸이다(바깥 칸 안에 작은 표로 든 경우 포함).
+                    box = [c for c in cell.iter(HP + "tc") if _deep_text(c) == text][-1]
+                    size = box.find(HP + "cellSz")
+                    width, height = (_integer(size.get(key)) if size is not None else None for key in ("width", "height"))
+                    column = _column(cell)
+                    # 같은 줄의 앞 칸, 또는 세로로 합쳐져 다른 줄에 적힌 왼쪽 칸에 글이 있어야 발신 명의의 오른쪽이다.
+                    left = any(_deep_text(c) for c in cells[:index]) or (column is not None and any(
+                        _deep_text(c) and _column(c) is not None and _column(c) < column for other in rows if other is not cells for c in other))
+                    previous = marks.get(id(box))
+                    marks[id(box)] = (text, to_mm(width), to_mm(height), left or bool(previous and previous[3]), paragraph.location)
     return list(marks.values())
 
 

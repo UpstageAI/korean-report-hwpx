@@ -174,3 +174,46 @@ def test_seal_rule_unchanged_without_mark(tmp_path):
     row = _rule(_official(tmp_path), 9)
     assert row["판정"] == "잴 수 없음" and row["잰 값"] is None
     assert row["기준값"].startswith("발신명의 마지막 글자와 인영 중심")
+
+
+def test_total_page_number_without_separator_fails(tmp_path):
+    source = _official(tmp_path, page_number_format="total")
+    wrong = tmp_path / "no-separator.hwpx"
+    _rewrite_section(source, wrong, lambda root: setattr(root.find(f".//{HP}footer//{HP}t"), "text", ""))
+    row = _rule(wrong, 5)
+    assert row["판정"] == "틀림" and row["잰 값"]["구분 글자"] == [""]
+
+
+def test_total_page_number_mixed_with_serial_is_not_judged_correct(tmp_path):
+    source = _official(tmp_path, page_number_format="total")
+    mixed = tmp_path / "mixed.hwpx"
+
+    def change(root):
+        run = root.find(f".//{HP}run")
+        ctrl = ET.SubElement(run, f"{HP}ctrl")
+        ET.SubElement(ctrl, f"{HP}pageNum", {"pos": "BOTTOM_CENTER", "formatType": "DIGIT", "sideChar": ""})
+
+    _rewrite_section(source, mixed, change)
+    assert _rule(mixed, 5)["판정"] == "잴 수 없음"
+
+
+def test_hidden_page_number_is_not_reported_as_serial(tmp_path):
+    source = _official(tmp_path)
+    hidden = tmp_path / "hidden.hwpx"
+
+    def change(root):
+        for control in root.iter(f"{HP}pageNum"):
+            control.set("pos", "NONE")
+
+    _rewrite_section(source, hidden, change)
+    row = _rule(hidden, 5)
+    assert row["판정"] == "잴 수 없음" and row["잰 값"] is None
+
+
+def test_seal_words_inside_body_table_are_ignored(tmp_path):
+    body = [*SAMPLE_OFFICIAL["body"][:-1],
+            {"type": "table", "rows": [["구분", "표시"], ["단순 업무연락", "관인생략"]]}]
+    plain = _rule(_official(tmp_path, "plain.hwpx", body=body), 9)
+    assert plain["판정"] == "잴 수 없음" and plain["잰 값"] is None
+    marked = _rule(_official(tmp_path, "marked.hwpx", body=body, seal_omission="관인생략"), 9)
+    assert marked["판정"] == "맞음" and len(marked["잰 값"]) == 1
