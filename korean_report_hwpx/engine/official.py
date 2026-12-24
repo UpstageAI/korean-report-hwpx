@@ -42,7 +42,9 @@ class OfficialComposer(Composer):
 
     def __init__(self, org, doc, logo_path=None):
         self.org = org
-        self.doc = doc
+        body = blank_below_body(doc)
+        self.blank_below = body is not None     # 표 중간까지만 작성: "이하 빈칸"을 넣고 "끝"은 쓰지 않는다(제4조⑤2호)
+        self.doc = {**doc, "body": body} if self.blank_below else doc
         self.logo_path = logo_path
         self.R = _common()          # rules_official/_공통.json
         self.L = {"page": B.page_settings("")}   # A4 페이지 정보 (blank.page_settings default)
@@ -112,7 +114,7 @@ class OfficialComposer(Composer):
         # - 붙임이 없고 본문이 text로 끝나면: 별도 "끝." 줄 (또는 마지막 text 줄에 붙일 수도 있으나,
         #   현재 구조상 별도 줄로 처리)
         body_ended_table = self._본문끝사항(body_out) if not atts else False
-        if not 끝표시_포함:
+        if not 끝표시_포함 and not self.blank_below:
             if self.CIVIL_REPLY and not any(body_out):
                 out.extend(self._끝표시(False, False))
             elif body_ended_table:
@@ -603,6 +605,47 @@ def _정규화날짜(s):
     if m:
         return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}."
     return s
+
+
+def blank_below_body(doc):
+    """본문이 표로 끝나고 그 표가 중간까지만 작성됐으면, 마지막으로 작성된 칸의 다음 칸에 "이하 빈칸"을 넣은
+    body 사본을 돌려준다(시행규칙 제4조⑤2호 — 이때 "끝" 표시는 하지 않는다). 해당 없으면 None.
+    붙임이 있으면 끝 표시는 붙임 뒤에 오므로 해당 없음. 칸 순서는 format_check의 점검과 같이 행 → 열.
+    자동으로 넣는 것은 마지막으로 작성된 행 아래에 통째로 빈 행이 남은 경우다. 빈 행 없이 마지막 행의 뒤쪽 칸만
+    빈 경우(비고 칸 등)는 적을 내용이 없는 칸인지 알 수 없으므로 표 블록에 blank_below=True일 때만 넣는다.
+    blank_below=False면 손대지 않는다. 원고에 이미 적힌 "이하 빈칸"은 지우고 규정 위치 한 곳에만 다시 적는다."""
+    text = (_common().get("end_mark") or {}).get("blank_below", "이하 빈칸")
+    if doc.get("attachments"):
+        return None
+    body = copy.deepcopy(doc.get("body") or [])
+    block, blocks = None, body
+    while blocks:                       # 마지막 블록(하위 body가 있으면 그 안의 마지막)
+        block = blocks[-1]
+        blocks = block.get("body") if isinstance(block, dict) else None
+    if not isinstance(block, dict) or block.get("type") != "table" or block.get("blank_below") is False:
+        return None
+    rows = block.get("rows") or []
+    if not rows or not all(isinstance(row, list) for row in rows):
+        return None
+    ncol = max(len(row) for row in rows)
+    if not ncol:
+        return None
+    for row in rows:
+        row.extend([""] * (ncol - len(row)))
+    cells = [(r, c) for r in range(len(rows)) for c in range(ncol)]
+    value = lambda pos: str(rows[pos[0]][pos[1]] if rows[pos[0]][pos[1]] is not None else "").strip()
+    marked = [pos for pos in cells if value(pos) == text]
+    for r, c in marked:
+        rows[r][c] = ""
+    written = [i for i, pos in enumerate(cells) if value(pos)]
+    if not written or written[-1] == len(cells) - 1:
+        return None
+    empty_row_left = cells[written[-1]][0] < len(rows) - 1
+    if not (empty_row_left or marked or block.get("blank_below") is True):
+        return None
+    r, c = cells[written[-1] + 1]
+    rows[r][c] = text
+    return body
 
 
 def approval_mark(approver):
