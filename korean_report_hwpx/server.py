@@ -926,12 +926,12 @@ def _validate_sender_acting(s):
     rule = O._common().get("sender_acting", {})
     values = rule.get("values", [])
     shape = "sender_acting 형태: {type: " + "|".join(repr(v) for v in values) + ", title: 대행하는 사람의 직위, name: 성명(선택)}"
-    if not isinstance(acting, dict) or any(not isinstance(acting.get(k, ""), str) for k in ("type", "title", "name")):
+    if not isinstance(acting, dict) or any(not isinstance(acting.get(k) or "", str) for k in ("type", "title", "name")):
         raise ValueError(f"기안문 sender_acting은 객체여야 함 — {shape}")
-    kind = acting.get("type", "").strip()
+    kind = (acting.get("type") or "").strip()
     if kind not in values:
         raise ValueError(f"기안문 sender_acting.type은 {'|'.join(repr(v) for v in values)}만 허용(시행규칙 제10조): {kind} — {shape}")
-    if not acting.get("title", "").strip() and kind not in rule.get("without_title", []):
+    if not (acting.get("title") or "").strip() and kind not in rule.get("without_title", []):
         raise ValueError("기안문 sender_acting.title 누락 — 권한대행은 대행하는 사람의 직위를 적어야 함(시행규칙 제10조). "
                          "title 없이 쓰는 것은 보조기관·보좌기관의 '직무대리'뿐(제11조③)")
     if not str(s.get("sender") or "").strip():

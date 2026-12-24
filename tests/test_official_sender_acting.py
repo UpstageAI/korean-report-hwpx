@@ -24,12 +24,32 @@ def _doc(**extra):
     return doc
 
 
+def _table_at(xml, start):
+    """start에서 시작하는 표 전체(안에 든 표 포함)."""
+    depth, pos = 0, start
+    for m in re.finditer(r"<hp:tbl\b|</hp:tbl>", xml[start:]):
+        depth += 1 if m.group(0) != "</hp:tbl>" else -1
+        if depth == 0:
+            return xml[start:start + m.end()]
+    raise AssertionError("표가 닫히지 않음")
+
+
 def _acting_table(xml, word):
-    tables = re.findall(r"<hp:tbl\b(?:(?!<hp:tbl\b).)*?</hp:tbl>", xml, re.S)
-    table = next(t for t in tables if word in t)
-    cells = re.findall(r"<hp:tc\b.*?</hp:tc>", table, re.S)
-    texts = [[re.sub(r"<[^>]+>", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", c, re.S)] for c in cells]
-    widths = [int(w) for w in re.findall(r'<hp:cellSz width="(\d+)"', table)]
+    """권한대행·직무대리 명의가 든 표: (표, 칸별 문단 글, 칸 폭). 상자처럼 칸 안에 든 표는 그 칸의 글로 센다."""
+    table = _table_at(xml, xml.rindex("<hp:tbl", 0, xml.index(word)))
+    row = table[table.index("<hp:tr>"):table.rindex("</hp:tr>")]
+    cells, depth, start = [], 0, 0
+    for m in re.finditer(r"<hp:tc\b|</hp:tc>", row):
+        if m.group(0) != "</hp:tc>":
+            if depth == 0:
+                start = m.start()
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                cells.append(row[start:m.end()])
+    texts = [[t for t in (re.sub(r"<[^>]+>", "", p) for p in re.findall(r"<hp:p\b.*?</hp:p>", c, re.S)) if t] or [""] for c in cells]
+    widths = [int(re.findall(r'<hp:cellSz width="(\d+)"', c)[-1]) for c in cells]
     return table, texts, widths
 
 
@@ -75,6 +95,30 @@ def test_seal_omission_box_stays_rightmost(tmp_path):
     assert abs(widths[-1] - 30 * official.C.HU_MM) <= 1
     assert sum(widths) == int(re.search(r'<hp:sz width="(\d+)"', table).group(1))
     assert xml.index("행정안전부장관 직무대리") < xml.index("김가상") < xml.index("관인생략")
+
+
+def test_seal_omission_box_keeps_annex_size(tmp_path):
+    """두 줄 명의 옆에서도 상자는 별표 1의 가로 3㎝·세로 1㎝ 그대로다."""
+    xml = _section(tmp_path, _doc(sender_acting={"type": "직무대리", "title": "차관", "name": "김가상"}, seal_omission="서명생략"))
+    cell = re.search(r"<hp:tc\b(?:(?!<hp:tc\b).)*?서명생략.*?</hp:tc>", xml, re.S).group(0)
+    width, height = map(int, re.search(r'<hp:cellSz width="(\d+)" height="(\d+)"', cell).groups())
+    assert abs(width - 30 * official.C.HU_MM) <= 1 and abs(height - 10 * official.C.HU_MM) <= 1
+
+
+@pytest.mark.parametrize("name", ["", "김가상", "가" * 60])
+@pytest.mark.parametrize("mark", ["", "관인생략"])
+def test_cell_widths_stay_positive_for_long_inputs(tmp_path, name, mark):
+    doc = _doc(sender="가" * 40 + "위원회위원장", sender_acting={"type": "권한대행", "title": "부위원장", "name": name}, seal_omission=mark)
+    table, _, widths = _acting_table(_section(tmp_path, doc), "권한대행")
+    assert all(w > 0 for w in widths)
+    assert sum(widths) == int(re.search(r'<hp:sz width="(\d+)"', table).group(1))
+
+
+def test_null_optional_fields_are_accepted(tmp_path):
+    doc = _doc(sender_acting={"type": "권한대행", "title": "부군수", "name": None})
+    server.check(doc, "official")
+    assert "권한대행" in _section(tmp_path, doc)
+    server.check(_doc(sender="정보공개과장", sender_acting={"type": "직무대리", "title": None, "name": None}), "official")
 
 
 def test_long_sender_shrinks_instead_of_overflowing(tmp_path):

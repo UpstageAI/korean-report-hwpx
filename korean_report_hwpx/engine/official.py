@@ -514,39 +514,45 @@ class OfficialComposer(Composer):
             signer = int(C.F.width(name, sender_pt, 0, ratio, widths)) + slack if name else int(blank)
             return block, signer
 
+        room = W - side
         ratio = 100
         block_w, name_w = measure(ratio)
-        room = W - side
-        if block_w + gap + name_w > room:
+        while block_w + gap + name_w > room and ratio > int(rule.get("min_ratio", 60)):
             # 명의가 길어 한 줄에 안 들어가면 줄을 나누는 대신 장평을 줄인다.
-            ratio = max(int(rule.get("min_ratio", 60)), int(100 * (room - gap - 2 * slack) / (block_w + name_w)))
+            ratio = max(int(rule.get("min_ratio", 60)), ratio - 5)
             block_w, name_w = measure(ratio)
-            block_w = min(block_w, room - gap - name_w)
+        if block_w + gap + name_w > room:
+            # 가장 좁은 장평으로도 넘치면 남는 폭을 나눠 쓴다(칸 폭은 늘 0보다 크다).
+            name_w = min(name_w, (room - gap) // 2)
+            block_w = room - gap - name_w
         group = block_w + gap + name_w
         left = side if group <= W - 2 * side else 0          # 상자가 있어도 명의는 본문 폭 가운데
         pad = max(0, (W - left - side - group) // 2)
         cp = self.char(font, sender_pt, ratio=ratio)
         none = self.border_sides(())
-        line_h = int(sender_pt * X.PT * 1.3)
-        height = 2 * line_h
-        spread, center = self.para_pr("DISTRIBUTE", 100), self.para_pr("CENTER", 100)
+        line = int(rule.get("line", 130))
+        height = 2 * int(sender_pt * X.PT * line / 100)
+        spread, center = self.para_pr("DISTRIBUTE", line), self.para_pr("CENTER", 100)
         text = lambda para, value: self.p(para, [(cp, value)])
+        from .compose import _rid
         cols = []
         if left + pad:
-            cols.append((left + pad, text(center, ""), none))
-        cols += [(block_w, text(spread, first) + text(spread, acting["title"]), none), (gap, text(center, ""), none)]
+            cols.append((left + pad, text(center, "")))
+        cols += [(block_w, text(spread, first) + text(spread, acting["title"])), (gap, text(center, "")), (name_w, text(center, name))]
         rest = W - left - pad - group - side
-        cols.append((name_w, text(center, name), none))
         if not mark and rest:
-            cols.append((rest, text(center, ""), none))
+            cols.append((rest, text(center, "")))
         if mark:
+            # 상자는 별표 1의 크기(가로 3㎝·세로 1㎝) 그대로: 두 줄 높이의 칸 안에 작은 표로 넣는다.
             box_w = int(float(seal.get("width_mm", 30)) * C.HU_MM)
-            height = max(height, int(float(seal.get("height_mm", 10)) * C.HU_MM))
+            box_h = int(float(seal.get("height_mm", 10)) * C.HU_MM)
+            height = max(height, box_h)
             mark_cp = self.char(seal.get("font", "맑은 고딕"), float(seal.get("pt", 11.0)))
-            cols += [(rest + side - box_w, text(center, ""), none),
-                     (box_w, self.p(center, [(mark_cp, mark)]), self.border_sides(X.SIDES, width=seal.get("border", "0.12 mm")))]
-        cells = "".join(self.cell(i, 0, w, height, paras, bf, margin=X.NO_MARGIN) for i, (w, paras, bf) in enumerate(cols))
-        from .compose import _rid
+            box_bf = self.border_sides(X.SIDES, width=seal.get("border", "0.12 mm"))
+            box_cell = self.cell(0, 0, box_w, box_h, self.p(center, [(mark_cp, mark)]), box_bf, margin=X.NO_MARGIN)
+            box = X.tbl_xml(_rid(), box_bf, 1, 1, box_w, box_h, f"<hp:tr>{box_cell}</hp:tr>", page_break="NONE", in_margin=X.NO_MARGIN)
+            cols += [(rest + side - box_w, text(center, "")), (box_w, X.para_xml(center, X.run_xml(mark_cp, f"{box}<hp:t/>")))]
+        cells = "".join(self.cell(i, 0, w, height, paras, none, margin=X.NO_MARGIN) for i, (w, paras) in enumerate(cols))
         tbl = X.tbl_xml(_rid(), none, 1, len(cols), W, height, f"<hp:tr>{cells}</hp:tr>",
                         page_break="NONE", in_margin=X.NO_MARGIN)
         return X.para_xml(pp, X.run_xml(cp, f"{tbl}<hp:t/>")), height
