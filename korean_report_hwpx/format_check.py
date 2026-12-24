@@ -146,6 +146,9 @@ def _footer_number_forms(root):
     """한 구역의 꼬리말 문단별 쪽번호 꼴: ("전체-일련", 구분 글자) | ("글자", 적힌 글) | ("그 밖의 자동 번호", 종류)."""
     forms = []
     for footer in root.iter(HP + "footer"):
+        if footer.get("applyPageType") not in (None, "BOTH"):
+            forms.append(("홀짝 쪽 전용 꼬리말", footer.get("applyPageType")))      # 한쪽에만 있을 수 있어 한 가지로 판정하지 않는다
+            continue
         for paragraph in footer.iter(HP + "p"):
             tokens = []                      # 자동 번호 칸과 글자를 적힌 순서대로
             for run in paragraph.findall(HP + "run"):
@@ -369,9 +372,13 @@ def _deep_text(cell):
     return "".join(_text(p) for p in cell.iter(HP + "p")).strip()
 
 
-def _column(cell):
-    address = cell.find(HP + "cellAddr")
-    return _integer(address.get("colAddr")) if address is not None else None
+def _cell_place(cell):
+    """칸의 (열, 첫 행, 끝 행 다음) — 주소가 없으면 None."""
+    address, span = cell.find(HP + "cellAddr"), cell.find(HP + "cellSpan")
+    column, row = (_integer(address.get(key)) for key in ("colAddr", "rowAddr")) if address is not None else (None, None)
+    if column is None or row is None:
+        return None
+    return column, row, row + max(1, (_integer(span.get("rowSpan")) if span is not None else None) or 1)
 
 
 def _seal_omission_marks(document):
@@ -393,10 +400,12 @@ def _seal_omission_marks(document):
                     box = [c for c in cell.iter(HP + "tc") if _deep_text(c) == text][-1]
                     size = box.find(HP + "cellSz")
                     width, height = (_integer(size.get(key)) if size is not None else None for key in ("width", "height"))
-                    column = _column(cell)
-                    # 같은 줄의 앞 칸, 또는 세로로 합쳐져 다른 줄에 적힌 왼쪽 칸에 글이 있어야 발신 명의의 오른쪽이다.
-                    left = any(_deep_text(c) for c in cells[:index]) or (column is not None and any(
-                        _deep_text(c) and _column(c) is not None and _column(c) < column for other in rows if other is not cells for c in other))
+                    place = _cell_place(cell)
+                    # 같은 줄의 앞 칸, 또는 세로로 합쳐져 이 칸과 같은 줄에 걸친 왼쪽 칸에 글이 있어야 발신 명의의 오른쪽이다.
+                    left = any(_deep_text(c) for c in cells[:index]) or (place is not None and any(
+                        _deep_text(c) and (other := _cell_place(c)) is not None
+                        and other[0] < place[0] and other[1] < place[2] and place[1] < other[2]
+                        for row in rows if row is not cells for c in row))
                     previous = marks.get(id(box))
                     marks[id(box)] = (text, to_mm(width), to_mm(height), left or bool(previous and previous[3]), paragraph.location)
     return list(marks.values())

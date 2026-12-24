@@ -217,3 +217,34 @@ def test_seal_words_inside_body_table_are_ignored(tmp_path):
     assert plain["판정"] == "잴 수 없음" and plain["잰 값"] is None
     marked = _rule(_official(tmp_path, "marked.hwpx", body=body, seal_omission="관인생략"), 9)
     assert marked["판정"] == "맞음" and len(marked["잰 값"]) == 1
+
+
+def test_odd_only_total_footer_is_not_judged_correct(tmp_path):
+    source = _official(tmp_path, page_number_format="total")
+    odd = tmp_path / "odd.hwpx"
+    _rewrite_section(source, odd, lambda root: root.find(f".//{HP}footer").set("applyPageType", "ODD"))
+    assert _rule(odd, 5)["판정"] == "잴 수 없음"
+
+
+def test_seal_mark_below_text_is_not_right_of_sender(tmp_path):
+    """다른 줄의 왼쪽 칸에만 글이 있으면(세로로 합쳐지지 않았으면) 발신 명의 오른쪽이 아니다."""
+    source = _official(tmp_path, seal_omission="관인생략")
+    moved = tmp_path / "moved.hwpx"
+
+    def change(root):
+        for table in root.iter(f"{HP}tbl"):
+            for row in table.findall(f"{HP}tr"):
+                cells = row.findall(f"{HP}tc")
+                texts = ["".join(_text(p) for p in c.iter(f"{HP}p")).strip() for c in cells]
+                if "관인생략" in texts and any(t and t != "관인생략" for t in texts):
+                    extra = ET.SubElement(table, f"{HP}tr")
+                    for cell in cells:
+                        if "".join(_text(p) for p in cell.iter(f"{HP}p")).strip() == "관인생략":
+                            row.remove(cell)
+                            cell.find(f"{HP}cellAddr").set("rowAddr", "1")
+                            extra.append(cell)
+                    return
+
+    _rewrite_section(source, moved, change)
+    row = _rule(moved, 9)
+    assert row["판정"] == "틀림" and row["잰 값"][0]["발신 명의 오른쪽"] is False
