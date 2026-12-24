@@ -242,7 +242,10 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
 - approval(결재란, 필수): drafter({title, name, mark:"★"|"⊙"|""}), reviewers([{title, name, opinion:bool}]),
   approver({title, name}), coordinators([{title}]). mark "★"=발의자, "⊙"=보고자(제6조①).
   결재란 표: 첫 행에 "{mark}{title}{(의견 있음)}" 순서로 기안자·검토자·결재권자, 둘째 행은 서명 칸(name이 있으면 성명, 없으면 비움).
-  그 아래 "협조자  {직위들}"(있을 때).
+  그 아래 "협조자  {직위들}"(있을 때). 다른 의견이 있는 협조자도 opinion: true면 "(의견 있음)"(시행규칙 제6조③).
+  검토를 생략한 검토자는 name 대신 absent_reason("출장" 등)을 넣으면 서명란에 그 사유를 적는다(영 제9조①).
+- opinions(선택): [{text: 의견 내용, by: "소속 직위 성명"}]. 검토·협조에서 나온 다른 의견을 본문 끝 표시 다음에 적는다(영 제9조③④).
+  as_dispatch: true(시행문으로 만들 때)면 의견 내용은 싣지 않는다 — 결재·업무 참고용이라 시행문에는 표시하지 않음(행정업무운영 편람).
   approver에 decision("전결"|"대결")·date(서명 날짜)를 넣으면 그 서명란 위 줄에 "전결  2026. 10. 14."처럼 적는다(시행규칙 제7조①②③).
   전결·대결이면 approver는 실제로 결재한 사람이고, 서명도 '전결' 표시도 하지 않는 사람(기관장 등)의 칸은 만들지 않는다(제7조④).
   위임전결 사항을 대결하면 approver.decision="대결"에 approval.absent_approver({title}: 전결권자 직위)를 더한다 —
@@ -918,6 +921,27 @@ def _valid_disclosure(value):
     return any(re.fullmatch(re.escape(base) + reason.get("pattern", ""), value) for base in reason.get("applies_to", []))
 
 
+def _validate_review_marks(s):
+    """검토 생략 사유(영 제9조①)와 다른 의견(영 제9조③④, 시행규칙 제6조③) 입력 검증."""
+    appr = s.get("approval") or {}
+    for i, role in enumerate(appr.get("reviewers") or []):
+        reason = role.get("absent_reason")
+        if reason in (None, ""):
+            continue
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"기안문 approval.reviewers[{i}].absent_reason은 검토를 생략한 사유 문자열이어야 함(예: '출장' — 영 제9조①)")
+        if str(role.get("name") or "").strip() or role.get("opinion"):
+            raise ValueError(f"기안문 approval.reviewers[{i}]: absent_reason은 검토를 생략한 검토자에게만 쓴다 — name·opinion과 함께 쓸 수 없음(영 제9조①)")
+    if s.get("as_dispatch") not in (None, True, False):
+        raise ValueError("기안문 as_dispatch는 true 또는 false여야 함")
+    opinions = s.get("opinions")
+    if opinions in (None, "", []):
+        return
+    if not isinstance(opinions, list) or not all(
+            isinstance(o, dict) and all(isinstance(o.get(k), str) and o[k].strip() for k in ("text", "by")) for o in opinions):
+        raise ValueError("기안문 opinions는 [{text: 의견 내용, by: 의견을 낸 사람의 소속·직위·성명}] 목록이어야 함(영 제9조③④)")
+
+
 def _validate_sender_acting(s):
     """발신 명의의 권한대행·직무대리 표시(시행규칙 제10조, 제11조③) 입력 검증."""
     acting = s.get("sender_acting")
@@ -971,6 +995,7 @@ def _validate_official(structure, required=True):
     coords = appr.get("coordinators") or []
     if not isinstance(coords, list) or not all(isinstance(role, dict) for role in coords):
         raise ValueError(f"기안문 approval.coordinators는 {{title}} 객체의 목록이어야 함(받은 값: {json.dumps(coords, ensure_ascii=False)[:40]}) — {_APPROVAL_SHAPE}")
+    _validate_review_marks(s)
     for key, fields in (("doc_no", "{issue, issue_date, receive, receive_date}"), ("contact", "{zip, address, homepage, phone, fax, email, disclosure}")):
         v = s.get(key)
         if v not in (None, "") and not isinstance(v, dict):
@@ -1892,6 +1917,10 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             txt = b.get("text", "")
             if O._check_amount_needed(txt):
                 w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
+        marked = [r for r in (s.get("approval") or {}).get("reviewers") or [] if r.get("opinion")] + \
+                 [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion")]
+        if s.get("opinions") and not marked:
+            w.append("다른 의견을 적었으면 그 검토자·협조자에 opinion: true로 \"(의견 있음)\"을 표시(시행규칙 제6조③)")
         if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
             w.append("내부결재문서는 발신 명의를 표시하지 않음(영 제13조③) — 발신하지 않는 문서면 sender를 비우세요")
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
@@ -2103,6 +2132,9 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
                 if md_lines[i].strip():
                     md_lines[i] = md_lines[i] + "  끝."
                     break
+        opinions = O.opinion_lines(s) if doc_type == "official" else []
+        if opinions:
+            md_lines.extend(["", *opinions])
         # 결문
         sender = s.get("sender", "")
         if sender:
@@ -2132,7 +2164,7 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         )
         name_line = "  ".join(
             [drafter.get('name', '') or ''] +
-            [r.get('name', '') or '' for r in reviewers] +
+            [O.reviewer_sign(r) for r in reviewers] +
             ([''] if (appr.get('absent_approver') or {}).get('title') else []) +
             [approver.get('name', '') or '']
         )
@@ -2143,7 +2175,8 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         # 협조자
         coords = appr.get("coordinators", [])
         if coords:
-            md_lines.append(f"협조자  {' / '.join(c.get('title', '') for c in coords)}")
+            md_lines.append("협조자  " + " / ".join(
+                f"{c.get('title', '')}{opinion_text if c.get('opinion') and doc_type == 'official' else ''}" for c in coords))
         # 시행/접수
         dn = s.get("doc_no") or {}
         contact = s.get("contact", {}) or {}
