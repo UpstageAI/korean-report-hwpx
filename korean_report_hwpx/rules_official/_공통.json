@@ -6,6 +6,7 @@
   "attachments": {"label": "붙임", "label_gap": "  ", "numbered_from": 2},
   "end_mark": {"text": "끝.", "gap": "  "},
   "sender": {"font": "HY헤드라인M", "pt": 18.0, "align": "CENTER", "before_pt": 20.0, "after_pt": 10.0},
+  "seal_omission": {"values": ["관인생략", "서명생략"], "width_mm": 30, "height_mm": 10, "gap_mm": 3, "below_mm": 1.5, "font": "맑은 고딕", "pt": 11.0, "border": "0.12 mm", "basis": "시행규칙 제11조④·별표 1"},
   "recipients": {"label": "수신자", "label_gap": "  ", "sep": ", "},
   "approval_table": {"font": "맑은 고딕", "pt": 11.0, "title_row_fill": null, "sign_row_height_mm": 12.0, "opinion_text": "(의견 있음)", "coordinator_label": "협조자", "label_gap": "  "},
   "footer_lines": {"font": "맑은 고딕", "pt": 11.0, "line": 150,

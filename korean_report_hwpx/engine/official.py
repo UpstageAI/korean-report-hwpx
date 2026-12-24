@@ -415,8 +415,15 @@ class OfficialComposer(Composer):
         before = int(snd.get("before_pt", 20.0) * X.PT)
         cp = self.ch({"font": snd.get("font"), "pt": sender_pt, "bold": False})
         pp = self.para_pr("CENTER", 100, prev=before, keep=True)
-        sender_paras.append(self.p(pp, [(cp, sender)]))
-        sender_height = before + int(sender_pt * X.PT)
+        mark = "" if self.CIVIL_REPLY else (self.doc.get("seal_omission") or "")
+        if mark:
+            sender_xml, name_height = self._생략표시(pp, cp, sender, sender_pt, mark)
+            sender_paras.append(sender_xml)
+            # 상자 아랫변이 바로 아래 구분선에 붙지 않게 띄운다.
+            sender_height = before + name_height + int(float(self.R.get("seal_omission", {}).get("below_mm", 1.5)) * C.HU_MM)
+        else:
+            sender_paras.append(self.p(pp, [(cp, sender)]))
+            sender_height = before + int(sender_pt * X.PT)
 
         # 2. to가 "수신자 참조"면 수신자란
         if to == "수신자 참조":
@@ -440,6 +447,33 @@ class OfficialComposer(Composer):
             sender_height += line_count * int(pt * X.PT * line / 100)
 
         return [self._결문표(approval, doc_no, contact, "".join(sender_paras), sender_height)]
+
+    def _생략표시(self, pp, cp, sender, sender_pt, mark):
+        """발신 명의 오른쪽의 관인생략·서명생략 표시(시행규칙 제11조④, 별표 1: 가로 3㎝·세로 1㎝ 테두리 상자).
+        발신 명의는 가운데에 그대로 두고, 같은 줄 오른쪽 칸에 상자를 놓는다. 값은 rules_official의 seal_omission."""
+        rule = self.R.get("seal_omission", {})
+        box_w = int(float(rule.get("width_mm", 30)) * C.HU_MM)
+        box_h = int(float(rule.get("height_mm", 10)) * C.HU_MM)
+        gap = int(float(rule.get("gap_mm", 3)) * C.HU_MM)
+        W = int(self.text_w - X.TEXT_PAD)
+        none = self.border_sides(())
+        box = self.border_sides(X.SIDES, width=rule.get("border", "0.12 mm"))
+        mark_cp = self.char(rule.get("font", "맑은 고딕"), float(rule.get("pt", 11.0)))
+        widths = C.WIDTHS.get(self.R.get("sender", {}).get("font")) or C.WIDTHS["바탕"]
+        name_w = C.F.width(sender, sender_pt, 0, 100, widths)
+        side = box_w + gap
+        # 명의가 길어 양쪽에 상자 폭을 둘 수 없으면 왼쪽 빈 칸을 없애고 남는 폭 가운데에 명의를 둔다.
+        left = side if name_w <= W - 2 * side else 0
+        height = max(box_h, int(sender_pt * X.PT * 1.2))
+        center = self.para_pr("CENTER", 100)
+        cols = [(left, "", none, cp)] if left else []
+        cols += [(W - left - side, sender, none, cp), (gap, "", none, cp), (box_w, mark, box, mark_cp)]
+        cells = "".join(self.cell(i, 0, w, height, self.p(center, [(c, text)]), bf, margin=X.NO_MARGIN)
+                        for i, (w, text, bf, c) in enumerate(cols))
+        from .compose import _rid
+        tbl = X.tbl_xml(_rid(), none, 1, len(cols), W, height, f"<hp:tr>{cells}</hp:tr>",
+                        page_break="NONE", in_margin=X.NO_MARGIN)
+        return X.para_xml(pp, X.run_xml(cp, f"{tbl}<hp:t/>")), height
 
     def _가로선(self, width="0.12 mm", height=80):
         """가로선 한 줄(아래 변만 있는 1칸 표). 별지 제1호서식의 두문 아래·결문 아래 선."""
