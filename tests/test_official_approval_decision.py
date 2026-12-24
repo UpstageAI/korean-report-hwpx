@@ -104,3 +104,21 @@ def test_valid_inputs_pass_and_dates_normalized():
 def test_internal_report_approval_not_affected():
     server._validate_approval({"drafter": {"title": "주무관"}, "approver": {"title": "국장", "decision": "아무값"}},
                               required=True, internal_report=True)
+
+
+def test_crowded_row_narrows_glyphs_instead_of_wrapping(tmp_path):
+    doc = _doc({"title": "디지털정부과장", "name": "박○○", "decision": "대결", "date": "2026. 10. 14."},
+               absent_approver={"title": "디지털정부국장"})
+    doc["approval"]["reviewers"].append({"title": "디지털정부혁신실장", "name": "이○○"})
+    xml, cells = _closing_cells(tmp_path, doc)
+    with zipfile.ZipFile(tmp_path / "out.hwpx") as z:
+        header = z.read("Contents/header.xml").decode("utf-8")
+    table = xml[xml.rindex("<hp:tbl"):]
+    cell = re.search(r"<hp:tc\b(?:(?!<hp:tc\b).)*?주무관.*?</hp:tc>", table, re.S).group(0)
+    char = re.findall(r'charPrIDRef="(\d+)"', cell)[-1]
+    ratio = int(re.search(rf'<hh:charPr id="{char}".*?<hh:ratio hangul="(\d+)"', header, re.S).group(1))
+    assert 70 <= ratio < 100
+    # 협조자 줄은 그대로 100%
+    coord = re.search(r"<hp:tc\b(?:(?!<hp:tc\b).)*?협조자.*?</hp:tc>", table, re.S).group(0)
+    char = re.findall(r'charPrIDRef="(\d+)"', coord)[-1]
+    assert int(re.search(rf'<hh:charPr id="{char}".*?<hh:ratio hangul="(\d+)"', header, re.S).group(1)) == 100

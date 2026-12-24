@@ -515,8 +515,18 @@ class OfficialComposer(Composer):
         approval_pt = float(ap.get("pt", 11.0))
         font_widths = C.WIDTHS.get(ap.get("font", "맑은 고딕")) or C.WIDTHS["바탕"]
         labels = [f"{t}  {n}".strip() for t, n in zip(titles, names)]
-        needs = [max(C.F.width(text, approval_pt, 0, 100, font_widths) for text in pair) + 2 * X.CELL_MARGIN
-                 for pair in zip(labels, marks)]
+        # 발의자·보고자 표시(★·⊙)는 한글 한 글자 폭으로 찍히는데 폭 표에는 문장부호 폭으로 잡혀 있어 그 차이를 더한다.
+        wide = lambda text, ratio: sum(text.count(ch) for ch in "★⊙◉") * approval_pt * X.PT * 0.65 * ratio / 100
+        need = lambda ratio: [max(C.F.width(text, approval_pt, 0, ratio, font_widths) + wide(text, ratio) for text in pair)
+                              + 2 * X.CELL_MARGIN for pair in zip(labels, marks)]
+        needs = need(100)
+        cpr = cpa
+        if any(marks) and sum(needs) > W:
+            # 전결·대결 칸이 더해져 한 줄에 다 못 들어가면 줄을 나누는 대신 장평을 줄인다(직위와 표시가 어긋나지 않게).
+            text_w = sum(needs) - 2 * X.CELL_MARGIN * k
+            ratio = max(int(ap.get("min_ratio", 70)), int(97 * (W - 2 * X.CELL_MARGIN * k) / text_w))
+            cpr = self.char(ap.get("font", "맑은 고딕"), approval_pt, ratio=ratio)
+            needs = need(ratio)
         if sum(needs) <= W:
             widths = [int(need + (W - sum(needs)) / k) for need in needs]
         else:
@@ -532,7 +542,7 @@ class OfficialComposer(Composer):
         # 기안자·검토자·결재권자: 직위 (서명은 성명이 있으면 뒤에)
         if any(marks):
             h2 = 2 * h1 - 200
-            rows.append("".join(self.cell(i, r, width, h2, para(mark, cpa) + para(label, cpa), none)
+            rows.append("".join(self.cell(i, r, width, h2, para(mark, cpr) + para(label, cpr), none)
                                 for i, (width, label, mark) in enumerate(zip(widths, labels, marks)))); H += h2; r += 1
         else:
             rows.append("".join(self.cell(i, r, width, h1, para(label, cpa), none) for i, (width, label) in enumerate(zip(widths, labels)))); H += h1; r += 1
