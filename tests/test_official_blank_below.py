@@ -3,6 +3,8 @@ import copy
 import re
 import zipfile
 
+import pytest
+
 from korean_report_hwpx import format_check, server
 from korean_report_hwpx.engine import official
 
@@ -84,9 +86,10 @@ def test_opt_out_keeps_previous_output(tmp_path):
 
 
 def test_short_rows_and_table_not_last(tmp_path):
+    # 마지막으로 작성된 행의 뒤쪽 칸이 비고 그 아래 빈 행이 남은 표: 따로 지정하지 않아도 넣는다.
     doc = _doc([HEAD, FILLED, ["11", "박○○"], []])
-    doc["body"][-1]["blank_below"] = True
     body = _body_xml(_build(tmp_path, doc)[1])
+    assert body.count("이하 빈칸") == 1 and "끝." not in body
     cell = re.search(r"<hp:tc\b(?:(?!<hp:tc\b).)*?이하 빈칸.*?</hp:tc>", body, re.S).group(0)
     assert 'rowAddr="2"' in cell and 'colAddr="2"' in cell
     doc = _doc([HEAD, FILLED, ["", "", "", ""]])
@@ -108,3 +111,44 @@ def test_markdown_matches_hwpx(tmp_path):
     head = md.split("행정안전부장관")[0]
     assert head.count("이하 빈칸") == 1 and "끝." not in head
     assert "제4조⑤2호" in server.OFFICIAL_RULES
+
+
+def _mark_positions(tmp_path, doc):
+    body = _body_xml(_build(tmp_path, doc)[1])
+    cells = re.findall(r"<hp:tc\b(?:(?!<hp:tc\b).)*?이하 빈칸.*?</hp:tc>", body, re.S)
+    found = [(int(re.search(r'rowAddr="(\d+)"', c).group(1)), int(re.search(r'colAddr="(\d+)"', c).group(1))) for c in cells]
+    return found, "끝." in body
+
+
+@pytest.mark.parametrize("rows, expected", [
+    # 비고 칸이 빈 행 아래에 통째로 빈 행: 마지막으로 작성된 칸의 다음 칸
+    ([["구분", "내용", "비고"], ["신청", "신청서 제출", ""], ["", "", ""]], (1, 2)),
+    # 원고에 적힌 위치가 규정 위치와 달라도 한 곳으로 정리
+    ([["구분", "내용", "비고"], ["신청", "신청서 제출", ""], ["이하 빈칸", "", ""]], (1, 2)),
+    ([HEAD, FILLED, ["", "", "", ""], ["이하 빈칸", "", "", ""]], (2, 0)),
+    ([HEAD, FILLED, ["이하 빈칸", "", "", "이하 빈칸"]], (2, 0)),
+    # None·숫자 0 칸: None은 빈 칸, 0은 작성된 칸
+    ([["항목", "수량"], ["접수", 0], [None, None]], (2, 0)),
+    ([["항목", "수량"], ["접수", None], [None, None]], (1, 1)),
+])
+def test_mark_position_edge_cases(tmp_path, rows, expected):
+    found, has_end = _mark_positions(tmp_path, _doc(rows))
+    assert found == [expected] and not has_end
+
+
+def test_numeric_zero_in_last_cell_counts_as_written(tmp_path):
+    found, has_end = _mark_positions(tmp_path, _doc([["항목", "수량"], ["접수", 0]]))
+    assert found == [] and has_end
+
+
+def test_table_nested_in_last_block_body(tmp_path):
+    doc = _doc([HEAD, FILLED])
+    doc["body"] = [{"type": "l1", "text": "합격자 명단", "body": [{"type": "table", "rows": [HEAD, FILLED, ["", "", "", ""]]}]}]
+    found, has_end = _mark_positions(tmp_path, doc)
+    assert found == [(2, 0)] and not has_end
+
+
+def test_empty_rows_do_not_break(tmp_path):
+    for rows in ([[]], [[], []], [["", ""], ["", ""]]):
+        doc = _doc(rows)
+        assert official.blank_below_body(doc) is None
