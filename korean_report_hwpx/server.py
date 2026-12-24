@@ -232,6 +232,8 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   "끝."은 쓰지 않는다(시행규칙 제4조⑤2호). 빈 행 없이 마지막 행의 뒤쪽 칸만 빈 표는 그 table 블록에 blank_below: true일 때만
   넣는다(비고처럼 원래 비는 칸일 수 있음). blank_below: false면 넣지 않는다. "이하 빈칸"은 직접 적지 않아도 된다(적어도 한 곳으로 정리).
 - recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
+  split_by_recipient: true면 수신자마다 그 수신자만 수신란에 적은 시행문을 한 부씩 만든다(결과의 files) —
+  수신자의 개인정보 보호 등으로 수신자 전체를 함께 표시하면 안 될 때(영 제12조②).
 - sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨. to가 "내부결재"면 비운다 — 발신하지 않는 내부결재문서는 발신 명의를 표시하지 않는다(영 제13조③).
 - sender_acting(선택): {type: "권한대행"|"직무대리", title, name}. 기관장의 권한대행·직무대리가 발신하면 첫 줄 "{sender} 권한대행",
   그 아래 대행하는 사람의 직위(title), 오른쪽에 성명(name, 비우면 서명 자리)을 둔다(시행규칙 제10조).
@@ -999,6 +1001,17 @@ def _validate_official(structure, required=True):
     if not isinstance(coords, list) or not all(isinstance(role, dict) for role in coords):
         raise ValueError(f"기안문 approval.coordinators는 {{title}} 객체의 목록이어야 함(받은 값: {json.dumps(coords, ensure_ascii=False)[:40]}) — {_APPROVAL_SHAPE}")
     _validate_review_marks(s)
+    split = s.get("split_by_recipient")
+    if split is not None and not isinstance(split, bool):
+        raise ValueError("기안문 split_by_recipient는 true 또는 false여야 함")
+    if split:
+        recipients = s.get("recipients")
+        if to != "수신자 참조" or not isinstance(recipients, list) or not recipients or not all(isinstance(r, str) and r.strip() for r in recipients):
+            raise ValueError("기안문 split_by_recipient는 to가 '수신자 참조'이고 recipients에 수신자명이 하나 이상 있을 때만 쓴다(영 제12조②)")
+        if len({r.strip() for r in recipients}) != len(recipients):
+            raise ValueError("기안문 split_by_recipient: recipients에 같은 수신자가 두 번 들어 있음")
+        if any(r.strip() in ("수신자 참조", "내부결재") for r in recipients):
+            raise ValueError("기안문 split_by_recipient: recipients에는 실제 수신자명만 적는다('수신자 참조'·'내부결재'는 쓸 수 없음)")
     for key, fields in (("doc_no", "{issue, issue_date, receive, receive_date}"), ("contact", "{zip, address, homepage, phone, fax, email, disclosure}")):
         v = s.get(key)
         if v not in (None, "") and not isinstance(v, dict):
@@ -1903,6 +1916,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
+    source = deepcopy(structure) if structure.get("split_by_recipient") is True else None
     t, s, w = check(structure, doc_type, style, ministry, report_kind)
     if t == A4.DOC_TYPE:
         if polish or logo_path or slogan_path or export_markdown or style != "standard" or report_kind != "standard" or target_pages:
@@ -1936,6 +1950,10 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if t in letter_forms.current() and isinstance(s.get("org"), str):
         filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s["org"]).strip(" .") or org
     dst = _dst(filename_org, s.get("meeting_name") if t == "minutes" else s.get("title"), out_path, t)
+    if t == "official" and s.get("split_by_recipient") is True:
+        # 수신자별 시행문(영 제12조② 단서): 수신자마다 그 수신자만 적힌 문서를 한 부씩 만든다.
+        return _split_by_recipient(source, dst, lambda doc, path: build_document(
+            doc, "official", ministry, path, logo_path, slogan_path, placeholder_contact, polish, style, export_markdown, report_kind, target_pages))
     # table.title/caption 키를 caption 블록으로 변환 (모든 스타일)
     if t != A4.DOC_TYPE:
         s = _convert_table_titles(s)
@@ -2002,6 +2020,20 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if md_path:
         result["md"] = md_path
     return result
+
+
+def _split_by_recipient(structure, dst, build):
+    """수신자별 시행문: 수신란에 그 수신자만 적고 수신자란은 없이, 수신자마다 한 부. 시행문이므로 다른 의견 내용은 싣지 않는다."""
+    files, warnings, first = [], [], None
+    for index, recipient in enumerate(structure["recipients"], 1):
+        doc = {**deepcopy(structure), "to": recipient.strip(), "recipients": [], "split_by_recipient": False, "as_dispatch": True}
+        name = re.sub(r"[^가-힣A-Za-z0-9]+", "_", recipient).strip("_")[:20]
+        result = build(doc, str(dst.with_name(f"{dst.stem}_{index:02d}_{name}{dst.suffix}")))
+        first = first or result
+        files.append({"수신자": recipient.strip(), **{key: result[key] for key in ("hwpx", "md", "download_url") if result.get(key)}})
+        warnings += [w for w in result["warnings"] if w not in warnings]
+    return {**{key: first[key] for key in ("hwpx", "doc_type", "문서종류", "기관", "blanks")}, "warnings": warnings, "files": files,
+            "structure": structure, "안내": f"수신자별 시행문 {len(files)}부를 만들었다(영 제12조②) — files의 수신자별 파일을 각각 전달"}
 
 
 def _http_app(host, allow_hosts, token, public_url=""):
