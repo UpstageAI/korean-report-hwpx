@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+HH = "{http://www.hancom.co.kr/hwpml/2011/head}"
 OPF = "{http://www.idpf.org/2007/opf/}"
 SECTION = re.compile(r"Contents/section([0-9]+)\.xml")
 ATTACHMENT = re.compile(r"붙임(?=\s|[:：]|$)[:：]?\s*")
@@ -29,6 +30,7 @@ class Paragraph:
     location: str
     element: ET.Element
     text: str
+    section: str = ""
 
     @property
     def tables(self):
@@ -40,9 +42,10 @@ class Document:
     title: str
     sections: list
     paragraphs: list
+    header: ET.Element | None = None
 
 
-def _load(source):
+def _load(source, *, with_header=False):
     try:
         with ZipFile(source) as package:
             sections = sorted(
@@ -52,26 +55,34 @@ def _load(source):
             if not sections:
                 raise ValueError("HWPX 본문 구역을 찾을 수 없음")
             metadata = [info for info in package.infolist() if info.filename == "Contents/content.hpf"]
-            entries = sections + metadata
+            headers = [info for info in package.infolist() if with_header and info.filename == "Contents/header.xml"]
+            entries = sections + metadata + headers
+            if len(headers) > 1:
+                raise ValueError("HWPX 머리말 XML이 중복됨")
             if len({info.filename for info in entries}) != len(entries):
                 raise ValueError("HWPX 본문 또는 메타데이터가 중복됨")
             if sum(info.file_size for info in entries) > 32 * 1024 * 1024:
                 raise ValueError("검사할 HWPX XML은 합계 32 MiB 이하여야 함")
 
             def read(info):
-                return ET.fromstring(package.read(info))
+                try:
+                    data = package.read(info)
+                except RuntimeError:  # zipfile raises this for encryption or unavailable compression.
+                    raise ValueError("HWPX XML 항목의 압축 또는 암호화를 읽을 수 없음") from None
+                return ET.fromstring(data)
 
             title = (read(metadata[0]).findtext(f"{OPF}metadata/{OPF}title") or "") if metadata else ""
             roots = [(info.filename, read(info)) for info in sections]
-    except (BadZipFile, ET.ParseError, OSError, RuntimeError, NotImplementedError):
+            header = read(headers[0]) if headers else None
+    except (BadZipFile, ET.ParseError, OSError, NotImplementedError):
         raise ValueError("HWPX 파일 또는 본문 XML을 읽을 수 없음") from None
 
     paragraphs = [
-        Paragraph(f"{name} 문단 {index}", node, _text(node))
+        Paragraph(f"{name} 문단 {index}", node, _text(node), name)
         for name, root in roots
         for index, node in enumerate(root.findall(HP + "p"), 1)
     ]
-    return Document(title.strip(), roots, paragraphs)
+    return Document(title.strip(), roots, paragraphs, header)
 
 
 def _result(number, name, standard, *, measured=None, status="잴 수 없음", location=None, note=None):
@@ -298,13 +309,232 @@ def check_seal(document):
                    note="초안은 해당 없음 / 입력 누락: 발신 단계와 날인 여부 / 측정 자료 없음: 인영·글자 좌표")
 
 
-def check_format(source):
-    """Return the nine rule rows and the number of failed rules."""
-    document = _load(source)
+# 연구관리규정 별지 제5호, 나.(1)(라)·(아). 판본은 국가법령정보센터 첨부 식별자.
+# https://www.law.go.kr/LSW/flDownload.do?bylClsCd=200203&flSeq=140076265
+RESEARCH_REPORT = ("화학물질안전원", "연구과제 보고서", "140076265")
+# 표준 의결서 작성 매뉴얼, 인쇄면 64~65쪽. 판본은 표지의 발간등록번호.
+# https://www.acrc.go.kr/boardDownload.es?bid=23&list_no=11245&seq=1#page=65
+STANDARD_DECISION = ("국민권익위원회", "표준 의결서", "11-1140100-000055-01")
+
+
+def _integer(value):
+    if value is not None and re.fullmatch(r"[0-9]{1,10}", value):
+        return int(value)
+    return None
+
+
+def _verdict(checks):
+    if False in checks:
+        return "틀림"
+    return "맞음" if checks and None not in checks else "잴 수 없음"
+
+
+def _measured_row(number, name, standard, readings, fallback, note=None):
+    # Keep each measurement tied to its paragraph even when a rule has several failures.
+    problems = [r["위치"] for r in readings if r["판정"] != "맞음"]
+    statuses = {r["판정"] for r in readings}
+    status = "틀림" if "틀림" in statuses else "맞음" if statuses == {"맞음"} else "잴 수 없음"
+    return _result(number, name, standard, measured=readings or None, status=status,
+                   location=problems or [r["위치"] for r in readings] or fallback, note=note)
+
+
+class _TextProperties:
+    def __init__(self, header):
+        def properties(group, tag):
+            if header is None:
+                return
+            for element in header.iterfind(f"{HH}refList/{HH}{group}/{HH}{tag}"):
+                if "id" in element.attrib:
+                    yield element
+
+        self.heights = {e.attrib["id"]: _integer(e.get("height")) for e in properties("charProperties", "charPr")}
+        self.spacings = {}
+        for para in properties("paraProperties", "paraPr"):
+            # Producers can write both a compatibility case and a fallback.
+            settings = {(e.get("type"), _integer(e.get("value"))) for e in para.iter(HH + "lineSpacing")}
+            if len(settings) == 1:
+                self.spacings[para.attrib["id"]] = settings.pop()
+
+    def sizes(self, paragraph):
+        sizes = {}
+        for run in paragraph.element.findall(HP + "run"):
+            if not any("".join(t.itertext()).strip() for t in run.findall(HP + "t")):
+                continue
+            height = self.heights.get(run.get("charPrIDRef"))
+            size = height / 100 if height else None
+            sizes[size] = None
+        return list(sizes)
+
+    def spacing(self, paragraph):
+        return self.spacings.get(paragraph.element.get("paraPrIDRef"), (None, None))
+
+
+def _text_rules(props, paragraphs, label, size, line, number, fallback):
+    sizes, spacings = [], []
+    for p in paragraphs:
+        values = props.sizes(p)
+        sizes.append({"위치": p.location, "글자 크기(pt)": values,
+                      "판정": _verdict([None if v is None else v == size for v in values])})
+        if line is not None:
+            kind, value = props.spacing(p)
+            valid = None if kind is None or value is None else (kind, value) == ("PERCENT", line)
+            spacings.append({"위치": p.location, "행간 종류": kind, "값": value, "판정": _verdict([valid])})
+    note = "대상 단락 또는 참조한 글자·문단 설정을 확인할 수 없음"
+    rows = [_measured_row(number, label + " 글자 크기", f"{size}pt", sizes, fallback)]
+    if line is not None:
+        rows.append(_measured_row(number + 1, label + " 행간", f"{line}%", spacings, fallback))
+    for row in rows:
+        if row["판정"] == "잴 수 없음":
+            row["비고"] = note
+    return rows
+
+
+def _compact(text):
+    return "".join(text.split())
+
+
+def _unique_heading(paragraphs, pattern):
+    matches = [i for i, p in enumerate(paragraphs) if re.fullmatch(pattern, _compact(p.text))]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _boundary_start(paragraphs, index, *, lower_bound=0):
+    """Include control-only paragraphs opening the same section/page as the heading."""
+    while index > lower_bound:
+        current, previous = paragraphs[index], paragraphs[index - 1]
+        if (current.section != previous.section or current.element.get("pageBreak", "").strip() in {"1", "true"}
+                or _has_content(previous)):
+            break
+        index -= 1
+    return index
+
+
+def _numbering_row(document, number, label, heading, next_heading, formats):
+    paragraphs = document.paragraphs
+    numerals = "아라비아 숫자" if "DIGIT" in formats else "로마자"
+    standard = f"{numerals}, 구간 시작에서 새 번호, 하단 중앙"
+    note = "XML 설정값. 실제 쪽 경계·번호·배치는 렌더 확인 필요"
+    if heading is None or next_heading is None or heading >= next_heading:
+        return _result(number, label + " 쪽번호", standard, location=label,
+                       note="요약문·서론 경계를 특정할 수 없음 / " + note)
+
+    start = _boundary_start(paragraphs, heading)
+    end = next_heading
+    if next_heading < len(paragraphs):
+        # Controls for the next heading can never take the current heading out of its range.
+        end = _boundary_start(paragraphs, next_heading, lower_bound=heading + 1)
+    fmt = position = number_location = None
+    restart = 0  # zero continues the numbering, None means the XML value is unreadable
+    start_location = None
+    hidden = False
+    readings = []
+    for i in range(end):
+        p = paragraphs[i]
+        if i == start == 0:
+            begin = document.header.find(HH + "beginNum") if document.header is not None else None
+            restart = _integer(begin.get("page")) if begin is not None else None
+            start_location = "Contents/header.xml" if begin is not None else None
+        if (i == start and i > 0) or i > heading:
+            restart = 0
+            start_location = None
+            hidden = False
+        changed = False
+        for run in p.element.findall(HP + "run"):
+            for s in run.findall(f"{HP}secPr/{HP}startNum"):
+                value = _integer(s.get("page"))
+                if value == 0 and start_location is None:
+                    start_location = p.location
+                if value != 0:
+                    restart = value
+                    start_location = p.location
+                    changed = True
+            for visibility in run.findall(f"{HP}secPr/{HP}visibility"):
+                hidden = visibility.get("hideFirstPageNum", "").strip(" \t\r\n") in {"1", "true"}
+                changed |= hidden
+            for control in run.findall(f"{HP}ctrl/*"):
+                if control.tag == HP + "pageNum":
+                    fmt, position = control.get("formatType"), control.get("pos")
+                    number_location = p.location
+                    changed = True
+                elif control.tag == HP + "newNum" and control.get("numType") == "PAGE":
+                    restart = _integer(control.get("num"))
+                    start_location = p.location
+                    changed = True
+                elif control.tag == HP + "pageHiding" and control.get("hidePageNum", "").strip(" \t\r\n") in {"1", "true"}:
+                    hidden = changed = True
+
+        if i == heading or (i > heading and changed):
+            checks = [fmt in formats if fmt else None,
+                      position == "BOTTOM_CENTER" if position else None, not hidden]
+            if i == heading:
+                checks.append(restart > 0 if restart is not None else None)
+            else:
+                checks.append(restart == 0 if restart is not None else None)
+            readings.append({"위치": p.location, "종류": fmt, "배치": position, "새 번호": restart,
+                             "번호 설정 위치": number_location, "시작값 설정 위치": start_location,
+                             "번호 숨김": hidden, "판정": _verdict(checks)})
+    return _measured_row(number, label + " 쪽번호", standard, readings, label, note)
+
+
+def _research_rules(document):
+    paragraphs = document.paragraphs
+    summary = _unique_heading(paragraphs, r"요약(?:문)?")
+    intro = _unique_heading(paragraphs, r"(?:[ⅠI]\.?)?서론")
+    body = []
+    if intro is not None:
+        for p in paragraphs[intro + 1:]:
+            title = _compact(p.text)
+            if re.fullmatch(r"(?:[ⅤVⅠI]+\.?)?부록(?:\d+)?", title):
+                break
+            if title and not re.fullmatch(r"(?:[Ⅰ-ⅤIV]+\.?)?(?:연구내용및방법|연구결과(?:및고찰)?|고찰|결론|참고문헌)", title):
+                body.append(p)
+    rows = _text_rules(_TextProperties(document.header), body, "연구과제 본문", 10.5, 180, 10,
+                       paragraphs[intro].location if intro is not None else "서론")
+    rows.append(_numbering_row(document, 12, "요약문부터 서론 전", summary, intro, {"ROMAN_SMALL", "ROMAN_CAPITAL"}))
+    intro_end = None if summary is not None and intro is not None and summary > intro else len(paragraphs)
+    rows.append(_numbering_row(document, 13, "서론부터 끝", intro, intro_end, {"DIGIT"}))
+    return rows
+
+
+def _decision_rules(document):
+    titles, body = [], []
+    section = None
+    for p in document.paragraphs:
+        text = p.text.strip()
+        if "\n" not in text and re.search(r"(?:^|\s)관\s*련\s*법\s*령$", text):
+            titles.append(p)
+            section = p.section
+        elif (re.match(r"^[\[(]?(?:별지|붙임|별첨|부록|첨부)(?:$|[\s\d.)\]])", text)
+              or re.fullmatch(r"(?:\d+\.)?(?:주문|이유|결론|신청취지|신청원인|피신청인의주장|사실관계|판단|참고사항)",
+                              _compact(text))):
+            section = None
+        elif section is not None and text:
+            if section != p.section:
+                # Continue into another HWPX section only with a recognizable legal provision.
+                section = p.section if re.match(r"(?:제\s*\d+\s*조|[①-⑳]|[〈<「])", text) else None
+            if section is not None:
+                body.append(p)
+    props = _TextProperties(document.header)
+    fallback = [p.location for p in titles] or "관련법령란"
+    return (_text_rules(props, titles, "관련법령 제목", 16, None, 10, fallback)
+            + _text_rules(props, body, "관련법령 본문", 12, 160, 11, fallback))
+
+
+def check_format(source, *, agency=None, doc_type=None, edition=None):
+    """Check the common rules, adding XML checks for an explicitly selected edition.
+
+    (agency, doc_type, edition) must match RESEARCH_REPORT or STANDARD_DECISION.
+    """
+    profile = (agency, doc_type, edition)
+    document = _load(source, with_header=profile in (RESEARCH_REPORT, STANDARD_DECISION))
     rules = (
         check_paper, check_form_margins, check_form_page_labels,
         check_electronic_page_numbers, check_important_page_numbers, check_certificate_number,
         check_attachments, check_end_marker, check_seal,
     )
     rows = [rule(document) for rule in rules]
+    if profile == RESEARCH_REPORT:
+        rows.extend(_research_rules(document))
+    elif profile == STANDARD_DECISION:
+        rows.extend(_decision_rules(document))
     return {"규칙별 결과": rows, "틀린 규칙 수": sum(row["판정"] == "틀림" for row in rows)}

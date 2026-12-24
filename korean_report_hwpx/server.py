@@ -1123,10 +1123,13 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
 
 
 @_tool()
-def check_official_format(hwpx_path: str) -> dict:
-    """저장된 HWPX의 공문서 형식 9개를 점검한다.
+def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", edition: str = "") -> dict:
+    """저장된 HWPX의 공통 공문서 형식을 점검한다.
 
     hwpx_path: 로컬 HWPX 경로. HTTP에서는 기본 저장 폴더의 파일 이름 또는 경로.
+    agency, doc_type, edition이 다음 조합과 모두 일치하면 해당 판본의 글자 크기와 행간도 점검한다.
+    - 화학물질안전원 / 연구과제 보고서 / 140076265 (요약문·서론의 쪽번호 설정 포함)
+    - 국민권익위원회 / 표준 의결서 / 11-1140100-000055-01 (관련법령란)
     규칙별 측정값·기준값·판정·위치와 틀린 규칙 수를 반환한다.
     출력 좌표나 적용 정보를 확인할 수 없는 항목은 '잴 수 없음'으로 표시한다.
     """
@@ -1140,7 +1143,7 @@ def check_official_format(hwpx_path: str) -> dict:
     except (OSError, ValueError):
         raise ValueError("읽을 수 있는 일반 .hwpx 파일을 지정해야 함") from None
     with stream:
-        return format_check.check_format(stream)
+        return format_check.check_format(stream, agency=agency, doc_type=doc_type, edition=edition)
 
 
 @_tool()
