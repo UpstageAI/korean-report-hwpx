@@ -142,8 +142,62 @@ def check_electronic_page_numbers(document):
                    note="입력 누락: 영 제19조 적용 여부 / 측정 자료 없음: 출력된 번호 좌표")
 
 
+def _footer_number_forms(root):
+    """한 구역의 꼬리말 문단별 쪽번호 꼴: ("전체-일련", 구분 글자) | ("글자", 적힌 글) | ("그 밖의 자동 번호", 종류)."""
+    forms = []
+    for footer in root.iter(HP + "footer"):
+        if footer.get("applyPageType") not in (None, "BOTH"):
+            forms.append(("홀짝 쪽 전용 꼬리말", footer.get("applyPageType")))      # 한쪽에만 있을 수 있어 한 가지로 판정하지 않는다
+            continue
+        for paragraph in footer.iter(HP + "p"):
+            tokens = []                      # 자동 번호 칸과 글자를 적힌 순서대로
+            for run in paragraph.findall(HP + "run"):
+                for node in run:
+                    if node.tag == HP + "ctrl":
+                        tokens += [("번호", auto.get("numType") or "") for auto in node.findall(HP + "autoNum")]
+                    elif node.tag == HP + "t":
+                        tokens.append(("글자", "".join(node.itertext())))
+            numbers = [i for i, (kind, _) in enumerate(tokens) if kind == "번호"]
+            text = lambda part: "".join(value for kind, value in part if kind == "글자").strip()
+            if not numbers:
+                if text(tokens):
+                    forms.append(("글자", text(tokens)))
+            elif [tokens[i][1] for i in numbers] == ["TOTAL_PAGE", "PAGE"] and not text(tokens[:numbers[0]]) and not text(tokens[numbers[1]:]):
+                forms.append(("전체-일련", text(tokens[numbers[0]:numbers[1]])))
+            else:
+                forms.append(("그 밖의 자동 번호", "·".join(tokens[i][1] for i in numbers)))
+    return forms
+
+
 def check_important_page_numbers(document):
-    return _result(5, "중요 문서 쪽번호", "전체 쪽수-일련번호. 실제 총 쪽수와 순번에 정확히 일치",
+    name = "중요 문서 쪽번호"
+    standard = "전체 쪽수-일련번호. 실제 총 쪽수와 순번에 정확히 일치"
+    by_section = [(where, _footer_number_forms(root),
+                   any(control.get("pos") not in (None, "", "NONE") for control in root.iter(HP + "pageNum")))
+                  for where, root in document.sections]
+    forms = [form for _, section_forms, _ in by_section for form in section_forms]
+    total = [form for form in forms if form[0] == "전체-일련"]
+    serial = any(positioned for _, _, positioned in by_section)
+    if total:
+        separators = sorted({separator for _, separator in total})
+        locations = [where for where, section_forms, _ in by_section if section_forms]
+        if separators != ["-"]:
+            return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호", "구분 글자": separators, "자동 번호": True},
+                           status="틀림", location=locations, note="전체 쪽수와 일련번호는 붙임표(-)로 잇는다(시행규칙 제18조제1호)")
+        # 모든 구역이 같은 꼴이고 다른 쪽번호가 섞이지 않았을 때만 맞음.
+        if len(total) == len(forms) and not serial and all(section_forms for _, section_forms, _ in by_section):
+            return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호", "구분 글자": separators, "자동 번호": True},
+                           status="맞음", location=locations, note="전체 쪽수와 쪽 번호가 자동 번호 칸이라 실제 쪽수·순번과 일치")
+        return _result(5, name, standard, measured={"꼴": "전체 쪽수-일련번호와 다른 쪽번호가 섞임"}, location=locations,
+                       note="측정 자료 없음: 구역·꼬리말마다 쪽번호 꼴이 달라 한 가지로 판정할 수 없음")
+    typed = [text for kind, text in forms if kind == "글자" and re.fullmatch(r"\d+\s*-\s*\d+", text)]
+    if typed:
+        return _result(5, name, standard, measured={"꼴": "글자로 적은 번호", "적힌 값": typed},
+                       note="측정 자료 없음: 자동 번호가 아니라 실제 총 쪽수·순번과 대조할 수 없음")
+    if serial and not forms:
+        return _result(5, name, standard, measured={"꼴": "일련번호"},
+                       note="입력 누락: 중요 문서 해당 여부 — 중요 문서라면 전체 쪽수-일련번호로 표시(시행규칙 제18조제1호)")
+    return _result(5, name, standard,
                    note="입력 누락: 중요 문서 해당 여부와 붙임 산입 기준 / 측정 자료 없음: 실제 쪽수와 하단 번호")
 
 
@@ -311,8 +365,66 @@ def check_end_marker(document):
                    note="측정 자료 없음: 출력된 글자 폭·간격·줄 위치와 기준선")
 
 
+SEAL_OMISSION = ("관인생략", "서명생략")
+
+
+def _deep_text(cell):
+    return "".join(_text(p) for p in cell.iter(HP + "p")).strip()
+
+
+def _cell_place(cell):
+    """칸의 (열, 첫 행, 끝 행 다음) — 주소가 없으면 None."""
+    address, span = cell.find(HP + "cellAddr"), cell.find(HP + "cellSpan")
+    column, row = (_integer(address.get(key)) for key in ("colAddr", "rowAddr")) if address is not None else (None, None)
+    if column is None or row is None:
+        return None
+    return column, row, row + max(1, (_integer(span.get("rowSpan")) if span is not None else None) or 1)
+
+
+def _seal_omission_marks(document):
+    """관인생략·서명생략 표시 칸: (표시, 가로㎜, 세로㎜, 왼쪽에 발신 명의 글이 있는지, 위치). 본문 안의 표는 보지 않는다."""
+    to_mm = lambda value: None if value is None else round(value * 25.4 / 7200, 2)
+    body = {id(paragraph) for paragraph in _official_body(document) or []}
+    marks = {}
+    for paragraph in document.paragraphs:
+        if id(paragraph) in body:
+            continue
+        for table in paragraph.element.iter(HP + "tbl"):
+            rows = [row.findall(HP + "tc") for row in table.findall(HP + "tr")]
+            for cells in rows:
+                for index, cell in enumerate(cells):
+                    text = _deep_text(cell)
+                    if text not in SEAL_OMISSION:
+                        continue
+                    # 상자는 표시 글자만 든 가장 안쪽 칸이다(바깥 칸 안에 작은 표로 든 경우 포함).
+                    box = [c for c in cell.iter(HP + "tc") if _deep_text(c) == text][-1]
+                    size = box.find(HP + "cellSz")
+                    width, height = (_integer(size.get(key)) if size is not None else None for key in ("width", "height"))
+                    place = _cell_place(cell)
+                    # 같은 줄의 앞 칸, 또는 세로로 합쳐져 이 칸과 같은 줄에 걸친 왼쪽 칸에 글이 있어야 발신 명의의 오른쪽이다.
+                    left = any(_deep_text(c) for c in cells[:index]) or (place is not None and any(
+                        _deep_text(c) and (other := _cell_place(c)) is not None
+                        and other[0] < place[0] and other[1] < place[2] and place[1] < other[2]
+                        for row in rows if row is not cells for c in row))
+                    previous = marks.get(id(box))
+                    marks[id(box)] = (text, to_mm(width), to_mm(height), left or bool(previous and previous[3]), paragraph.location)
+    return list(marks.values())
+
+
 def check_seal(document):
-    return _result(9, "관인 위치", "발신명의 마지막 글자와 인영 중심 2㎜ 이내 또는 글자 중심이 인영 안. 민원서류 직인은 오른쪽 허용",
+    name = "관인 위치"
+    marks = _seal_omission_marks(document)
+    if marks:
+        # 관인생략·서명생략 표시(시행규칙 제11조④·별표 1): 관인을 찍지 않으므로 표시의 크기와 자리를 잰다.
+        standard = "관인생략·서명생략 표시는 발신 명의 오른쪽, 가로 30㎜·세로 10㎜(각 ±0.5㎜), 한 곳"
+        readings = [{"표시": text, "가로㎜": width, "세로㎜": height, "발신 명의 오른쪽": right, "위치": where}
+                    for text, width, height, right, where in marks]
+        checks = [len(marks) == 1]
+        for _, width, height, right, _ in marks:
+            checks += [None if width is None else abs(width - 30) <= 0.5, None if height is None else abs(height - 10) <= 0.5, right]
+        return _result(9, name, standard, measured=readings, status=_verdict(checks), location=[r["위치"] for r in readings],
+                       note=None if _verdict(checks) == "맞음" else "표시의 수·크기·자리 확인 필요(시행규칙 제11조④·별표 1)")
+    return _result(9, name, "발신명의 마지막 글자와 인영 중심 2㎜ 이내 또는 글자 중심이 인영 안. 민원서류 직인은 오른쪽 허용",
                    note="초안은 해당 없음 / 입력 누락: 발신 단계와 날인 여부 / 측정 자료 없음: 인영·글자 좌표")
 
 
