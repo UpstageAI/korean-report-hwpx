@@ -122,3 +122,24 @@ def test_crowded_row_narrows_glyphs_instead_of_wrapping(tmp_path):
     coord = re.search(r"<hp:tc\b(?:(?!<hp:tc\b).)*?협조자.*?</hp:tc>", table, re.S).group(0)
     char = re.findall(r'charPrIDRef="(\d+)"', coord)[-1]
     assert int(re.search(rf'<hh:charPr id="{char}".*?<hh:ratio hangul="(\d+)"', header, re.S).group(1)) == 100
+
+
+def _markdown(tmp_path, doc, doc_type="official"):
+    out = server.build_document(doc, doc_type=doc_type, out_path=str(tmp_path / "m.hwpx"), export_markdown=True)
+    with open(out["md"], encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+def test_markdown_shows_decision_marks(tmp_path):
+    doc = _doc({"title": "디지털정부과장", "name": "박○○", "decision": "대결", "date": "2026-10-14"},
+               absent_approver={"title": "디지털정부국장"})
+    lines = _markdown(tmp_path, doc)
+    row = next(line for line in lines if "주무관" in line)
+    assert row.endswith("디지털정부국장[전결]  디지털정부과장[대결  2026. 10. 14.]")
+    assert any(line.endswith("박○○") for line in lines)
+
+
+def test_markdown_unchanged_without_decision(tmp_path):
+    lines = _markdown(tmp_path, _doc())
+    row = next(line for line in lines if "주무관" in line)
+    assert row.endswith("차관") and "[" not in row
