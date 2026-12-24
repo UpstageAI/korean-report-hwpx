@@ -427,13 +427,21 @@ class OfficialComposer(Composer):
         if internal_without_sender(self.doc) and not self.CIVIL_REPLY:
             # 발신할 필요가 없는 내부결재문서: 발신 명의를 표시하지 않는다(영 제13조③)
             return [self._결문표(approval, doc_no, contact, "", 0)]
-        if mark:
+        acting = {} if self.CIVIL_REPLY else sender_acting(self.doc)
+        if acting.get("title"):
+            # 행정기관의 장의 권한대행·직무대리: 발신 명의와 표시, 그 아래 직위, 오른쪽에 성명(시행규칙 제10조)
+            sender_xml, name_height = self._대행명의(pp, sender, sender_pt, mark, acting)
+            sender_paras.append(sender_xml)
+            below = int(float(self.R.get("seal_omission", {}).get("below_mm", 1.5)) * C.HU_MM)
+            sender_height = before + name_height + below
+        elif mark:
+            sender = acting_sender_line(sender, acting)
             sender_xml, name_height = self._생략표시(pp, cp, sender, sender_pt, mark)
             sender_paras.append(sender_xml)
             # 상자 아랫변이 바로 아래 구분선에 붙지 않게 띄운다.
             sender_height = before + name_height + int(float(self.R.get("seal_omission", {}).get("below_mm", 1.5)) * C.HU_MM)
         else:
-            sender_paras.append(self.p(pp, [(cp, sender)]))
+            sender_paras.append(self.p(pp, [(cp, acting_sender_line(sender, acting))]))
             sender_height = before + int(sender_pt * X.PT)
 
         # 2. to가 "수신자 참조"면 수신자란
@@ -482,6 +490,69 @@ class OfficialComposer(Composer):
         cells = "".join(self.cell(i, 0, w, height, self.p(center, [(c, text)]), bf, margin=X.NO_MARGIN)
                         for i, (w, text, bf, c) in enumerate(cols))
         from .compose import _rid
+        tbl = X.tbl_xml(_rid(), none, 1, len(cols), W, height, f"<hp:tr>{cells}</hp:tr>",
+                        page_break="NONE", in_margin=X.NO_MARGIN)
+        return X.para_xml(pp, X.run_xml(cp, f"{tbl}<hp:t/>")), height
+
+    def _대행명의(self, pp, sender, sender_pt, mark, acting):
+        """권한대행·직무대리의 발신 명의(시행규칙 제10조 예시): 첫 줄 "{발신 명의} 권한대행|직무대리", 둘째 줄에 대행하는
+        사람의 직위를 첫 줄 폭에 고르게 펴고, 두 줄의 오른쪽에 성명을 둔다. 관인생략·서명생략 상자는 그 오른쪽 끝(제11조④)."""
+        rule = self.R.get("sender_acting", {})
+        seal = self.R.get("seal_omission", {})
+        font = self.R.get("sender", {}).get("font")
+        widths = C.WIDTHS.get(font) or C.WIDTHS["바탕"]
+        W = int(self.text_w - X.TEXT_PAD)
+        gap = int(float(rule.get("gap_mm", 5)) * C.HU_MM)
+        side = int(float(seal.get("width_mm", 30)) * C.HU_MM) + int(float(seal.get("gap_mm", 3)) * C.HU_MM) if mark else 0
+        first = f"{sender} {acting['type']}"
+        name = acting.get("name") or ""
+        blank = float(rule.get("blank_name_chars", 3)) * sender_pt * X.PT      # 성명을 비우면 서명 자리만 둔다
+        slack = int(float(rule.get("slack_mm", 1)) * C.HU_MM)                  # 폭 계산 오차로 줄이 넘어가지 않게
+
+        def measure(ratio):
+            block = int(max(C.F.width(first, sender_pt, 0, ratio, widths), C.F.width(acting["title"], sender_pt, 0, ratio, widths))) + slack
+            signer = int(C.F.width(name, sender_pt, 0, ratio, widths)) + slack if name else int(blank)
+            return block, signer
+
+        room = W - side
+        ratio = 100
+        block_w, name_w = measure(ratio)
+        while block_w + gap + name_w > room and ratio > int(rule.get("min_ratio", 60)):
+            # 명의가 길어 한 줄에 안 들어가면 줄을 나누는 대신 장평을 줄인다.
+            ratio = max(int(rule.get("min_ratio", 60)), ratio - 5)
+            block_w, name_w = measure(ratio)
+        if block_w + gap + name_w > room:
+            # 가장 좁은 장평으로도 넘치면 남는 폭을 나눠 쓴다(칸 폭은 늘 0보다 크다).
+            name_w = min(name_w, (room - gap) // 2)
+            block_w = room - gap - name_w
+        group = block_w + gap + name_w
+        left = side if group <= W - 2 * side else 0          # 상자가 있어도 명의는 본문 폭 가운데
+        pad = max(0, (W - left - side - group) // 2)
+        cp = self.char(font, sender_pt, ratio=ratio)
+        none = self.border_sides(())
+        line = int(rule.get("line", 130))
+        height = 2 * int(sender_pt * X.PT * line / 100)
+        spread, center = self.para_pr("DISTRIBUTE", line), self.para_pr("CENTER", 100)
+        text = lambda para, value: self.p(para, [(cp, value)])
+        from .compose import _rid
+        cols = []
+        if left + pad:
+            cols.append((left + pad, text(center, "")))
+        cols += [(block_w, text(spread, first) + text(spread, acting["title"])), (gap, text(center, "")), (name_w, text(center, name))]
+        rest = W - left - pad - group - side
+        if not mark and rest:
+            cols.append((rest, text(center, "")))
+        if mark:
+            # 상자는 별표 1의 크기(가로 3㎝·세로 1㎝) 그대로: 두 줄 높이의 칸 안에 작은 표로 넣는다.
+            box_w = int(float(seal.get("width_mm", 30)) * C.HU_MM)
+            box_h = int(float(seal.get("height_mm", 10)) * C.HU_MM)
+            height = max(height, box_h)
+            mark_cp = self.char(seal.get("font", "맑은 고딕"), float(seal.get("pt", 11.0)))
+            box_bf = self.border_sides(X.SIDES, width=seal.get("border", "0.12 mm"))
+            box_cell = self.cell(0, 0, box_w, box_h, self.p(center, [(mark_cp, mark)]), box_bf, margin=X.NO_MARGIN)
+            box = X.tbl_xml(_rid(), box_bf, 1, 1, box_w, box_h, f"<hp:tr>{box_cell}</hp:tr>", page_break="NONE", in_margin=X.NO_MARGIN)
+            cols += [(rest + side - box_w, text(center, "")), (box_w, X.para_xml(center, X.run_xml(mark_cp, f"{box}<hp:t/>")))]
+        cells = "".join(self.cell(i, 0, w, height, paras, none, margin=X.NO_MARGIN) for i, (w, paras) in enumerate(cols))
         tbl = X.tbl_xml(_rid(), none, 1, len(cols), W, height, f"<hp:tr>{cells}</hp:tr>",
                         page_break="NONE", in_margin=X.NO_MARGIN)
         return X.para_xml(pp, X.run_xml(cp, f"{tbl}<hp:t/>")), height
@@ -662,6 +733,22 @@ def blank_below_body(doc):
 def internal_without_sender(doc):
     """수신란이 "내부결재"(시행규칙 제4조②2호가목)이고 sender를 비운 문서 — 발신 명의를 표시하지 않는다(영 제13조③)."""
     return str(doc.get("to") or "").strip() == "내부결재" and not str(doc.get("sender") or "").strip()
+
+
+def sender_acting(doc):
+    """발신 명의의 권한대행·직무대리 표시 입력({type, title, name}). 없으면 빈 dict."""
+    acting = doc.get("sender_acting")
+    if not isinstance(acting, dict) or not str(acting.get("type") or "").strip():
+        return {}
+    return {key: str(acting.get(key) or "").strip() for key in ("type", "title", "name")}
+
+
+def acting_sender_line(sender, acting):
+    """보조기관·보좌기관의 직무를 대리하는 사람의 발신 명의 한 줄: 서명(성명) 앞에 "직무대리"(시행규칙 제11조③).
+    예: "정보공개과장 직무대리 ○○○". 표시가 없으면 발신 명의 그대로."""
+    if not acting:
+        return sender
+    return " ".join(filter(None, (sender, acting["type"], acting.get("name"))))
 
 
 def approval_mark(approver):

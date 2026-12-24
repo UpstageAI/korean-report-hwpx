@@ -233,6 +233,9 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   넣는다(비고처럼 원래 비는 칸일 수 있음). blank_below: false면 넣지 않는다. "이하 빈칸"은 직접 적지 않아도 된다(적어도 한 곳으로 정리).
 - recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
 - sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨. to가 "내부결재"면 비운다 — 발신하지 않는 내부결재문서는 발신 명의를 표시하지 않는다(영 제13조③).
+- sender_acting(선택): {type: "권한대행"|"직무대리", title, name}. 기관장의 권한대행·직무대리가 발신하면 첫 줄 "{sender} 권한대행",
+  그 아래 대행하는 사람의 직위(title), 오른쪽에 성명(name, 비우면 서명 자리)을 둔다(시행규칙 제10조).
+  보조기관·보좌기관의 직무대리는 title 없이 type="직무대리" — "{sender} 직무대리 {name}" 한 줄(제11조③).
 - seal_omission(선택): "관인생략" | "서명생략". 발신 명의 오른쪽에 가로 3㎝·세로 1㎝ 상자로 표시(시행규칙 제11조④·별표 1).
   일일명령 등 단순 업무처리 지시, 행정기관 간 단순한 자료요구·업무연락·통보 문서에만 쓴다. "서명생략"은 보조기관·보좌기관 상호 간 문서만.
   그 밖의 시행문은 비워 둔다 — 시행문은 따로 서식이 없고 결재가 끝난 기안문(결재란 포함)에 관인을 찍은 것이다(시행규칙 제9조①).
@@ -915,6 +918,26 @@ def _valid_disclosure(value):
     return any(re.fullmatch(re.escape(base) + reason.get("pattern", ""), value) for base in reason.get("applies_to", []))
 
 
+def _validate_sender_acting(s):
+    """발신 명의의 권한대행·직무대리 표시(시행규칙 제10조, 제11조③) 입력 검증."""
+    acting = s.get("sender_acting")
+    if acting in (None, "", {}):
+        return
+    rule = O._common().get("sender_acting", {})
+    values = rule.get("values", [])
+    shape = "sender_acting 형태: {type: " + "|".join(repr(v) for v in values) + ", title: 대행하는 사람의 직위, name: 성명(선택)}"
+    if not isinstance(acting, dict) or any(not isinstance(acting.get(k) or "", str) for k in ("type", "title", "name")):
+        raise ValueError(f"기안문 sender_acting은 객체여야 함 — {shape}")
+    kind = (acting.get("type") or "").strip()
+    if kind not in values:
+        raise ValueError(f"기안문 sender_acting.type은 {'|'.join(repr(v) for v in values)}만 허용(시행규칙 제10조): {kind} — {shape}")
+    if not (acting.get("title") or "").strip() and kind not in rule.get("without_title", []):
+        raise ValueError("기안문 sender_acting.title 누락 — 권한대행은 대행하는 사람의 직위를 적어야 함(시행규칙 제10조). "
+                         "title 없이 쓰는 것은 보조기관·보좌기관의 '직무대리'뿐(제11조③)")
+    if not str(s.get("sender") or "").strip():
+        raise ValueError("기안문 sender_acting은 발신 명의(sender)와 함께 쓴다(시행규칙 제10조)")
+
+
 def _validate_official(structure, required=True):
     """기안문 구조 필수 검증: 필수 키, to·disclosure 허용값, 결재란 drafter·approver 필수, attachments 문자열 목록.
     위반 시 Exception 발생 (check_structure 테스트용)."""
@@ -940,6 +963,7 @@ def _validate_official(structure, required=True):
     seal_values = O._common().get("seal_omission", {}).get("values", [])
     if seal not in (None, "") and seal not in seal_values:
         raise ValueError(f"seal_omission은 {'|'.join(repr(v) for v in seal_values)}만 허용(시행규칙 제11조④): {seal}")
+    _validate_sender_acting(s)
     if seal and O.internal_without_sender(s):
         raise ValueError("seal_omission은 발신 명의가 있는 문서에만 쓴다 — 내부결재문서는 발신 명의를 표시하지 않음(영 제13조③)")
     appr = s.get("approval") or {}
@@ -2084,7 +2108,11 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         if sender:
             md_lines.append("")
             seal = s.get("seal_omission") if doc_type == "official" else ""
+            acting = O.sender_acting(s) if doc_type == "official" else {}
+            sender = O.acting_sender_line(sender, acting)
             md_lines.append(f"{sender}  [{seal}]" if seal else sender)
+            if acting.get("title"):
+                md_lines.append(acting["title"])
         to_val = s.get("to", "")
         if to_val == "수신자 참조":
             recps = s.get("recipients") or []
