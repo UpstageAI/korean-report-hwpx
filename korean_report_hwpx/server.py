@@ -246,6 +246,7 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   전결권자 칸에 "전결"만, 대결한 사람 칸에 "대결"·날짜·서명(제7조③). 넣지 않으면 결재란은 이전과 같다.
 - doc_no: {issue, issue_date, receive, receive_date}. issue_date/receive_date는 YYYY-MM-DD·YYYY.MM.DD면 YYYY. MM. DD.로 정규화(영 제7조⑤).
 - contact: {zip, address, homepage, phone, fax, email, disclosure}. disclosure는 "공개"|"부분공개"|"비공개"만 허용.
+  부분공개·비공개는 "비공개(5)"·"부분공개(1, 6)"처럼 정보공개법 제9조제1항 각 호의 번호 중 해당 번호를 괄호 안에 적는다(별지 제1호서식 작성 방법).
 - 날짜·시각: 그대로 받되 YYYY-MM-DD·YYYY.MM.DD 꼴이면 YYYY. MM. DD.로 정규화(영 제7조⑤). 예: "2026-10-14" → "2026. 10. 14."
 - 성명·전화 정화: name이 비어 있으면 서명 칸을 비우고(자리표시 "○○○" 아님), 전화·팩스는 입력값 그대로.
 - page_number_format(선택): "serial"(기본, 쪽 아래 가운데 1, 2, 3) | "total"(전체 쪽수-일련번호, 예: 4-1, 4-2).
@@ -902,6 +903,18 @@ def _validate_approval(appr, *, required, internal_report=False):
             validate_role(f"reviewers[{i}]", role)
 
 
+def _valid_disclosure(value):
+    """공개 구분: 공개 | 부분공개 | 비공개. 부분공개·비공개는 뒤에 비공개 사유 호 번호를 괄호로 붙일 수 있다."""
+    rule = O._common().get("footer_lines", {})
+    values = rule.get("disclosure_values", [])
+    reason = rule.get("disclosure_reason", {})
+    if not isinstance(value, str):
+        return False
+    if value in values:
+        return True
+    return any(re.fullmatch(re.escape(base) + reason.get("pattern", ""), value) for base in reason.get("applies_to", []))
+
+
 def _validate_official(structure, required=True):
     """기안문 구조 필수 검증: 필수 키, to·disclosure 허용값, 결재란 drafter·approver 필수, attachments 문자열 목록.
     위반 시 Exception 발생 (check_structure 테스트용)."""
@@ -916,8 +929,9 @@ def _validate_official(structure, required=True):
         pass  # to는 자유 형식도 허용 — 수신자 참조/내부결재 이외는 값 자체 허용
     # disclosure 허용값
     disclosure = (s.get("contact") or {}).get("disclosure", "")
-    if disclosure and disclosure not in ("공개", "부분공개", "비공개"):
-        raise ValueError(f"disclosure는 '공개'|'부분공개'|'비공개'만 허용: {disclosure}")
+    if disclosure and not _valid_disclosure(disclosure):
+        raise ValueError("disclosure는 '공개'|'부분공개'|'비공개'만 허용(부분공개·비공개는 '비공개(5)'처럼 "
+                         f"정보공개법 제9조제1항 각 호의 번호를 괄호로 붙일 수 있음): {disclosure}")
     fmt = s.get("page_number_format")
     formats = O._common().get("page_number", {}).get("formats", [])
     if fmt not in (None, "") and fmt not in formats:
