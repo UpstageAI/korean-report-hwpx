@@ -237,6 +237,10 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   approver({title, name}), coordinators([{title}]). mark "★"=발의자, "⊙"=보고자(제6조①).
   결재란 표: 첫 행에 "{mark}{title}{(의견 있음)}" 순서로 기안자·검토자·결재권자, 둘째 행은 서명 칸(name이 있으면 성명, 없으면 비움).
   그 아래 "협조자  {직위들}"(있을 때).
+  approver에 decision("전결"|"대결")·date(서명 날짜)를 넣으면 그 서명란 위 줄에 "전결  2026. 10. 14."처럼 적는다(시행규칙 제7조①②③).
+  전결·대결이면 approver는 실제로 결재한 사람이고, 서명도 '전결' 표시도 하지 않는 사람(기관장 등)의 칸은 만들지 않는다(제7조④).
+  위임전결 사항을 대결하면 approver.decision="대결"에 approval.absent_approver({title}: 전결권자 직위)를 더한다 —
+  전결권자 칸에 "전결"만, 대결한 사람 칸에 "대결"·날짜·서명(제7조③). 넣지 않으면 결재란은 이전과 같다.
 - doc_no: {issue, issue_date, receive, receive_date}. issue_date/receive_date는 YYYY-MM-DD·YYYY.MM.DD면 YYYY. MM. DD.로 정규화(영 제7조⑤).
 - contact: {zip, address, homepage, phone, fax, email, disclosure}. disclosure는 "공개"|"부분공개"|"비공개"만 허용.
 - 날짜·시각: 그대로 받되 YYYY-MM-DD·YYYY.MM.DD 꼴이면 YYYY. MM. DD.로 정규화(영 제7조⑤). 예: "2026-10-14" → "2026. 10. 14."
@@ -839,6 +843,25 @@ _APPROVAL_SHAPE = ("approval 형태: {drafter: {title, name, mark:'★'|'⊙'|''
                    "approver: {title, name}, coordinators: [{title}]} — get_writing_guide(doc_type='official')의 example_official 참고")
 
 
+def _validate_decision(appr, label):
+    """전결·대결 표시와 서명 날짜(시행규칙 제7조①~④) 입력 검증."""
+    approver = appr.get("approver") or {}
+    values = O._common().get("approval_table", {}).get("decision_values", [])
+    decision = approver.get("decision")
+    if decision not in (None, "") and decision not in values:
+        raise ValueError(f"{label} approval.approver.decision은 {'|'.join(repr(v) for v in values)}만 허용(시행규칙 제7조②③): {decision}")
+    if approver.get("date") is not None and not isinstance(approver["date"], str):
+        raise ValueError(f"{label} approval.approver.date는 서명 날짜 문자열이어야 함(시행규칙 제7조①)")
+    absent = appr.get("absent_approver")
+    if absent in (None, "", {}):
+        return
+    if not isinstance(absent, dict) or not isinstance(absent.get("title"), str) or not absent["title"].strip():
+        raise ValueError(f"{label} approval.absent_approver는 {{title}} 객체여야 함 — 위임전결 사항을 대결할 때 전결권자의 직위(시행규칙 제7조③)")
+    if decision != "대결":
+        raise ValueError(f"{label} approval.absent_approver는 approver.decision이 '대결'일 때만 쓴다"
+                         "(전결권자 서명란에 '전결', 대결한 사람 서명란에 '대결' — 시행규칙 제7조③)")
+
+
 def _validate_approval(appr, *, required, internal_report=False):
     label = "내부결재 보고서" if internal_report else "기안문"
     shape = ("approval 형태: {drafter: {title, name}, reviewers: [{title, name}], approver: {title, name}}"
@@ -858,6 +881,8 @@ def _validate_approval(appr, *, required, internal_report=False):
             raise ValueError(f"{label} approval.{key}({role_label}) 누락 — {shape}")
         validate_role(key, appr.get(key, {}))
 
+    if not internal_report:
+        _validate_decision(appr, label)
     reviewers = appr.get("reviewers", [])
     if not internal_report:
         reviewers = reviewers or []
@@ -1606,6 +1631,9 @@ def _normalize_official_dates(doc):
     for k in ("issue_date", "receive_date"):
         if dn.get(k):
             dn[k] = O._정규화날짜(dn[k])
+    approver = (doc.get("approval") or {}).get("approver")
+    if isinstance(approver, dict) and isinstance(approver.get("date"), str):
+        approver["date"] = O._정규화날짜(approver["date"])
     # body 텍스트 내 날짜 정규화 (YYYY-MM-DD → YYYY. MM. DD.)
     for b in doc.get("body") or []:
         if b.get("text"):
@@ -2037,11 +2065,13 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         title_line = "  ".join(
             [f"{drafter.get('mark', '')}{drafter.get('title', '')}"]
             + [f"{r.get('title', '')}{opinion_text if r.get('opinion') else ''}" for r in reviewers]
-            + [approver.get('title', '')]
+            + ([f"{(appr.get('absent_approver') or {}).get('title', '')}[전결]"] if (appr.get('absent_approver') or {}).get('title') else [])
+            + [approver.get('title', '') + (f"[{O.approval_mark(approver)}]" if O.approval_mark(approver) else "")]
         )
         name_line = "  ".join(
             [drafter.get('name', '') or ''] +
             [r.get('name', '') or '' for r in reviewers] +
+            ([''] if (appr.get('absent_approver') or {}).get('title') else []) +
             [approver.get('name', '') or '']
         )
         if title_line.strip():
