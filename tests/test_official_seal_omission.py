@@ -67,7 +67,24 @@ def test_long_sender_keeps_box_inside_text_width(tmp_path):
     assert len(widths) == 3 and sum(widths) == total
 
 
-def test_validation_and_markdown():
+def _markdown(tmp_path, doc, doc_type="official"):
+    out = server.build_document(doc, doc_type=doc_type, out_path=str(tmp_path / "m.hwpx"), export_markdown=True)
+    with open(out["md"], encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+def test_markdown_shows_mark_next_to_sender(tmp_path):
+    assert "행정안전부장관  [관인생략]" in _markdown(tmp_path, _doc(seal_omission="관인생략"))
+
+
+def test_markdown_unchanged_without_mark_or_for_civil_reply(tmp_path):
+    lines = _markdown(tmp_path, _doc())
+    assert "행정안전부장관" in lines and not any("생략]" in line for line in lines)
+    reply = _markdown(tmp_path, _doc(seal_omission="관인생략"), doc_type="civil_reply")
+    assert "행정안전부장관" in reply and not any("생략]" in line for line in reply)
+
+
+def test_validation_and_guide():
     with pytest.raises(ValueError, match="제11조"):
         server._validate_official(_doc(seal_omission="직인생략"))
     server._validate_official(_doc(seal_omission="서명생략"))
