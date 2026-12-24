@@ -419,7 +419,8 @@ class OfficialComposer(Composer):
         if mark:
             sender_xml, name_height = self._생략표시(pp, cp, sender, sender_pt, mark)
             sender_paras.append(sender_xml)
-            sender_height = before + name_height
+            # 상자 아랫변이 바로 아래 구분선에 붙지 않게 띄운다.
+            sender_height = before + name_height + int(float(self.R.get("seal_omission", {}).get("below_mm", 1.5)) * C.HU_MM)
         else:
             sender_paras.append(self.p(pp, [(cp, sender)]))
             sender_height = before + int(sender_pt * X.PT)
