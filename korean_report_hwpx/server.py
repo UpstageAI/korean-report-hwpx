@@ -228,6 +228,9 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
 - attachments: 붙임 목록(선택). 1개면 "붙임  {명칭}", 2개 이상이면 "붙임  1. {명칭}" / "      2. {명칭}".
 - "끝.": 본문(붙임이 있으면 붙임) 마지막 글자에서 한 글자(2타) 띄우고 "끝."(제4조⑤). 본문이 table로 끝나고 붙임이 없으면
   표 아래 왼쪽 기본선에서 한 글자 띄운 "끝." 줄을 따로 둔다. 문서 전체에서 "끝."은 정확히 한 번.
+  그 표가 중간까지만 작성됐으면(남은 행이 통째로 비어 있으면) 서버가 마지막으로 작성된 칸의 다음 칸에 "이하 빈칸"을 넣고
+  "끝."은 쓰지 않는다(시행규칙 제4조⑤2호). 마지막 행의 뒤쪽 칸만 빈 표는 그 table 블록에 blank_below: true일 때만 넣는다
+  (비고처럼 원래 비는 칸일 수 있음). blank_below: false면 넣지 않는다.
 - recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
 - sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨.
 - seal_omission(선택): "관인생략" | "서명생략". 발신 명의 오른쪽에 가로 3㎝·세로 1㎝ 상자로 표시(시행규칙 제11조④·별표 1).
@@ -2027,11 +2030,15 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         if via or doc_type in letter_forms.current():
             md_lines.append(f"(경유)  {via}")
         md_lines.append("")
-        md_lines.extend(_blocks_to_md(s.get("body") or []))
+        blank_body = O.blank_below_body(s)
+        blank_below = blank_body is not None
+        md_lines.extend(_blocks_to_md(blank_body if blank_below else s.get("body") or []))
         # 붙임 + 끝 표시 (HWPX와 같은 자리: 붙임 마지막 줄, 없으면 본문 마지막 줄, 표로 끝나면 표 아래)
         atts = s.get("attachments") or []
         body_blocks = s.get("body") or []
-        if atts:
+        if blank_below:
+            pass    # 표 중간까지만 작성: "이하 빈칸"이 끝 표시를 갈음한다(시행규칙 제4조⑤2호)
+        elif atts:
             md_lines.append("")
             if len(atts) == 1:
                 md_lines.append(f"붙임  {atts[0]}  끝.")
