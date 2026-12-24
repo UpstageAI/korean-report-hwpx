@@ -230,6 +230,9 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
   표 아래 왼쪽 기본선에서 한 글자 띄운 "끝." 줄을 따로 둔다. 문서 전체에서 "끝."은 정확히 한 번.
 - recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
 - sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨.
+- seal_omission(선택): "관인생략" | "서명생략". 발신 명의 오른쪽에 가로 3㎝·세로 1㎝ 상자로 표시(시행규칙 제11조④·별표 1).
+  일일명령 등 단순 업무처리 지시, 행정기관 간 단순한 자료요구·업무연락·통보 문서에만 쓴다. "서명생략"은 보조기관·보좌기관 상호 간 문서만.
+  그 밖의 시행문은 비워 둔다 — 시행문은 따로 서식이 없고 결재가 끝난 기안문(결재란 포함)에 관인을 찍은 것이다(시행규칙 제9조①).
 - approval(결재란, 필수): drafter({title, name, mark:"★"|"⊙"|""}), reviewers([{title, name, opinion:bool}]),
   approver({title, name}), coordinators([{title}]). mark "★"=발의자, "⊙"=보고자(제6조①).
   결재란 표: 첫 행에 "{mark}{title}{(의견 있음)}" 순서로 기안자·검토자·결재권자, 둘째 행은 서명 칸(name이 있으면 성명, 없으면 비움).
@@ -882,6 +885,10 @@ def _validate_official(structure, required=True):
     disclosure = (s.get("contact") or {}).get("disclosure", "")
     if disclosure and disclosure not in ("공개", "부분공개", "비공개"):
         raise ValueError(f"disclosure는 '공개'|'부분공개'|'비공개'만 허용: {disclosure}")
+    seal = s.get("seal_omission")
+    seal_values = O._common().get("seal_omission", {}).get("values", [])
+    if seal not in (None, "") and seal not in seal_values:
+        raise ValueError(f"seal_omission은 {'|'.join(repr(v) for v in seal_values)}만 허용(시행규칙 제11조④): {seal}")
     appr = s.get("approval") or {}
     _validate_approval(appr, required=required)
     coords = appr.get("coordinators") or []
@@ -2014,7 +2021,8 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
         sender = s.get("sender", "")
         if sender:
             md_lines.append("")
-            md_lines.append(sender)
+            seal = s.get("seal_omission") if doc_type == "official" else ""
+            md_lines.append(f"{sender}  [{seal}]" if seal else sender)
         to_val = s.get("to", "")
         if to_val == "수신자 참조":
             recps = s.get("recipients") or []
