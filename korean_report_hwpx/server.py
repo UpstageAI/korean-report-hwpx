@@ -1002,7 +1002,7 @@ def _validate_official(structure, required=True):
         raise ValueError(f"기안문 approval.coordinators는 {{title}} 객체의 목록이어야 함(받은 값: {json.dumps(coords, ensure_ascii=False)[:40]}) — {_APPROVAL_SHAPE}")
     _validate_review_marks(s)
     split = s.get("split_by_recipient")
-    if split not in (None, True, False):
+    if split is not None and not isinstance(split, bool):
         raise ValueError("기안문 split_by_recipient는 true 또는 false여야 함")
     if split:
         recipients = s.get("recipients")
@@ -1010,6 +1010,8 @@ def _validate_official(structure, required=True):
             raise ValueError("기안문 split_by_recipient는 to가 '수신자 참조'이고 recipients에 수신자명이 하나 이상 있을 때만 쓴다(영 제12조②)")
         if len({r.strip() for r in recipients}) != len(recipients):
             raise ValueError("기안문 split_by_recipient: recipients에 같은 수신자가 두 번 들어 있음")
+        if any(r.strip() in ("수신자 참조", "내부결재") for r in recipients):
+            raise ValueError("기안문 split_by_recipient: recipients에는 실제 수신자명만 적는다('수신자 참조'·'내부결재'는 쓸 수 없음)")
     for key, fields in (("doc_no", "{issue, issue_date, receive, receive_date}"), ("contact", "{zip, address, homepage, phone, fax, email, disclosure}")):
         v = s.get(key)
         if v not in (None, "") and not isinstance(v, dict):

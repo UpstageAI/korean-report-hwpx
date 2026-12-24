@@ -94,7 +94,18 @@ def test_default_file_names_are_distinct(out_root):
     {"recipients": ["기획재정부장관", ""]},
     {"recipients": ["기획재정부장관", "기획재정부장관"]},
     {"split_by_recipient": "yes"},
+    {"split_by_recipient": 1},
+    {"recipients": ["기획재정부장관", "내부결재"]},
+    {"recipients": ["수신자 참조"]},
 ])
 def test_invalid_split_rejected(extra):
     with pytest.raises(ValueError, match="split_by_recipient"):
         server.check(_doc(**{"split_by_recipient": True, **extra}), "official")
+
+
+def test_json_string_structure(out_root):
+    """구조를 JSON 문자열로 넘겨도 같다(옵션 유무 모두)."""
+    plain = server.build_document(json.dumps(_doc(), ensure_ascii=False), "official", out_path=str(out_root / "s.hwpx"))
+    assert "files" not in plain
+    split = server.build_document(json.dumps(_doc(split_by_recipient=True), ensure_ascii=False), "official", out_path=str(out_root / "t.hwpx"))
+    assert [f["수신자"] for f in split["files"]] == RECIPIENTS
