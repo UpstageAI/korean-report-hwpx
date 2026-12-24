@@ -7,6 +7,7 @@
   "end_mark": {"text": "끝.", "gap": "  ", "blank_below": "이하 빈칸", "basis": "시행규칙 제4조⑤"},
   "sender": {"font": "HY헤드라인M", "pt": 18.0, "align": "CENTER", "before_pt": 20.0, "after_pt": 10.0},
   "seal_omission": {"values": ["관인생략", "서명생략"], "width_mm": 30, "height_mm": 10, "gap_mm": 3, "below_mm": 1.5, "font": "맑은 고딕", "pt": 11.0, "border": "0.12 mm", "basis": "시행규칙 제11조④·별표 1"},
+  "sender_acting": {"values": ["권한대행", "직무대리"], "without_title": ["직무대리"], "gap_mm": 5, "slack_mm": 1, "blank_name_chars": 3, "min_ratio": 60, "basis": "시행규칙 제10조(직위를 적는 두 줄 표시), 제11조③(보조기관·보좌기관 직무대리)"},
   "recipients": {"label": "수신자", "label_gap": "  ", "sep": ", "},
   "approval_table": {"font": "맑은 고딕", "pt": 11.0, "title_row_fill": null, "sign_row_height_mm": 12.0, "opinion_text": "(의견 있음)", "coordinator_label": "협조자", "label_gap": "  ", "decision_values": ["전결", "대결"], "min_ratio": 70, "decision_basis": "시행규칙 제7조①~④"},
   "footer_lines": {"font": "맑은 고딕", "pt": 11.0, "line": 150,
