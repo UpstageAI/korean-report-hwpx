@@ -248,6 +248,9 @@ OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_t
 - contact: {zip, address, homepage, phone, fax, email, disclosure}. disclosure는 "공개"|"부분공개"|"비공개"만 허용.
 - 날짜·시각: 그대로 받되 YYYY-MM-DD·YYYY.MM.DD 꼴이면 YYYY. MM. DD.로 정규화(영 제7조⑤). 예: "2026-10-14" → "2026. 10. 14."
 - 성명·전화 정화: name이 비어 있으면 서명 칸을 비우고(자리표시 "○○○" 아님), 전화·팩스는 입력값 그대로.
+- page_number_format(선택): "serial"(기본, 쪽 아래 가운데 1, 2, 3) | "total"(전체 쪽수-일련번호, 예: 4-1, 4-2).
+  "total"은 문서의 순서·연결관계를 명백히 할 필요가 있는 중요한 문서에 쓴다(영 제19조, 시행규칙 제18조제1호).
+  전체 쪽수는 한글이 채우는 자동 번호라 쪽이 바뀌어도 맞는다.
 - export_markdown=True면 같은 내용을 .md로(제목 #, 항목은 번호 글자 그대로, 결문은 표 없이 줄로)."""
 
 
@@ -915,6 +918,10 @@ def _validate_official(structure, required=True):
     disclosure = (s.get("contact") or {}).get("disclosure", "")
     if disclosure and disclosure not in ("공개", "부분공개", "비공개"):
         raise ValueError(f"disclosure는 '공개'|'부분공개'|'비공개'만 허용: {disclosure}")
+    fmt = s.get("page_number_format")
+    formats = O._common().get("page_number", {}).get("formats", [])
+    if fmt not in (None, "") and fmt not in formats:
+        raise ValueError(f"page_number_format은 {'|'.join(repr(v) for v in formats)}만 허용(시행규칙 제18조): {fmt}")
     seal = s.get("seal_omission")
     seal_values = O._common().get("seal_omission", {}).get("values", [])
     if seal not in (None, "") and seal not in seal_values:

@@ -118,8 +118,22 @@ def sec_pr(page, *, outline=False):
             '<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl>')
 
 
-def section_controls(page, *, page_number=False, outline=False):
+def total_page_footer(para_id, char_id, width, sep="-"):
+    """쪽 아래 가운데에 '전체 쪽수-일련번호'(예: 4-1)를 찍는 꼬리말(시행규칙 제18조제1호).
+    전체 쪽수와 현재 쪽 번호는 한글이 채우는 자동 번호 칸이라 쪽이 늘거나 줄어도 맞는다."""
+    num = lambda kind: (f'<hp:ctrl><hp:autoNum num="1" numType="{kind}">'
+                        '<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl>')
+    para = (f'<hp:p id="0" paraPrIDRef="{para_id}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+            f'<hp:run charPrIDRef="{char_id}">{num("TOTAL_PAGE")}<hp:t>{X.escape(sep)}</hp:t>{num("PAGE")}</hp:run></hp:p>')
+    return ('<hp:ctrl><hp:footer id="1" applyPageType="BOTH">'
+            f'<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" '
+            f'textWidth="{int(width)}" textHeight="0" hasTextRef="0" hasNumRef="0">{para}</hp:subList></hp:footer></hp:ctrl>')
+
+
+def section_controls(page, *, page_number=False, outline=False, footer=""):
     controls = X.run_xml("0", sec_pr(page, outline=outline))
+    if footer:
+        return controls + X.run_xml("0", footer)
     if page_number:
         controls += X.run_xml("0", '<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>')
     return controls

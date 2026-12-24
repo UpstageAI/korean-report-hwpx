@@ -133,7 +133,13 @@ class OfficialComposer(Composer):
         out.extend(self._결문())
 
         out = [o for o in out if o]
-        controls = B.section_controls(self.L.get("page", {}), page_number=True, outline=self.outline)
+        footer = ""
+        if self.doc.get("page_number_format") == "total":
+            # 중요 문서: 전체 쪽수-일련번호(영 제19조, 시행규칙 제18조제1호)
+            rule = self.R.get("page_number", {})
+            footer = B.total_page_footer(self.para_pr("CENTER", 100), self.char(rule.get("font", "맑은 고딕"), float(rule.get("pt", 10.0))),
+                                         self.text_w, rule.get("total_sep", "-"))
+        controls = B.section_controls(self.L.get("page", {}), page_number=True, outline=self.outline, footer=footer)
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         section = B.section_xml(out)
         prv = "\n".join(t for t in (re.sub(r"<[^>]+>", "", x.replace("<hp:nbSpace/>", " ")) for x in re.findall(r"<hp:t>(.*?)</hp:t>", section)) if t.strip())
