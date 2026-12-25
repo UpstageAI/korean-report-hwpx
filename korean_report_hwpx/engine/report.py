@@ -254,7 +254,7 @@ class ReportComposer(C.Composer):
         if self.report_kind == "internal" and doc.get("approval"):
             out.append(self.approval_block(doc["approval"]))
         out.append(self.title_gap())
-        controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal",
+        controls = B.section_controls(self.L.get("page", {}), page_number=self.report_kind == "internal" or doc.get("page_number") is True,
                                       outline=outline)
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         self.blocks(doc.get("body", []), out, outline=outline)
