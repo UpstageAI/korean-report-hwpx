@@ -6,12 +6,19 @@
 - 보고서(개조식): rules_report/(참고·붙임 구간 1,326건, 기관 42곳 + 공통) — refs/보고서_서식_규칙.md
 - 보도자료: rules/·templates/(52개 기관) — refs/보도자료_서식_규칙.md
 원본 문서·기관 로고는 포함하지 않는다.
-도구:
-  get_writing_guide    — 문서 종류 판단 기준·작성 규칙·구조 JSON 스키마와 예시 (MCP prompt로도 제공)
-  check_structure      — 구조 JSON 생성 전 점검(고칠 점 목록)
-  build_document       — 구조 JSON → 기관 서식 HWPX (+ 고칠 점 목록). build_from_structure는 별칭
-  list_ministries      — 지원 기관과 문서 종류별 지원 여부
-  get_rules            — 기관·문서 종류별 서식 규칙값
+도구(12개):
+  get_writing_guide     — 문서 종류 판단 기준·작성 규칙·구조 JSON 스키마와 예시 (MCP prompt로도 제공)
+  draft_press_structure — 사실 메모 → 보도자료 구조 초안
+  check_structure       — 구조 JSON 생성 전 점검(고칠 점 목록)
+  build_document        — 구조 JSON → 기관 서식 HWPX (+ 고칠 점 목록). build_from_structure는 별칭
+  check_official_format — 만든 HWPX의 서식 점검
+  read_hwpx, edit_hwpx  — 받은 HWPX의 문단 보기, 지정한 글만 고쳐 새 파일로
+  read_form, fill_form  — 빈 서식의 표 칸 보기, 채우기
+  list_ministries       — 지원 기관과 문서 종류별 지원 여부
+  get_rules             — 기관·문서 종류별 서식 규칙값
+이 파일에는 도구 등록과 문서 만들기만 둔다. 나머지는 옆 모듈에 있다:
+  doctype.py(문서 종류 이름·조사·날짜), guide.py(작성 규칙 글·스키마·예시), structure_check.py(구조 점검·정규화),
+  press_draft.py(보도자료 초안), markdown_export.py(.md 내보내기), engine/(HWPX 조립·읽기·고치기)
 """
 from copy import deepcopy
 import json
