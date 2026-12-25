@@ -61,6 +61,7 @@ mcp = MCPServer(
                  "일반 순서: get_writing_guide로 작성 규칙과 구조 스키마 확인 → 원고를 구조 JSON으로 정리 → (선택) check_structure → build_document. "
                  "결과의 warnings가 있으면 구조·서식을 고쳐 다시 build_document. "
                  f"{BLANKS_GUIDANCE} "
+                 "받은 HWPX에서 일부만 고쳐 달라고 하면 새로 만들지 말고 read_hwpx → edit_hwpx, 빈 서식의 표 칸을 채울 때는 read_form → fill_form을 쓴다. "
                  "기관을 말하지 않으면 ministry를 비워 공통 서식(보고서)으로 만든다. 원고에 없는 사실·숫자·담당자는 지어내지 않는다. "
                  "보고서 분량을 말하면(예: 1쪽) check_structure·build_document에 target_pages로 넘겨 돌려받은 분량과 경고대로 고친다.")
 
@@ -380,6 +381,10 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
             if roles:
                 schema["body"] += f" (필수 role: {roles})"
             out["schema"] = {**SCHEMA, t: schema}
+    if t != "auto" and not kind and t != "official":
+        # 고른 문서 종류의 스키마만 준다. 블록 설명은 블록을 쓰는 보고서·보도자료에만 붙인다.
+        wanted = {t, "블록"} if t in ("report", "press_release") else {t}
+        out["schema"] = {key: value for key, value in out["schema"].items() if key in wanted}
     if ministry and ministry in C.ministries(): out["ministry_style"] = _style(ministry)
     return out
 

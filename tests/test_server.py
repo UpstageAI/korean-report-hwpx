@@ -64,3 +64,12 @@ def test_build_press_and_alias(tmp_path):
     r = SV.build_from_structure(SAMPLE, "press_release", "행정안전부", str(tmp_path / "b.hwpx"))
     assert r["doc_type"] == "press_release" and Path(r["hwpx"]).exists()
     with pytest.raises(ValueError): SV.build_document(SAMPLE, "press_release", "", str(tmp_path / "c.hwpx"))
+
+
+def test_guide_gives_only_the_schema_of_the_chosen_type():
+    from korean_report_hwpx import server
+    expected = {"report": {"report", "블록"}, "press_release": {"press_release", "블록"}, "civil_reply": {"civil_reply"},
+                "minutes": {"minutes"}, "annex4": {"annex4"}}
+    for doc_type, keys in expected.items():
+        assert set(server.get_writing_guide(doc_type)["schema"]) == keys
+    assert set().union(*expected.values()) <= set(server.get_writing_guide("auto")["schema"])
