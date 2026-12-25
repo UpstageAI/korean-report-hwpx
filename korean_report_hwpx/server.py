@@ -216,53 +216,44 @@ def _style(ministry):
     return "문단식(기호 없는 기사체 문단 위주)" if C.load_rules(ministry).get("style") == "para" else "□식(□→ㅇ→- 개조식)"
 
 
+OFFICIAL_COMMON = """[공통 규칙]
+- 사실·숫자·고유명사·일정은 원고에 있는 것만 쓴다. 없는 내용(예산, 기관명, 담당자, 문서번호 등)은 비워 두고 지어내지 않는다.
+- text에는 기호·번호(□ ㅇ - 1. 가.)와 대시(–—)를 넣지 않는다. 꼭 강조할 말만 **굵게** 한다.
+- 날짜는 '2026. 10. 7.(수)', 시각은 '14:00'(영 제7조⑤). 날짜와 숫자+단위는 줄 끝에서 갈라지지 않게 서버가 묶는다."""
+
 OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_type="official"]
-- org: 두문 행정기관명(필수). 상급기관 병기는 "국무조정실 ○○위원회"처럼 한 줄로.
-- to: 수신자(필수). "내부결재" | "○○장관(○○과장)" | "수신자 참조" 중 하나. "내부결재"면 결문에 수신자란 없음.
-- via: 경유(선택). 있으면 "(경유)  {via}" 줄에 표시.
-- title: 문서 제목(필수).
-- body: 블록 배열. type=l1~l6으로 항목 번호 자동 부여(서버가 부여, 사용자는 번호를 쓰지 않음):
-  번호 체계: 1., 가., 1), 가), (1), (가). l1→1. / l2→가. / l3→1) / l4→가) / l5→(1) / l6→(가). 같은 계층 안에서 순서대로 증가,
-  상위 계층이 바뀌면 하위 계층 번호 초기화. text에 이미 같은 형태 번호가 있으면 떼고 다시 붙임.
-  둘째 계층부터 상위 계층 번호 시작 위치에서 2타(한 글자) 오른쪽에서 시작(들여쓰기).
-  type=table(rows 2차원 배열)·type=lines(lines 문자열 배열)도 사용 가능.
-- 금액 표기: 금\\d 또는 \\d{1,3}(,\\d{3})+원 형태 뒤에는 반드시 (금…원) 한글 병기를 붙인다(시행규칙 제2조②).
-  없으면 build_document가 warnings에 "금액 한글 병기 필요(시행규칙 제2조②): …"를 낸다(생성 막지 않음).
-- attachments: 붙임 목록(선택). 1개면 "붙임  {명칭}", 2개 이상이면 "붙임  1. {명칭}" / "      2. {명칭}".
-- "끝.": 본문(붙임이 있으면 붙임) 마지막 글자에서 한 글자(2타) 띄우고 "끝."(제4조⑤). 본문이 table로 끝나고 붙임이 없으면
-  표 아래 왼쪽 기본선에서 한 글자 띄운 "끝." 줄을 따로 둔다. 문서 전체에서 "끝."은 정확히 한 번.
-  그 표가 중간까지만 작성됐으면(아래에 통째로 빈 행이 남았으면) 서버가 마지막으로 작성된 칸의 다음 칸에 "이하 빈칸"을 넣고
-  "끝."은 쓰지 않는다(시행규칙 제4조⑤2호). 빈 행 없이 마지막 행의 뒤쪽 칸만 빈 표는 그 table 블록에 blank_below: true일 때만
-  넣는다(비고처럼 원래 비는 칸일 수 있음). blank_below: false면 넣지 않는다. "이하 빈칸"은 직접 적지 않아도 된다(적어도 한 곳으로 정리).
-- recipients: to가 "수신자 참조"일 때 결문 발신 명의 다음 줄에 "수신자  {recipients를 ', '로}" 표시.
-  split_by_recipient: true면 수신자마다 그 수신자만 적은 시행문을 한 부씩 만든다(결과 files) — 개인정보 보호 등으로 함께 표시하면 안 될 때(영 제12조②).
-- sender: 발신 명의(필수), 결문 가운데 정렬 큰 글씨. to가 "내부결재"면 비운다 — 발신하지 않는 내부결재문서는 발신 명의를 표시하지 않는다(영 제13조③).
-- sender_acting(선택): {type: "권한대행"|"직무대리", title, name} — 첫 줄 "{sender} 권한대행", 아래 줄 대행자 직위(title), 오른쪽 성명(시행규칙 제10조).
-  보조기관·보좌기관 직무대리는 title 없이 "{sender} 직무대리 {name}" 한 줄(제11조③).
-- seal_omission(선택): "관인생략" | "서명생략". 발신 명의 오른쪽에 가로 3㎝·세로 1㎝ 상자로 표시(시행규칙 제11조④·별표 1).
-  일일명령 등 단순 업무처리 지시, 행정기관 간 단순한 자료요구·업무연락·통보 문서에만 쓴다. "서명생략"은 보조기관·보좌기관 상호 간 문서만.
-  그 밖의 시행문은 비워 둔다 — 시행문은 따로 서식이 없고 결재가 끝난 기안문(결재란 포함)에 관인을 찍은 것이다(시행규칙 제9조①).
-- approval(결재란, 필수): drafter({title, name, mark:"★"|"⊙"|""}), reviewers([{title, name, opinion:bool}]),
-  approver({title, name}), coordinators([{title}]). mark "★"=발의자, "⊙"=보고자(제6조①).
-  결재란 표: 첫 행에 "{mark}{title}{(의견 있음)}" 순서로 기안자·검토자·결재권자, 둘째 행은 서명 칸(name이 있으면 성명, 없으면 비움).
-  그 아래 "협조자  {직위들}"(있을 때). 협조자도 opinion: true면 "(의견 있음)"(제6조③).
-  검토를 생략한 검토자는 name 대신 absent_reason("출장" 등) — 서명란에 그 사유(영 제9조①).
-  approver에 decision("전결"|"대결")·date(서명 날짜)를 넣으면 그 서명란 위 줄에 "전결  2026. 10. 14."처럼 적는다(시행규칙 제7조①②③).
-  전결·대결이면 approver는 실제로 결재한 사람이고, 서명도 '전결' 표시도 하지 않는 사람(기관장 등)의 칸은 만들지 않는다(제7조④).
-  위임전결 사항을 대결하면 approver.decision="대결"에 approval.absent_approver({title}: 전결권자 직위)를 더한다 —
-  전결권자 칸에 "전결"만, 대결한 사람 칸에 "대결"·날짜·서명(제7조③). 넣지 않으면 결재란은 이전과 같다.
-- opinions(선택): [{text, by: "소속 직위 성명"}] — 다른 의견을 끝 표시 다음에 적는다(영 제9조③④). as_dispatch: true(시행문)면 싣지 않는다(편람).
-- doc_no: {issue, issue_date, receive, receive_date}. issue_date/receive_date는 YYYY-MM-DD·YYYY.MM.DD면 YYYY. MM. DD.로 정규화(영 제7조⑤).
-- contact: {zip, address, homepage, phone, fax, email, disclosure}. disclosure는 "공개"|"부분공개"|"비공개"만 허용.
-  부분공개·비공개는 "비공개(5)"·"부분공개(1, 6)"처럼 정보공개법 제9조제1항 각 호의 번호 중 해당 번호를 괄호 안에 적는다(별지 제1호서식 작성 방법).
-- 날짜·시각: 그대로 받되 YYYY-MM-DD·YYYY.MM.DD 꼴이면 YYYY. MM. DD.로 정규화(영 제7조⑤). 예: "2026-10-14" → "2026. 10. 14."
-- 성명·전화 정화: name이 비어 있으면 서명 칸을 비우고(자리표시 "○○○" 아님), 전화·팩스는 입력값 그대로.
-- page_number_format(선택): "serial"(기본, 쪽 아래 가운데 1, 2, 3) | "total"(전체 쪽수-일련번호, 예: 4-1, 4-2).
-  "total"은 문서의 순서·연결관계를 명백히 할 필요가 있는 중요한 문서에 쓴다(영 제19조, 시행규칙 제18조제1호).
-  전체 쪽수는 한글이 채우는 자동 번호라 쪽이 바뀌어도 맞는다.
-- export_markdown=True면 같은 내용을 .md로(제목 #, 항목은 번호 글자 그대로, 결문은 표 없이 줄로)."""
+먼저 채울 것
+- org(행정기관명), title, body, approval은 필수. 상급기관은 "국무조정실 ○○위원회"처럼 한 줄로 함께 적는다.
+- to: "내부결재" | "○○장관(○○과장)" | "수신자 참조"(이때 recipients에 수신자 목록). via(경유)는 없으면 비운다.
+- sender: 발신 명의(기관장 등). to가 "내부결재"면 비운다(영 제13조③).
+- body: l1~l6 항목과 table(rows)·lines(문자열 배열). 번호는 서버가 1., 가., 1), 가), (1), (가) 순서로 붙인다. 항목이 하나뿐인 l1에는 번호를 붙이지 않는다.
+  관련 문서가 있으면 첫 항목에 "관련: ○○과-0000(2026. 10. 1.)"처럼 적고, 다음 항목에 용건, 그 아래 l2로 일시·장소·대상처럼 나눠 적는다.
+- 금액은 "금1,200,000원(금일백이십만원)"처럼 한글을 함께 적는다(시행규칙 제2조②).
+- attachments: "교육 계획 1부."처럼 이름과 부수. "붙임"과 번호, 마지막의 "끝."은 서버가 붙이므로 적지 않는다(제4조④⑤).
+- approval: drafter({title, name, mark}), reviewers([{title, name, opinion}]), approver({title, name}), coordinators([{title}]).
+  mark는 발의자 "★", 보고자 "⊙"(제6조①). 원고에 성명이 없으면 name을 비운다.
+- doc_no({issue, issue_date, receive, receive_date}), contact({zip, address, homepage, phone, fax, email, disclosure}).
+  disclosure는 "공개" | "부분공개" | "비공개". 뒤의 둘은 "비공개(5)"처럼 정보공개법 제9조제1항의 호 번호를 적는다.
+해당할 때만 쓰는 것(원고에 그런 말이 없으면 넣지 않는다)
+- 전결·대결: approver에 decision("전결"|"대결")과 date. approver는 실제로 결재한 사람이고 서명하지 않는 기관장 칸은 만들지 않는다(시행규칙 제7조).
+  위임전결 사항을 대결하면 approval.absent_approver({title: 전결권자 직위})를 더한다.
+- 검토 생략: 그 검토자에 name 대신 absent_reason("출장" 등). 다른 의견: 그 검토자·협조자에 opinion: true, 내용은 opinions([{text, by}])(영 제9조). 시행문이면 as_dispatch: true로 의견 내용을 뺀다.
+- sender_acting({type: "권한대행"|"직무대리", title, name}): 발신 명의를 대신할 때(시행규칙 제10조). 보조기관 직무대리는 title 없이.
+- seal_omission("관인생략"|"서명생략"): 단순한 자료요구·업무연락·통보 등에만(시행규칙 제11조④·별표 1). "서명생략"은 보조기관·보좌기관 사이 문서만.
+- split_by_recipient: true — 수신자마다 그 수신자만 적은 시행문을 한 부씩(영 제12조②). 결과는 files.
+- page_number_format: "total" — 쪽 번호를 4-1, 4-2처럼(순서가 중요한 문서, 시행규칙 제18조제1호).
+- 표의 빈 행: 본문이 표로 끝나고 아래 행이 비면 서버가 "이하 빈칸"을 넣고 "끝."을 뺀다(제4조⑤2호). 뒤쪽 칸만 비었으면 blank_below: true일 때만 넣고, false면 넣지 않는다."""
 
 
+OFFICIAL_SCHEMA = {
+    "org": "str(필수)", "to": "str(필수)", "via": "str", "title": "str(필수)",
+    "body": "[{type: l1~l6, text: str} | {type: table, rows: [[str]], blank_below?: bool} | {type: lines, lines: [str]}]",
+    "attachments": "[str]", "recipients": "[str]", "sender": "str",
+    "approval": "{drafter: {title, name, mark}, reviewers: [{title, name, opinion?, absent_reason?}], approver: {title, name, decision?, date?}, "
+                "coordinators: [{title, opinion?}], absent_approver?: {title}}",
+    "doc_no": "{issue, issue_date, receive, receive_date}", "contact": "{zip, address, homepage, phone, fax, email, disclosure}",
+    "선택": "sender_acting, seal_omission, opinions, as_dispatch, split_by_recipient, page_number_format, outline_numbering",
+}
 SCHEMA["civil_reply"] = {
     "org": "str", "to": "str", "via": "str", "title": "str(필수)",
     "body": "[{type: l1~l6|p|table|lines, text|rows|lines, role?: conclusion|basis|appeal}]",
@@ -303,7 +294,8 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
     t = _norm_type(doc_type)
     if t == A4.DOC_TYPE:
         return ANNEX4_GUIDE
-    parts = [CHOOSE, COMMON_RULES]
+    # 기안문은 종류를 이미 고른 뒤라 판단 기준을 빼고, 기안문에 쓰지 않는 각주·붙임 구조 규칙도 뺀다.
+    parts = [OFFICIAL_COMMON] if t == "official" else [CHOOSE, COMMON_RULES]
     if t in ("report", "auto"): parts.append(REPORT_RULES)
     kind = PL.variant(doc_type)
     if kind:
@@ -372,7 +364,9 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
         out["press_writing"] = {"steps": PRESS_GUIDE["steps"], "facts_template": PRESS_GUIDE["facts_template"],
                                  "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
                                  "types_order": PRESS_GUIDE["types_order"]}
-    if t == "official": out["example_official"] = OFFICIAL_EXAMPLE
+    if t == "official":
+        out["schema"] = {"official": OFFICIAL_SCHEMA}
+        out["example_official"] = OFFICIAL_EXAMPLE
     if t in ("minutes", "auto"):
         out["schema"] = {**out["schema"], "minutes": M.SCHEMA}
         out["example_minutes"] = deepcopy(M.EXAMPLE)
