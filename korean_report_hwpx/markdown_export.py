@@ -103,8 +103,14 @@ def _blocks_to_md(bs, doc_type, level=0):
         elif typ == "ref":
             lines.append(f"> ※ {b.get('text', '').strip()}")
         elif typ in ("p", "plain"):
-            prefix = b.get("text", "") if typ == "plain" or _is_letter(doc_type) else ""
-            lines.append(f"{'  ' * level}{prefix}")
+            if typ == "p" and not _is_letter(doc_type):
+                # 보도자료·회의록의 기사체 문단: 들여쓰지 않고, 앞 줄과 붙지 않게 빈 줄로 나눈다
+                if lines and lines[-1].strip():
+                    lines.append("")
+                lines.append(b.get("text", "").strip())
+                level = 0
+            else:
+                lines.append(f"{'  ' * level}{b.get('text', '')}")
         elif typ == "caption":
             lines.append(f"\n**{b.get('text', '').strip()}**\n")
         elif typ == "table":
