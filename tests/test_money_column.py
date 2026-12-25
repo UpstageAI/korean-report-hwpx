@@ -57,3 +57,20 @@ def test_agency_majority(ministry, align, tmp_path, monkeypatch):
 def test_plan_budget(tmp_path, monkeypatch):
     a = aligns(tmp_path, monkeypatch, plans.expand({"body": [{"type": "budget", "unit": "원", "items": [{"item": "다과비", "basis": "5,000원×20명", "amount": 100000}]}]})[0]["body"])
     assert a[1, 2] == a[2, 2] == "RIGHT"
+
+
+def test_small_total_column_stays_center(tmp_path, monkeypatch):
+    a = aligns(tmp_path, monkeypatch, table(["구분", "합계"], ["가", "12"], ["나", "8"]))
+    assert a[1, 1] == a[2, 1] == "CENTER"
+
+
+def test_merged_cells_with_money(tmp_path, monkeypatch):
+    a = aligns(tmp_path, monkeypatch, [{"type": "l1", "text": "예산을 집행함"}, {"type": "table", "rows": [
+        [{"text": "구분", "merge": {"col": 2}}, "", "예산액"], [{"text": "가", "merge": {"row": 2}}, "강사료", "1,800"], ["", "교재비", "600"]]}])
+    assert a[1, 2] == a[2, 2] == "RIGHT" and a[1, 1] == "CENTER"
+
+
+def test_merged_money_head(tmp_path, monkeypatch):
+    a = aligns(tmp_path, monkeypatch, [{"type": "l1", "text": "예산을 집행함"}, {"type": "table", "rows": [
+        ["구분", {"text": "예산액", "merge": {"col": 2}}, ""], ["가", "1,800", "2,000"], ["나", "600", "1,700"]]}])
+    assert {a[r, c] for r in (1, 2) for c in (1, 2)} == {"RIGHT"}
