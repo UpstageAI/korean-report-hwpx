@@ -1,0 +1,232 @@
+"""작성 규칙 글과 구조 스키마·예시(사용자 쪽 AI에게 주는 안내). server.py에서 옮김(글자 그대로)."""
+from . import letter_forms
+from .doctype import BLANKS_GUIDANCE, PRESS_GUIDE, _norm_type
+from .engine import annex4 as A4
+from .engine import compose as C
+from .engine import plans as PL
+
+
+# ── 작성 규칙(사용자 AI용) ──
+CHOOSE = """[문서 종류 판단]
+- press_release(보도자료): 언론·국민에게 대외 발표·배포하려는 글(기사체, '~했다고 밝혔다', 보도시점·담당자, 인용문 등). 기관(ministry) 지정 필수.
+- report(보고서): 내부 보고·계획·검토·현황 정리용 글(추진계획, 검토안, 현황 보고, 회의 결과, 메모·요점 정리 등). 기관 선택(비우면 공통 서식).
+  일정표·예산표가 드는 추진계획·실시계획은 plan(계획서), 행사·교육·용역을 마치고 정산까지 적는 글은 result(결과보고).
+- minutes(회의록): 회의 정보, 안건별 발언과 의결, 참석자 서명을 남기는 문서.
+- civil_reply(민원 회신문): 민원인에게 처리 결과와 근거를 문서로 알리는 글. 기관명은 원고의 org로 입력한다.
+- 애매하면 report."""
+
+COMMON_RULES = """[공통 규칙]
+- 사실·숫자·고유명사·인용·일정은 원고에 있는 것만 쓴다. 원고에 없는 내용(효과 수치, 예산, 기관명, 담당자 등)을 지어내지 않는다.
+- text에는 기호(□ ㅇ ○ - * ※)를 넣지 않는다 — 계층은 type으로 표시하고 기호는 서식이 붙인다. 대시(–—)·앞 공백도 넣지 않는다.
+- 문장마다 핵심 문구·결과·수치는 **굵게** 한다(한 문장에 1~3곳). 날짜·장소처럼 정보만 주는 말까지 다 굵게 하지는 않는다.
+- 각주 대상 단어 뒤에는 '*'를 붙이고(위첨자로 처리) 바로 아래 note 블록에 설명.
+- 약어·전문 용어·규모(예: PoC, 시상 규모) 같은 보충 설명은 문장 안에 늘어놓지 말고 단어 뒤 '*'(두 번째는 '**')와 바로 아래 note 블록으로 단다.
+- 표·통계·일정·세부 목록 같은 참고 자료는 appendix로 빼고, 본문 해당 문장 끝에 '참고 1'(보도자료) 또는 '붙임 1'(보고서)을 적는다.
+- 담당자·전화가 원고에 없으면 비운다(보도자료는 placeholder_contact=True면 '○○과 / 김○○ / 044-000-0000' 자리표시).
+- 날짜는 '2026. 10. 7.(수)', 시각은 '14:00'. 연·월·일 뒤 온점 다음은 빈칸 하나(행정안전부 공문서 작성법, 영 제7조⑤) — '11.3.'처럼 붙여 쓰지 않는다.
+  본문 문장 안의 날짜·숫자+단위 빈칸은 줄 끝에서 갈라지지 않도록 묶음 빈칸(<hp:nbSpace/>)으로 저장되므로 한글 화면에는 '11. 3.(화)'로 보인다(태그만 떼는 텍스트 추출기에서는 '11.3.(화)'처럼 붙어 보일 수 있으나 압축한 것이 아님). 표 칸은 보통 빈칸 그대로."""
+
+REPORT_RULES = """[보고서(개조식) 규칙]
+- title: 보고서 제목 한 줄(예: '○○ 추진계획(안)', '○○ 현황 보고'). date: 원고에 작성일이 명시된 경우에만 '2026. 10. 7.' 형식으로 넣고, 없으면 ""(서버가 오늘 날짜로 채움). 날짜를 추정해 지어내지 않는다. dept: 작성 부서, 없으면 "".
+- body 블록 type:
+  "h": 소제목('Ⅰ. 추진 배경', 'Ⅱ. 현황 및 문제점', 'Ⅲ. 추진 방안'처럼 로마 숫자. 짧은 원고면 생략)
+  "l1": □ 대항목 — 한 문장에 주체·언제·무엇·결과를 압축한 두괄식 결론(두 문장 이상 금지). 예: '○○부는 10. 28.(수) △△에서 □□를 개최하여 우수과제 30건을 시상함'
+  "l2": ㅇ 중항목 — □의 근거·세부
+  "l3": - 소항목 — ㅇ의 하위 나열
+  "l4": 세항목 — l3의 하위 나열. 표준·간소화 모두 가)·나)·다) 순으로 자동 부여하고 상위 항목이 바뀌면 가)부터 다시 시작. text에는 번호 없이 내용만 입력.
+  "note": * 각주, "ref": ※ 참고·유의 사항
+  "caption": 표 제목(꺾쇠 없이), "table": rows 2차원 배열(첫 행 머리) — 예산·일정·현황 수치는 표로
+  셀 병합은 시작 칸에 {"text": "값", "merge": {"row": 2, "col": 1}}로 입력한다. row는 차지할 행 수, col은 차지할 열 수(생략 시 1)다.
+  배열의 행·열 위치를 유지하고 병합으로 덮이는 칸은 빈 문자열로 둔다. 간소화 보고서와 Markdown에서는 같은 값을 덮인 칸에 반복한다.
+  표는 가능하면 4열 이하. 긴 설명은 '요지' 한 칸에 모으고, 법원·일자처럼 짧은 정보는 문서번호 칸에 함께 적는다. 표마다 앞에 caption을 둔다
+- 계층을 건너뛰지 않는다(□ 다음 바로 - 금지).
+- 문장은 명사형으로 끝낸다(~함, ~임, ~됨, ~ 예정, ~ 필요). '~합니다·~했다' 금지.
+- 개요(일시·장소·참석·주요 내용·주최)는 문장으로 늘어놓지 말고 2열 표로(구분|내용) 묶는다.
+- 세부 자료는 appendix: [{"title":"붙임 1","heading":"제목","body":[블록...]}]."""
+
+SIMPLIFIED_RULES = """[간소화 모드 규칙] style="simplified" 지정 시 적용.
+- 항목 기호(□ ㅇ ○ - * ※) 대신 단계별 번호 사용: 소제목은 Ⅰ. Ⅱ. Ⅲ., 대항목은 1. 2. 3., 중항목은 가. 나. 다., 소항목은 1) 2) 3), 그 아래는 가) 나) 다). 번호는 서버가 구조 JSON의 계층 수준(level)에서 자동 부여하며, 사용자가 번로를 직접 쓰지 않는다.
+- 단계별 들여쓰기 유지됨.
+- 서술식 문장 허용: ~합니다·~했다 등 동사형 종결도 사용 가능(명사형 종결 경고 없음).
+- 제목 상자(테두리·음영) 없이 일반 제목 문단으로 표시.
+- 표 머리 음영 없음.
+- 표 제목: caption 블록을 앞에 두거나, table 블록의 title/caption 키에 표 제목을 직접 지정하면 서버가 표 바로 위에 '〈표 1〉 제목' 형식으로 자동 번호 부여한다. 두 방식 모두 표마다 번호가 증가한다.
+- 표 셀 병합 금지: 구조에 병합이 있으면 같은 값을 행마다 반복하도록 풀어 쓴다.
+- check_structure가 간소화 규칙(번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과)을 점검.
+- export_markdown=True이면 같은 구조로 .md 파일을 HWPX 옆에 함께 저장(GFM 표, 병합 없이, 번호 위계는 #, ##, ###와 번호 텍스트)."""
+
+PRESS_RULES = """[보도자료 규칙]
+- title: 핵심 한 줄. subtitles: 부제 명사문 1~2개(앞뒤 '-' 없이).
+- release: 보도시점(예: '2026. 10. 7.(수) 조간', '배포 즉시'), 없으면 "". distribute: 배포 일시, 없으면 "".
+- kind: '보도자료'(기본)·'보도참고자료'·'설명자료'·'해명자료' 중 선택(머리 이름). 없으면 '보도자료'.
+- body 블록 type — 기관 본문 방식에 맞춘다(get_writing_guide의 ministry_style):
+  문단식 기관 → "p"(기사체 문단, 첫 문단은 누가·언제·무엇), 하위 나열이 필요할 때만 "l2"(ㅇ)·"l3"(-)
+  □식 기관 → "l1"(□ 대항목, 두괄식 한 문장), "l2"(ㅇ), "l3"(-)
+  공통 → "note"(*), "ref"(※), "caption", "table"(rows), "box"(lines: 강조 상자), "image"(path, width_mm)
+- 기관장 인용은 본문 끝(마지막 문단), 형식 '○○○ 장관은 "…."라고 말했다.'
+- contact: {"dept": 부서명, "people": [[구분, 직위, 이름, "(전화)"], ...]}. 원고에 있으면 본문에서는 뺀다.
+- 참고 자료는 appendix: [{"title":"참고 1","heading":"제목","body":[블록...]}]."""
+
+EXAMPLE_REPORT = {
+    "title": "○○ 서비스 도입 추진계획(안)", "date": "2026. 10. 7.", "dept": "○○과",
+    "body": [{"type": "h", "text": "Ⅰ. 추진 배경"},
+             {"type": "l1", "text": "민원 창구 대기 시간 장기화로 개선 필요"},
+             {"type": "l2", "text": "하루 평균 창구 민원 약 400건, 재방문 비율 18%"},
+             {"type": "l3", "text": "서류 미비로 인한 재방문이 대부분임"},
+             {"type": "caption", "text": "소요 예산"}, {"type": "table", "rows": [["구분", "금액(억 원)"], ["시스템 구축", "2"]]},
+             {"type": "table", "title": "서식별 비교", "rows": [["구분", "값"], ["가", "100"]]},
+             {"type": "l1", "text": "단계별 확대 예정 붙임 1"}],
+    "appendix": [{"title": "붙임 1", "heading": "세부 일정", "body": [{"type": "l1", "text": "1~2월 시범 운영"}]}]}
+
+OFFICIAL_EXAMPLE = {
+    "org": "행정안전부", "to": "수신자 참조", "via": "",
+    "title": "2026년 공공부문 AI 업무도구 실증 참여 안내",
+    "body": [
+        {"type": "l1", "text": "국산 AI 모델 실증(POC) 참여 기관을 다음과 같이 안내합니다."},
+        {"type": "l2", "text": "실증 기간: 2026. 11. 2. ~ 2026. 12. 19."},
+        {"type": "l2", "text": "실증 범위: 업무 단위 도구의 시제품(POC·MVP) 수준"},
+        {"type": "l3", "text": "문서 기반 추출·요약·분류, 법령 근거를 붙인 검토, 서식 채우기"},
+        {"type": "l3", "text": "민원 분류·배정 같은 정형 판단"},
+        {"type": "l1", "text": "참여를 희망하는 기관은 2026. 10. 31.까지 참여 신청서를 제출해 주시기 바랍니다."},
+        {"type": "l2", "text": "실증 지원 예산은 기관당 금5,000,000원(금오백만원) 한도입니다."},
+        {"type": "table", "rows": [["구분", "내용", "기한"], ["신청", "참여 신청서 제출", "2026. 10. 31."], ["선정", "결과 통보", "2026. 11. 7."]]}],
+    "attachments": ["실증 참여 신청서 1부.", "실증 참여 안내문 1부."],
+    "recipients": ["기획재정부장관", "국세청장", "조달청장"],
+    "sender": "행정안전부장관",
+    "approval": {
+        "drafter": {"title": "주무관", "name": "", "mark": "★"},
+        "reviewers": [{"title": "디지털정부과장", "name": "", "opinion": False}, {"title": "디지털정부국장", "name": "", "opinion": True}],
+        "approver": {"title": "차관", "name": ""},
+        "coordinators": [{"title": "정보공개정책과장"}]},
+    "doc_no": {"issue": "디지털정부과-1234", "issue_date": "2026. 10. 14.", "receive": "", "receive_date": ""},
+    "contact": {"zip": "30112", "address": "세종특별자치시 한누리대로 411", "homepage": "www.mois.go.kr",
+                "phone": "044-000-0000", "fax": "044-000-0001", "email": "○○○@korea.kr", "disclosure": "공개"}}
+SCHEMA = {
+    "report": {"title": "str(필수)", "date": "str", "dept": "str", "body": "[블록 또는 l4(세항목, text: str)]", "appendix": "[{title, heading, body:[블록 또는 l4]}]"},
+    "press_release": {"release": "str", "distribute": "str", "title": "str(필수)", "subtitles": "[str]", "body": "[블록]",
+                      "appendix": "[{title, heading, body:[블록]}]", "contact": "{dept: str, people: [[구분, 직위, 이름, (전화)]]}",
+                      "kind": "str(보도자료|보도참고자료|설명자료|해명자료, 선택)"},
+    "블록": {"h|l1|l2|l3|note|ref|p|caption": {"type": "...", "text": "str"}, "table": {"type": "table", "rows": "[[str]]", "title|caption": "str(표 제목, 선택)"},
+             "box": {"type": "box", "lines": "[str]"}, "image": {"type": "image", "path": "str", "width_mm": "int", "caption": "str(선택)"}},
+}
+
+
+def _style(ministry):
+    return "문단식(기호 없는 기사체 문단 위주)" if C.load_rules(ministry).get("style") == "para" else "□식(□→ㅇ→- 개조식)"
+
+
+OFFICIAL_COMMON = """[공통 규칙]
+- 사실·숫자·고유명사·일정은 원고에 있는 것만 쓴다. 없는 내용(예산, 기관명, 담당자, 문서번호 등)은 비워 두고 지어내지 않는다.
+- text에는 기호·번호(□ ㅇ - 1. 가.)와 대시(–—)를 넣지 않는다. 꼭 강조할 말만 **굵게** 한다.
+- 날짜는 '2026. 10. 7.(수)', 시각은 '14:00'(영 제7조⑤). 날짜와 숫자+단위는 줄 끝에서 갈라지지 않게 서버가 묶는다."""
+
+OFFICIAL_RULES = """[기안문·시행문(별지 제1호서식) 규칙 — doc_type="official"]
+먼저 채울 것
+- org(행정기관명), title, body, approval은 필수. 상급기관은 "국무조정실 ○○위원회"처럼 한 줄로 함께 적는다.
+- to: "내부결재" | "○○장관(○○과장)" | "수신자 참조"(이때 recipients에 수신자 목록). via(경유)는 없으면 비운다.
+- sender: 발신 명의(기관장 등). to가 "내부결재"면 비운다(영 제13조③).
+- body: l1~l6 항목과 table(rows)·lines(문자열 배열). 번호는 서버가 1., 가., 1), 가), (1), (가) 순서로 붙인다. 항목이 하나뿐인 l1에는 번호를 붙이지 않는다.
+  관련 문서가 있으면 첫 항목에 "관련: ○○과-0000(2026. 10. 1.)"처럼 적고, 다음 항목에 용건, 그 아래 l2로 일시·장소·대상처럼 나눠 적는다.
+- 금액은 "금1,200,000원(금일백이십만원)"처럼 한글을 함께 적는다(시행규칙 제2조②).
+- attachments: "교육 계획 1부."처럼 이름과 부수. "붙임"과 번호, 마지막의 "끝."은 서버가 붙이므로 적지 않는다(제4조④⑤).
+- approval: drafter({title, name, mark}), reviewers([{title, name, opinion}]), approver({title, name}), coordinators([{title}]).
+  mark는 발의자 "★", 보고자 "⊙"(제6조①). 원고에 성명이 없으면 name을 비운다.
+- doc_no({issue, issue_date, receive, receive_date}), contact({zip, address, homepage, phone, fax, email, disclosure}).
+  disclosure는 "공개" | "부분공개" | "비공개". 뒤의 둘은 "비공개(5)"처럼 정보공개법 제9조제1항의 호 번호를 적는다.
+해당할 때만 쓰는 것(원고에 그런 말이 없으면 넣지 않는다)
+- 전결·대결: approver에 decision("전결"|"대결")과 date. approver는 실제로 결재한 사람이고 서명하지 않는 기관장 칸은 만들지 않는다(시행규칙 제7조).
+  위임전결 사항을 대결하면 approval.absent_approver({title: 전결권자 직위})를 더한다.
+- 검토 생략: 그 검토자에 name 대신 absent_reason("출장" 등). 다른 의견: 그 검토자·협조자에 opinion: true, 내용은 opinions([{text, by}])(영 제9조). 시행문이면 as_dispatch: true로 의견 내용을 뺀다.
+- sender_acting({type: "권한대행"|"직무대리", title, name}): 발신 명의를 대신할 때(시행규칙 제10조). 보조기관 직무대리는 title 없이.
+- seal_omission("관인생략"|"서명생략"): 단순한 자료요구·업무연락·통보 등에만(시행규칙 제11조④·별표 1). "서명생략"은 보조기관·보좌기관 사이 문서만.
+- split_by_recipient: true — 수신자마다 그 수신자만 적은 시행문을 한 부씩(영 제12조②). 결과는 files.
+- page_number_format: "total" — 쪽 번호를 4-1, 4-2처럼(순서가 중요한 문서, 시행규칙 제18조제1호).
+- 표의 빈 행: 본문이 표로 끝나고 아래 행이 비면 서버가 "이하 빈칸"을 넣고 "끝."을 뺀다(제4조⑤2호). 뒤쪽 칸만 비었으면 blank_below: true일 때만 넣고, false면 넣지 않는다."""
+
+
+OFFICIAL_SCHEMA = {
+    "org": "str(필수)", "to": "str(필수)", "via": "str", "title": "str(필수)",
+    "body": "[{type: l1~l6, text: str} | {type: table, rows: [[str]], blank_below?: bool} | {type: lines, lines: [str]}]",
+    "attachments": "[str]", "recipients": "[str]", "sender": "str",
+    "approval": "{drafter: {title, name, mark}, reviewers: [{title, name, opinion?, absent_reason?}], approver: {title, name, decision?, date?}, "
+                "coordinators: [{title, opinion?}], absent_approver?: {title}}",
+    "doc_no": "{issue, issue_date, receive, receive_date}", "contact": "{zip, address, homepage, phone, fax, email, disclosure}",
+    "선택": "sender_acting, seal_omission, opinions, as_dispatch, split_by_recipient, page_number_format, outline_numbering",
+}
+SCHEMA["civil_reply"] = {
+    "org": "str", "to": "str", "via": "str", "title": "str(필수)",
+    "body": "[{type: l1~l6|p|table|lines, text|rows|lines, role?: conclusion|basis|appeal}]",
+    "is_disposition": "bool(처분 통지 여부)", "is_refusal": "bool(민원 내용 거부 여부)",
+    "end_mark": "끝.", "attachments": "[str]", "sender": "str", "recipients": "[str]",
+    "approval": "{drafter: {title, name, mark}, reviewers: [{title, name, opinion}], approver: {title, name}, coordinators: [{title}]}",
+    "doc_no": "{issue, issue_date, receive, receive_date}",
+    "contact": "{dept, name, zip, address, homepage, phone, fax, email, disclosure}",
+}
+
+
+ONE_PAGE_RULES = """[1쪽 보고서] 사용자가 "1쪽", "한 장", "1페이지" 보고서를 원하면 적용한다(N쪽이면 같은 방식으로 N쪽).
+- 목표는 보고받는 사람이 읽고 되묻지 않는 것이다. 짧게 줄이는 게 아니라 핵심을 압축해 본문 1쪽을 꽉 채운다.
+- 첫 장이 보고의 전부다. 읽는 사람은 첫 장만 보고 결론을 잡고, 궁금한 것만 바로 붙임으로 가서 확인한다.
+- 주요 내용 □마다 무엇을·왜·누가·언제·얼마(숫자)를 ㅇ과 -로 받친다. 한 줄짜리 □만 나열하지 않는다.
+- 안건·과제·일정처럼 여럿을 나열하는 것은 본문 표로 압축한다.
+- 본문에 다 못 담는 세부는 붙임으로 받친다: 주요 내용 하나당 붙임 하나(세부·표), 마지막 붙임은 출처(매체·제목·날짜). 본문 해당 □ 끝에 '붙임 N'을 적는다.
+- 시사점(조치 계획)은 우리 기관이 할 일을 기한과 함께 쓴다.
+- check_structure와 build_document에 target_pages=1을 넘겨 분량을 잰다. 돌려받은 '분량'(본문 쪽수·마지막 쪽 채움)과 경고를 보고, 넘치면 세부를 붙임으로 옮기고, 덜 차면 주요 내용 세부를 보강해 다시 만든다.
+- 끝내기 전에 보고받는 사람이 물을 질문 3개를 떠올려 본문이나 붙임에 답이 있는지 확인한다.
+- 1쪽 보고서는 줄이는 문서가 아니라 꽉 채우는 문서다 — '본문이 1쪽을 넘음' 경고가 나오면 항목을 단순 삭제하지 말고, 본문은 핵심 수치·표로 압축하고 세부는 주요 내용마다 붙임으로 옮긴다.
+- 기관 서식(예: 행정안전부)은 □ 항목 전체가 제목 서체(HY헤드라인M, 굵게 보임)로 찍히는 규칙이라 **…** 키워드 강조가 드러나지 않는다. 키워드 강조만 원하면 ministry를 비워 공통 서식으로 만든다."""
+
+ANNEX4_GUIDE = (
+    '법정 서식(별표 4)은 doc_type="annex4"로 선택합니다. '
+    'title은 서식 명칭이고 pages에는 한 쪽씩 body 블록을 넣습니다. '
+    '표의 첫 행이 회색 제목 칸이면 head를 true로 지정하세요. ' + A4.PAGE_WARNING
+)
+ANNEX4_SCHEMA = {"title": "str", "pages": "[{body: [{type: p, text: str} | {type: table, rows: str[][], head?: bool}]}]"}
+ANNEX4_EXAMPLE = {
+    "title": "신청서",
+    "pages": [{"body": [{"type": "table", "head": True, "rows": [["성명", "신청일"], ["", ""]]}]}],
+}
+
+
+@letter_forms.snapshot
+def guide_text(doc_type="report", ministry=None, style="standard"):
+    t = _norm_type(doc_type)
+    if t == A4.DOC_TYPE:
+        return ANNEX4_GUIDE
+    # 기안문은 종류를 이미 고른 뒤라 판단 기준을 빼고, 기안문에 쓰지 않는 각주·붙임 구조 규칙도 뺀다.
+    parts = [OFFICIAL_COMMON] if t == "official" else [CHOOSE, COMMON_RULES]
+    if t in ("report", "auto"): parts.append(REPORT_RULES)
+    kind = PL.variant(doc_type)
+    if kind:
+        parts += [PL.RULES[kind], PL.BLOCK_GUIDE]
+    elif t in ("report", "auto"):
+        parts.append(ONE_PAGE_RULES)
+    if t in ("press_release", "auto"):
+        parts.append(PRESS_RULES)
+        parts.append("\n".join(PRESS_GUIDE["guide"]))
+    if t == "official": parts.append(OFFICIAL_RULES)
+    if t in ("minutes", "auto"):
+        parts.append('[회의록 — doc_type="minutes"] 회의 정보, 참석자, 안건별 발언 요지와 의결 결과를 입력하세요. '
+                     '누락 칸에는 ○○○을 표시하고, 참석자 서명 칸은 수기 서명을 위해 비워 둡니다.')
+    forms = letter_forms.current()
+    if t in forms:
+        form = forms[t]
+        heading = f'[{form["label"]} — doc_type="{t}"]'
+        if t != "civil_reply":
+            heading += f' 근거: {form["basis"]}'
+        lines = [heading, *("- " + line for line in form["guide"])]
+        if t != "civil_reply" and form["required_roles"]:
+            required = ", ".join(f'{item["label"]}(role={item["role"]})' for item in form["required_roles"])
+            lines.append(f"- 필수 본문 블록: {required}")
+        parts.append("\n".join(lines))
+    if t == "auto":
+        parts.append(ANNEX4_GUIDE)
+        parts.append("[공문형 서식] doc_type을 명시하여 작성 안내와 예시를 확인하세요.\n" + "\n".join(
+            f'- {key}({form["label"]}): {form["when"]}' for key, form in forms.items() if key != "civil_reply"
+        ))
+    if ministry and ministry in C.ministries(): parts.append(f"[기관] {ministry} — 보도자료 본문 방식: {_style(ministry)}")
+    if style == "simplified":
+        parts.append(SIMPLIFIED_RULES)
+    parts.append("[순서] 원고 → 위 규칙으로 구조 JSON 작성 → check_structure(선택) → build_document → warnings가 있으면 고쳐 다시 build_document")
+    parts.append(BLANKS_GUIDANCE)
+    return "\n\n".join(parts)
