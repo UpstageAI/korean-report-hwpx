@@ -40,6 +40,8 @@ L4_NUMBER = re.compile(r"^\s*([가-힣]\))\s*")
 _DATE = r"(?:\d{4}\.\s?)?\d{1,2}\.(?:\s?\d{1,2}\.?)?"
 _TIME = r"(?:[01]?\d|2[0-4]):[0-5]\d"
 _WHEN = r"(?:\s?\([월화수목금토일]\))?(?:,?\s?{0})?".replace("{0}", _TIME)   # 요일과 시각
+NUMBER_CELL = re.compile(r"[△▲\-−+]?\s*\d[\d,]*(?:\.\d+)?\s*(?:(?:백만|천|만|억)?\s?원)?")
+MONEY_HEAD = re.compile(r"액$|금액|예산$|단가|사업비$|합계$")   # 천 단위 쉼표가 없어도 금액 열로 보는 머리 이름
 DATE_CELL = re.compile(rf"(?:\d{{4}}\.\s?\d{{1,2}}\.(?:\s?\d{{1,2}}\.?)?|\d{{1,2}}\.\s?\d{{1,2}}\.){_WHEN}(?:\s?[~∼-]\s?(?:{_TIME}|{_DATE}{_WHEN}))?")
 HEAD_LABEL = re.compile(r"[(\[〔][^()\[\]〔〕\s][^()\[\]〔〕]{1,5}[)\]〕] ?")   # 문단 앞머리 라벨 2~6자: (목적) [대상] 〔일정〕
 
@@ -504,6 +506,20 @@ class Composer:
             return [w + x + (spare - share) / len(least) for w, x in zip(least, want)], pt
         return [w + spare * x / share for w, x in zip(least, want)], pt
 
+    @staticmethod
+    def _money_columns(rows, head, ncol, spans):
+        """금액 열: 글이 있는 본문 칸의 70% 이상이 숫자이고, 천 단위 쉼표가 있는 칸이 둘 이상이거나 머리 이름이 금액을 뜻하는 열.
+        실측(scripts/extract_number_align.py)에서 금액 열은 오른쪽, 횟수·인원 같은 작은 수 열은 가운데가 많았다."""
+        out = set()
+        for ci in range(ncol):
+            body = [r[ci].strip() for ri, r in enumerate(rows) if ci < len(r) and not (head and ri == 0) and spans.get((ri, ci), (1, 1))[1] == 1]
+            body = [v for v in body if v and v not in "-–―"]
+            numbers = [v for v in body if NUMBER_CELL.fullmatch(v)]
+            name = re.sub(r"\s|\(.*?\)", "", rows[0][ci]) if head and ci < len(rows[0]) else ""
+            if numbers and len(numbers) >= 0.7 * len(body) and (sum(bool(re.search(r"\d,\d{3}", v)) for v in numbers) >= 2 or MONEY_HEAD.search(name)):
+                out.add(ci)
+        return out
+
     def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
         spans = spans or {}
         covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
@@ -629,6 +645,9 @@ class Composer:
                 if ci not in col_wraps or n_wrap > col_wraps[ci]:
                     col_wraps[ci] = n_wrap
         justify_cols = {ci for ci, n in col_wraps.items() if n >= 2}  # 본문 칸 중 2줄 이상 wrap된 열
+        money_cols = self._money_columns(rows, head, ncol, spans) - justify_cols
+        money_align = B.load_json(ROOT / "rules" / "_금액열정렬.json")["align"]
+        money_align = money_align.get(self.org, money_align["default"])
         # 3차: 정렬 적용하여 문단·셀 XML 생성
         for ri, row_cells in cell_info:
             tcs = []
@@ -638,6 +657,8 @@ class Composer:
                     align = "CENTER"
                 elif ci in justify_cols:
                     align = "JUSTIFY" if ncol < MANY_COLS else "LEFT"   # 좁은 칸을 양쪽으로 맞추면 글자 사이가 벌어진다
+                elif ci in money_cols and colspan == 1:
+                    align = money_align
                 elif num and len(v) > 12:   # 긴 숫자만 오른쪽(짧은 숫자·날짜는 가운데 — 기존 규칙 그대로)
                     align = "RIGHT"
                 else:
