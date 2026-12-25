@@ -33,8 +33,8 @@ def _number(value, where):
         number = Decimal(str(value).replace(",", "").strip())
     except InvalidOperation:
         raise ValueError(f"{where}: 금액은 숫자여야 함(받은 값: {str(value)[:20]})") from None
-    if not number.is_finite() or abs(number) >= Decimal(10) ** 15:
-        raise ValueError(f"{where}: 금액이 너무 크거나 숫자가 아님")
+    if not number.is_finite() or abs(number) >= Decimal(10) ** 15 or number != round(number, 4):
+        raise ValueError(f"{where}: 금액이 너무 크거나 소수 자릿수가 너무 많음")
     return number
 
 
@@ -66,9 +66,10 @@ def _basis_won(basis):
     priced = 0
     for part in parts:
         found = re.fullmatch(r"(\d[\d,]*(?:\.\d+)?)\s*(백만\s?원|천\s?원|만\s?원|억\s?원|원|[가-힣a-zA-Z%㎡]{0,6})", part)
-        if not found or "%" in found[2]:
+        unit = re.sub(r"\s", "", found[2]) if found else "%"
+        # "2만명"·"3천부"처럼 수 단위가 붙은 수량이나 비율은 뜻을 넘겨짚지 않고 검산에서 뺀다.
+        if "%" in unit or (unit not in UNITS and unit[:1] in tuple("십백천만억조")):
             return None
-        unit = re.sub(r"\s", "", found[2])
         priced += unit in UNITS
         total *= Decimal(found[1].replace(",", "")) * UNITS.get(unit, 1)
     return total if priced == 1 else None
@@ -93,7 +94,9 @@ def _periods(value, periods, where):
 
 
 def _schedule(block, where, warnings):
-    periods = [str(period).strip() for period in block.get("periods") or []]
+    if not isinstance(block.get("periods"), list):
+        raise ValueError(f"{where}.periods는 기간 이름의 배열이어야 함(예: ['1월', '2월'])")
+    periods = [str(period).strip() for period in block["periods"]]
     if not 1 <= len(periods) <= 17 or not all(periods) or len(set(periods)) != len(periods):
         raise ValueError(f"{where}.periods는 서로 다른 기간 이름 1~17개여야 함(예: ['1월', '2월'])")
     items = _items(block, where)
@@ -139,6 +142,8 @@ def _settlement(block, where, warnings):
     for index, item in enumerate(_items(block, where)):
         spot = f"{where}.items[{index}]"
         budget, spent = _number(item.get("budget"), f"{spot}.budget"), _number(item.get("spent"), f"{spot}.spent")
+        if budget < 0 or spent < 0:
+            raise ValueError(f"{spot}: 예산액과 집행액 금액은 0 이상이어야 함")
         if spent > budget:
             warnings.append(f"{spot}: 집행액이 예산액보다 많음 — 전용·변경 내용을 본문에 적을 것")
         budgets += budget

@@ -659,12 +659,19 @@ class Composer:
         pp = self.para_pr("CENTER", 130)
         widths = [W // cols] * cols
         widths[-1] += W - sum(widths)
-        photo_h, text_h = int(widths[0] * 0.68), int(pt * X.PT * 1.3) + 2 * X.CELL_MARGIN
+        photo_h = int(widths[0] * 0.68)
+        glyphs = WIDTHS.get(th.get("font") or "맑은 고딕") or F.W
+
+        def text_height(item, w):
+            inner = w - 2 * X.CELL_MARGIN
+            lines = sum(max(1, len(F.wrap(part, pt, -2, inner, inner, w=glyphs))) for part in ((item or {}).get("caption") or "").split("\n"))
+            return int(lines * pt * X.PT * 1.3) + 2 * X.CELL_MARGIN
         rows, H = [], 0
         for start in range(0, len(items), cols):
             group = items[start:start + cols]
             group += [None] * (cols - len(group))
             pictures, captions = "", ""
+            text_h = max(text_height(item, w) for item, w in zip(group, widths))
             for k, (item, w) in enumerate(zip(group, widths)):
                 if item and item.get("path"):
                     bid, pw, ph = self.add_image(item["path"])
@@ -672,7 +679,7 @@ class Composer:
                 else:
                     inner = self.p(pp, [(cp, "")])
                 pictures += self.cell(k, len(rows), w, photo_h, inner, bf)
-                captions += self.cell(k, len(rows) + 1, w, text_h, self.p(pp, [(cp, (item or {}).get("caption") or "")]), bf)
+                captions += self.cell(k, len(rows) + 1, w, text_h, "".join(self.p(pp, [(cp, line)]) for line in ((item or {}).get("caption") or "").split("\n")), bf)
             rows += [pictures, captions]
             H += photo_h + text_h
         return self.tbl_para(rows, len(rows), cols, W, H, self.border(None, "NONE")) + self._tiny_gap()
