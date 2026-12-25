@@ -45,6 +45,14 @@ python -m pytest -q tests
 
 Run the full suite locally before opening a pull request.
 
+For a change that should not alter any output (moving or splitting code), also compare a behavior snapshot taken before and after (구조만 바꾸는 변경은 바꾸기 전과 뒤의 스냅숏이 같은지 견준다):
+
+```bash
+python scripts/behavior_snapshot.py before.json   # on main
+python scripts/behavior_snapshot.py after.json    # on your branch
+python scripts/behavior_snapshot.py --compare before.json after.json
+```
+
 ## Pull request rules
 
 - **Cite the source for every format rule and number.** Give the regulation or guideline name, the article or section, and its 공포번호/시행일 or edition. Where a statute is amended, follow the amendment's effective-date rule (부칙).
