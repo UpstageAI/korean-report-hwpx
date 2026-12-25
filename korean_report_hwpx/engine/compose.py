@@ -886,7 +886,8 @@ class Composer:
             bf = self.border(c.get("fill"), c.get("line") or "NONE")
             paras = self.p(self.para_pr(c.get("align") or "CENTER", 100), [(self.ch(c.get("char")), txt)])
             tcs.append(self.cell(k, 0, w, h, paras, bf))
-        return self.tbl_para(["".join(tcs)], 1, len(cs), sum(ws), h, self.border(None, "NONE"))
+        align = B.load_json(ROOT / "rules" / "_보도시점표위치.json")["align"]
+        return self.tbl_para(["".join(tcs)], 1, len(cs), sum(ws), h, self.border(None, "NONE"), align=align.get(self.org, align["default"]))
 
     def release_widths(self, cs, txt_of):
         """날짜·시점 칸이 '2026. 1. 5.(월) 조간' 길이를 한 줄에 담도록: 필요 폭 = 추정 글자 폭×1.15 + 칸 여백.
@@ -1019,8 +1020,9 @@ class Composer:
     # ── 조립 ──
     def build(self, doc, dst):
         out = [self.cover_box(doc), self.spacer(), self.release(doc), self.spacer(8.0)] + self.title(doc) + [self.title_gap()]
-        sec = B.sec_pr(self.L.get("page", {}))
-        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + f'<hp:run charPrIDRef="0">{sec}</hp:run>', out[0], count=1)
+        numbered = self.org in B.load_json(ROOT / "rules" / "_보도시점표위치.json")["page_number"]
+        controls = B.section_controls(self.L.get("page", {}), page_number=numbered)
+        out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         body = doc.get("body", [])
         if self.R.get("style") == "para":  # 문단식 기관: □ㅇ 원고는 문단으로, 하위는 ○로
             conv = {"l1": "p", "l2": "l2", "l3": "l3"}

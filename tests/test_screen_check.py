@@ -114,3 +114,19 @@ def test_value_rows_are_not_taken_as_a_header(out):
     assert not bold("열두 자를 넘는 설명이")
     doc["body"][1]["rows"] = WIDE
     assert bold("추진 상황과 앞으로")
+
+
+@pytest.mark.parametrize("ministry, align, numbered", [("행정안전부", "RIGHT", True), ("국민권익위원회", "CENTER", False), ("기상청", "RIGHT", False)])
+def test_press_release_time_table_position_and_page_number(out, ministry, align, numbered):
+    section, header = _parts(server.build_document(PRESS, "press_release", ministry)["hwpx"])
+    table = section.rindex("<hp:tbl ", 0, section.index("보도시점"))
+    pid = re.search(r'paraPrIDRef="(\d+)"', section[section.rindex("<hp:p ", 0, table):table])[1]
+    assert f'horizontal="{align}"' in re.search(rf'<hh:paraPr id="{pid}".*?</hh:paraPr>', header, re.S)[0]
+    assert ("<hp:pageNum " in section) is numbered
+
+
+def test_plan_has_page_number_unless_turned_off(out):
+    doc = {"title": "가상 계획(안)", "body": [{"type": "l1", "text": "가상 내용임"}]}
+    assert "<hp:pageNum " in _parts(server.build_document(doc, "plan")["hwpx"])[0]
+    assert "<hp:pageNum " not in _parts(server.build_document({**doc, "page_number": False}, "plan")["hwpx"])[0]
+    assert "<hp:pageNum " not in _parts(server.build_document(doc, "report")["hwpx"])[0]

@@ -1194,6 +1194,8 @@ def check(structure, doc_type="report", style="standard", ministry="", report_ki
         structure, extra, used = PL.expand(structure)
     s, w = _normalize(structure, t)
     w = extra + w + (PL.missing_sections(s, kind, used) if kind else [])
+    if kind:
+        s.setdefault("page_number", True)   # 계획서·결과보고는 여러 쪽이 보통이라 쪽 번호를 찍는다(false면 뺀다)
     if _is_letter(t):
         _validate_official(s, required=t == "official")
         w.extend(_letter_markdown_warnings(structure))
