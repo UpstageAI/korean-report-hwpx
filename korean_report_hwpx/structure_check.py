@@ -482,12 +482,7 @@ def _check_simplified_structure(s, t):
                         w.append(f"{where}: 표 셀 병합 사용 — 간소화 모드는 병합 금지, 같은 값을 행마다 반복할 것")
     if max_level > 4:
         w.append(f"간소화 모드: 5단계({max_level}단계) 초과 — 간소화 모드는 Ⅰ.→1.→가.→1)→가) 4단계까지만 지원")
-    # 표 제목 점검
-    for where, b in _walk(s):
-        if b.get("type") == "table":
-            # 직전 블록이 caption인지 확인
-            pass  # _normalize에서 이미 점검함
-    return w
+    return w   # 표 제목은 _normalize가 본다
 
 
 _APPROVAL_SHAPE = ("approval 형태: {drafter: {title, name, mark:'★'|'⊙'|''}, reviewers: [{title, name, opinion:bool}], "
