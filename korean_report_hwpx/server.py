@@ -365,7 +365,7 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
                                  "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
                                  "types_order": PRESS_GUIDE["types_order"]}
     if t == "official":
-        out["schema"] = {"official": OFFICIAL_SCHEMA}
+        out["schema"] = OFFICIAL_SCHEMA   # 종류 이름으로 감싸면 구조까지 감싸서 보내는 일이 있어 바로 준다
         out["example_official"] = OFFICIAL_EXAMPLE
     if t in ("minutes", "auto"):
         out["schema"] = {**out["schema"], "minutes": M.SCHEMA}
