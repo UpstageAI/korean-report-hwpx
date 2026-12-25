@@ -30,6 +30,7 @@ from .engine.blank import OUTLINE_LEVELS
 from .engine import compose as C
 from .engine import form
 from .engine import minutes as M
+from .engine import plans as PL
 from .engine import report as RP
 from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
 
@@ -109,6 +110,7 @@ def out_dir():
 CHOOSE = """[문서 종류 판단]
 - press_release(보도자료): 언론·국민에게 대외 발표·배포하려는 글(기사체, '~했다고 밝혔다', 보도시점·담당자, 인용문 등). 기관(ministry) 지정 필수.
 - report(보고서): 내부 보고·계획·검토·현황 정리용 글(추진계획, 검토안, 현황 보고, 회의 결과, 메모·요점 정리 등). 기관 선택(비우면 공통 서식).
+  일정표·예산표가 드는 추진계획·실시계획은 plan(계획서), 행사·교육·용역을 마치고 정산까지 적는 글은 result(결과보고).
 - minutes(회의록): 회의 정보, 안건별 발언과 의결, 참석자 서명을 남기는 문서.
 - civil_reply(민원 회신문): 민원인에게 처리 결과와 근거를 문서로 알리는 글. 기관명은 원고의 org로 입력한다.
 - 애매하면 report."""
@@ -301,7 +303,12 @@ def guide_text(doc_type="report", ministry=None, style="standard"):
     if t == A4.DOC_TYPE:
         return ANNEX4_GUIDE
     parts = [CHOOSE, COMMON_RULES]
-    if t in ("report", "auto"): parts.append(REPORT_RULES); parts.append(ONE_PAGE_RULES)
+    if t in ("report", "auto"): parts.append(REPORT_RULES)
+    kind = PL.variant(doc_type)
+    if kind:
+        parts += [PL.RULES[kind], PL.BLOCK_GUIDE]
+    elif t in ("report", "auto"):
+        parts.append(ONE_PAGE_RULES)
     if t in ("press_release", "auto"):
         parts.append(PRESS_RULES)
         parts.append("\n".join(PRESS_GUIDE["guide"]))
@@ -339,7 +346,7 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
     보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 구조 예시 하나를 함께 준다.
     include_examples=True면 사실 메모와 구조가 짝을 이룬 가상 예시 묶음(examples_press_release)도 준다(doc_type='press_release'일 때만).
-    doc_type: 'report'(보고서) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
+    doc_type: 'report'(보고서) | 'plan'(계획서 — 일정표·예산표) | 'result'(결과보고 — 정산표·사진) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
     회의록은 doc_type='minutes' 또는 '회의록'을 지정한다.
     법정 서식(별표 4)은 doc_type='annex4'로 선택한다.
     추가 공문형 서식은 doc_type으로 이름 또는 ID를 지정한다. 목록은 get_writing_guide(doc_type='auto')에서 확인한다.
@@ -347,11 +354,15 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     t = _norm_type(doc_type)
-    out = {"guide": guide_text(t, ministry or None, style), "schema": SCHEMA, "style": style}
+    kind = PL.variant(doc_type)
+    out = {"guide": guide_text(doc_type if kind else t, ministry or None, style), "schema": SCHEMA, "style": style}
     if t in (A4.DOC_TYPE, "auto"):
         out["schema"] = {**SCHEMA, A4.DOC_TYPE: ANNEX4_SCHEMA.copy()}
         out["example_annex4"] = deepcopy(ANNEX4_EXAMPLE)
-    if t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
+    if kind:
+        out["schema"] = {"report": SCHEMA["report"], "블록": {**SCHEMA["블록"], **PL.SCHEMA}}
+        out[f"example_{kind}"] = deepcopy(PL.EXAMPLES[kind])
+    elif t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
     if t in ("press_release", "auto"):
         ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])
         out["example_press_release"] = ex["structure"]
@@ -400,7 +411,7 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
 
 # ── 점검·정규화 ──
 TEXT_TYPES = ("h", "l1", "l2", "l3", "note", "ref", "p", "plain", "caption")
-ALL_TYPES = TEXT_TYPES + ("table", "box", "image")
+ALL_TYPES = TEXT_TYPES + ("table", "box", "image", "photos")
 LEAD = re.compile(r"^[\s\u3000]*(?:(?![○〇]{2})[○〇ㅇ◦∘•●·‧*]+[\s\u3000]+|[\-‐–—―]+[\s\u3000]*|[□■◆◇❍▪▶►☞※]+[\s\u3000]*)+")   # ○○부 같은 가림 표기(○ 2개 이상)는 남김
 LETTER_LEAD = re.compile(LEAD.pattern.replace("●·‧*", "●·‧"))
 DASH = re.compile(r"[‐–—―]")
@@ -466,6 +477,10 @@ def _normalize(structure, t):
                     raise ValueError(f"{where}.{exc}") from exc
         elif typ == "box":
             if not b.get("lines"): w.append(f"{where}: box.lines가 비어 있음")
+        elif typ == "photos":
+            for i, photo in enumerate(b.get("items") or []):
+                if not remote and photo.get("path") and not Path(str(photo["path"])).expanduser().exists():
+                    w.append(f"{where}.items[{i}]: path 파일이 없음")
         elif typ == "image":
             if not remote and (not b.get("path") or not Path(str(b["path"])).expanduser().exists()):
                 w.append(f"{where}: image.path 파일이 없음")
@@ -1170,6 +1185,7 @@ def _letter_markdown_warnings(value, path=""):
 
 @letter_forms.snapshot
 def check(structure, doc_type="report", style="standard", ministry="", report_kind="standard"):
+    kind = PL.variant(doc_type)
     t = _norm_type(doc_type)
     if t == "auto": t = "press_release" if any(k in (structure or {}) for k in ("release", "contact", "subtitles")) else "report"
     if t == "minutes":
@@ -1178,7 +1194,11 @@ def check(structure, doc_type="report", style="standard", ministry="", report_ki
         validate_structure(structure)
         A4.validate(structure)
         return t, deepcopy(structure), []
+    used, extra = set(), []
+    if t in ("report", "press_release"):
+        structure, extra, used = PL.expand(structure)
     s, w = _normalize(structure, t)
+    w = extra + w + (PL.missing_sections(s, kind, used) if kind else [])
     if _is_letter(t):
         _validate_official(s, required=t == "official")
         w.extend(_letter_markdown_warnings(structure))
@@ -1316,6 +1336,8 @@ from .engine.report import _strip_existing_number, _simplify_numbers, _add_table
 
 def _norm_type(doc_type):
     t = letter_forms.normalize_name(doc_type or "auto")
+    if PL.variant(t):
+        return "report"
     t = {"보고서": "report", "보도자료": "press_release", "press": "press_release", "자동": "auto",
          "회의록": "minutes", "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
     if t == letter_forms.normalize_name(A4.LABEL):
@@ -1894,6 +1916,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     구조 JSON은 get_writing_guide 규칙대로 작성한다(외부 전송 없음, 모두 로컬).
     structure는 JSON 문자열로 줘도 된다.
     doc_type='report': {title, date, dept, body, appendix} — ministry를 비우면 공통 서식(기관명 칸 비움).
+    doc_type='plan'(계획서)·'result'(결과보고): 보고서와 같은 구조에 일정표·예산표·정산표·사진 블록과 구성 점검을 더한다.
     doc_type='press_release': {release, distribute, title, subtitles, body, appendix, contact} — ministry 필수.
     doc_type='minutes': 회의록. meeting_name, held_at, location, author, attendees, agenda를 입력한다.
     doc_type='annex4': 법정 서식(별표 4). {title, pages:[{body:[{type:p, text}|{type:table, rows, head?}]}]}. 쪽 번호는 pages 배열 기준.
@@ -1960,7 +1983,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         cells = (C.load_layout(ministry).get("release") or {}).get("cells") if ministry else None
         if s.get("distribute") and cells and not any(c.get("role") == "distribute" for c in cells):
             w.append(f"{ministry} 서식에는 배포 일시 칸이 없어 distribute({s['distribute']})를 넣지 않음 — 필요하면 보도시점에 함께 적을 것")
-    result = {"hwpx": "", "doc_type": t, "문서종류": _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "blanks": _document_blanks(s, t), "structure": s}
+    result = {"hwpx": "", "doc_type": t, "문서종류": PL.LABELS.get(PL.variant(doc_type)) or _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "blanks": _document_blanks(s, t), "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
     _check_ministry(org, t)
     filename_org = org
@@ -2125,6 +2148,8 @@ def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):
                 lines.append(f"\n## {b.get('text', '').strip()}\n")
             elif typ == "image":
                 lines.append(f"![{b.get('caption', '')}]({b.get('path', '')})")
+            elif typ == "photos":
+                lines.extend(f"![{p.get('caption', '')}]({p['path']})" if p.get("path") else f"- (사진) {p.get('caption', '')}" for p in b["items"])
             if "body" in b:
                 lines.extend(_blocks_to_md(b["body"], level))
         return lines
