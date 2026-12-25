@@ -177,12 +177,17 @@ def test_check_structure_rejects_bad_values():
         srv.check_structure(bad, doc_type="official")
 
 
+OFFICIAL_FIELDS = ("org", "to", "via", "title", "body", "attachments", "recipients", "sender", "approval", "doc_no", "contact")
+
+
 def test_guide_and_listing():
     srv = _server()
     g = srv.get_writing_guide(doc_type="official")
     txt = json.dumps(g, ensure_ascii=False)
     for k in ("1., 가., 1), 가), (1), (가)", "끝", "붙임", "2026. 10. 14.", "금"):
         assert k in txt, k
+    assert set(OFFICIAL_FIELDS) <= set(g["schema"]) and "report" not in g["schema"]     # 기안문 필드만 바로 준다
+    assert len(txt) < 4800                                                              # 안내 길이 상한(줄이기 전 7,801자)
     assert "official" in json.dumps(srv.list_ministries(), ensure_ascii=False) or "기안문" in json.dumps(srv.list_ministries(), ensure_ascii=False)
     rules = srv.get_rules(doc_type="official")
     assert rules["org"]["pt"] == RULES["org"]["pt"]
