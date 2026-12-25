@@ -79,11 +79,11 @@ def test_sender_cell_fits_both_paragraphs(build, name, lines):
     assert int(table.find("p:sz", NS).get("height")) == sum(row_heights)
 
 
-def test_sender_only_keeps_original_cell_layout(build):
+def test_sender_only_cell_leaves_space_below_the_name(build):
     _, cell, head = closing(build("수신자없음"))
-    assert _cell_height(cell) == 3800
+    assert _cell_height(cell) == 4800
     assert cell.find("p:cellMargin", NS).attrib == dict(left="0", right="0", top="0", bottom="0")
-    assert list(_paragraph_heights(cell, head, (1,))) == [(3800, 5800)]
+    assert list(_paragraph_heights(cell, head, (1,))) == [(4800, 7800)]
     paragraph = cell.find("p:subList/p:p", NS)
     para_id = paragraph.get("paraPrIDRef")
     assert head.find(f".//h:paraPr[@id='{para_id}']/h:align", NS).get("horizontal") == "CENTER"

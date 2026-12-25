@@ -480,12 +480,15 @@ def _normalize(structure, t):
     for a, ap in enumerate(apps):  # 표 제목 없이 표부터 나오면 경고
         body = ap.get("body") or []
         for k, b in enumerate(body):
+            if k == 0 and ap.get("heading"):   # 붙임 제목 바로 아래 첫 표는 붙임 제목이 표 제목을 겸한다
+                continue
             if b.get("type") == "table" and not (k > 0 and body[k - 1].get("type") == "caption"):
                 w.append(f"appendix[{a}].body[{k}]: 표 앞에 caption(표 제목)이 없음 — 표 제목 블록을 앞에 넣을 것")
     heads = [str(ap.get("heading") or "") for ap in apps]
     if len(set(heads)) < len(heads): w.append("appendix: heading이 같은 붙임이 둘 이상 — 중복 여부 확인")
     if t == "press_release":
         if not s.get("release"): w.append("release(보도시점)가 비어 있음 — 원고에 없으면 그대로 두어도 됨")
+        w.extend(_contact_warnings(s.get("contact")))
     return s, w
 
 
@@ -1427,6 +1430,20 @@ def _make_quote_block(speaker, texts, verb, josa):
     return f"{speaker}{josa(speaker)} {', '.join(parts)} {verb}."
 
 
+def _contact_warnings(contact):
+    """보도자료 담당 표에 들어가지 않는 입력을 알린다(모르는 키는 조용히 빠지고 자리표시로 채워지기 때문)."""
+    if not contact:
+        return []
+    if not isinstance(contact, dict):
+        return ['contact는 {"dept": 부서, "people": [[구분, 직위, 성명, 전화], ...]} 형식 — 지금 입력은 담당 표에 들어가지 않음']
+    out = []
+    unknown = [str(k) for k in contact if k not in ("dept", "people")]
+    if unknown:
+        out.append(f'contact: 알 수 없는 항목({", ".join(unknown)})은 담당 표에 들어가지 않음 — '
+                   '{"dept": 부서, "people": [[구분, 직위, 성명, 전화], ...]} 형식으로 적을 것')
+    return out
+
+
 def _is_para_style(ministry):
     """기관이 문단식(body type "p")인지 확인."""
     return C.load_rules(ministry).get("style") == "para"
@@ -1940,6 +1957,9 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
     if t == "press_release":
         s["kind"] = s.get("kind") or "보도자료"
+        cells = (C.load_layout(ministry).get("release") or {}).get("cells") if ministry else None
+        if s.get("distribute") and cells and not any(c.get("role") == "distribute" for c in cells):
+            w.append(f"{ministry} 서식에는 배포 일시 칸이 없어 distribute({s['distribute']})를 넣지 않음 — 필요하면 보도시점에 함께 적을 것")
     result = {"hwpx": "", "doc_type": t, "문서종류": _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "blanks": _document_blanks(s, t), "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
     _check_ministry(org, t)
