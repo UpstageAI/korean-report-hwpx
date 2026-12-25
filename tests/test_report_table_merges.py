@@ -108,7 +108,7 @@ def test_report_simplified_expands_merges_in_body_and_appendix(tmp_path):
     markdown = Path(result["md"]).read_text("utf-8")
     assert markdown.count("| 공통 업무 | 공통 업무 | 착수 |") == 2
     assert markdown.count("| 공통 업무 | 공통 업무 | 완료 |") == 2
-    assert sum("표 셀 병합 사용" in warning for warning in result["warnings"]) >= 2
+    assert sum("표 셀 병합 사용" in warning for warning in result["warnings"]) == 2   # 표마다 한 번
     assert doc == original
 
 

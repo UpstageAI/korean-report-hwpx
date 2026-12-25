@@ -463,14 +463,7 @@ def _style_warnings(s, t, style="standard"):
             if n >= 2: w.append(f"{where}: □(l1)는 두괄식 한 문장 — 문장이 {n}개")
         if t == "report" and style != "simplified" and typ in rank and VERB_END.search(txt):
             w.append(f"{where}: 명사형 종결(~함·~임·~ 예정)이 아님: '…{txt.strip()[-12:]}'")
-        # simplified 모드: 표 병합 점검
-        if style == "simplified" and typ == "table":
-            rows = b.get("rows") or []
-            for ri, r in enumerate(rows):
-                for ci, cell in enumerate(r):
-                    if isinstance(cell, dict) and cell.get("merge"):
-                        w.append(f"{where}: 표 셀 병합 사용 — 간소화 모드는 병합 금지, 같은 값을 행마다 반복할 것")
-    return w
+    return w   # 간소화 모드의 표 병합은 _check_simplified_structure가 본다
 
 
 def _check_simplified_structure(s, t):
@@ -491,11 +484,8 @@ def _check_simplified_structure(s, t):
         elif typ == "h":
             prev_level = 0
         elif typ == "table":
-            rows = b.get("rows") or []
-            for ri, r in enumerate(rows):
-                for ci, cell in enumerate(r):
-                    if isinstance(cell, dict) and cell.get("merge"):
-                        w.append(f"{where}: 표 셀 병합 사용 — 간소화 모드는 병합 금지, 같은 값을 행마다 반복할 것")
+            if any(isinstance(cell, dict) and cell.get("merge") for r in b.get("rows") or [] for cell in r):   # 표 하나에 한 번
+                w.append(f"{where}: 표 셀 병합 사용 — 간소화 모드는 병합 금지, 같은 값을 행마다 반복할 것")
     if max_level > 4:
         w.append(f"간소화 모드: 5단계({max_level}단계) 초과 — 간소화 모드는 Ⅰ.→1.→가.→1)→가) 4단계까지만 지원")
     return w   # 표 제목은 _normalize가 본다
