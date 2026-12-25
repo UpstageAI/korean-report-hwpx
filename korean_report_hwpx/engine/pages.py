@@ -23,16 +23,11 @@ NS = {'hp': 'http://www.hancom.co.kr/hwpml/2011/paragraph',
       'hh': 'http://www.hancom.co.kr/hwpml/2011/head',
       'hc': 'http://www.hancom.co.kr/hwpml/2011/core'}
 
-HP_P = '{%s}p' % NS['hp']
-HP_RUN = '{%s}run' % NS['hp']
 HP_T = '{%s}t' % NS['hp']
-HP_TBL = '{%s}tbl' % NS['hp']
-HP_TC = '{%s}tc' % NS['hp']
 HP_CELLADDR = '{%s}cellAddr' % NS['hp']
 HP_CELLSPAN = '{%s}cellSpan' % NS['hp']
 HP_CELLSZ = '{%s}cellSz' % NS['hp']
 HP_CELLMARGIN = '{%s}cellMargin' % NS['hp']
-HP_TR = '{%s}tr' % NS['hp']
 
 # 기존 테스트 호환용: 생성 엔진 Composer.prefix_hang과 같은 값을 돌려준다.
 def prefix_hang(c, lv):

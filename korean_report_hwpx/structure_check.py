@@ -464,7 +464,6 @@ def _check_simplified_structure(s, t):
     if t == "report": rank["l4"] = 4
     max_level = 0
     prev_level = None
-    table_count = 0
     for where, b in _walk(s):
         typ = b.get("type")
         if typ in rank:
@@ -476,7 +475,6 @@ def _check_simplified_structure(s, t):
         elif typ == "h":
             prev_level = 0
         elif typ == "table":
-            table_count += 1
             rows = b.get("rows") or []
             for ri, r in enumerate(rows):
                 for ci, cell in enumerate(r):

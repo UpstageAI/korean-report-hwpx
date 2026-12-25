@@ -90,6 +90,17 @@ def ministries():
     return sorted(p.stem for p in (ROOT / "templates").glob("*.json"))
 
 
+def agency_setting(name, key):
+    """기관마다 다른 값을 모아 둔 표(rules/_<name>.json)의 한 칸. 실측으로 정한 값이라 코드에 기관 이름을 적지 않는다."""
+    return B.load_json(ROOT / "rules" / f"_{name}.json")[key]
+
+
+def agency_choice(name, key, org):
+    """그 표에서 기관의 값. 적혀 있지 않은 기관은 default."""
+    table = agency_setting(name, key)
+    return table.get(org, table["default"])
+
+
 def _img_size(b):
     if b[:8] == b"\x89PNG\r\n\x1a\n": return struct.unpack(">II", b[16:24])
     i = 2
@@ -520,23 +531,19 @@ class Composer:
                 out.add(ci)
         return out
 
-    def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
-        spans = spans or {}
-        covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
-        rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), "" if (ri, ci) in covered else str(c))
-                 for ci, c in enumerate(r)] for ri, r in enumerate(rows)]
-        source_rows = rows
-        if plain_text is not None:
-            rows = [[plain_text(c) for c in r] for r in rows]
-        guess = head is None
-        if head is None: head = len(rows) > 1 and all(len(c.replace("\n", "")) <= 12 for c in rows[0]) and not all(len(r[0]) <= 8 and len(r) == 2 and len(r[1]) > 20 for r in rows)
-        if guess and not head and len(rows) > 1 and max(len(r) for r in rows) >= 3:
+    @staticmethod
+    def _guess_head(rows):
+        """머리 행을 따로 알려 주지 않았을 때 첫 행이 머리인지 짐작한다."""
+        head = len(rows) > 1 and all(len(c.replace("\n", "")) <= 12 for c in rows[0]) and not all(len(r[0]) <= 8 and len(r) == 2 and len(r[1]) > 20 for r in rows)
+        if not head and len(rows) > 1 and max(len(r) for r in rows) >= 3:
             # 세 칸 이상인 표는 머리 이름이 12자를 조금 넘어도(예: "추진 상황과 앞으로 할 일") 첫 행을 머리로 본다.
             # 값만 든 행(숫자·날짜가 있거나 빈칸이 있는 행)은 머리가 아니다.
             first = [c.strip() for c in rows[0]]
             head = all(first) and all(len(c.replace("\n", "")) <= 24 for c in first) and not any(re.fullmatch(r"[\d\s,.%~()/:-]+[^\s]{0,3}", c) for c in first)
-        label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
-        ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
+        return head
+
+    def _col_widths(self, rows, ncol, total):
+        """표의 칸 폭들과 표 글자 크기. (칸 폭들, 글자 크기)"""
         # 칸 폭: 짧은 칸(날짜·법원·구분)은 내용 한 줄 폭만 주고, 남는 폭을 긴 글 칸에 글자 수 비례로 나눈다
         tpt = float(self.TH.get("pt") or 11.0)
         ppc_ = int(tpt * X.PT); pad = 1100
@@ -582,6 +589,20 @@ class Composer:
             k = total / sum(ws)
             ws = [int(w * k) for w in ws]
             ws[-1] += total - sum(ws)
+        return ws, tpt
+
+    def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
+        spans = spans or {}
+        covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
+        rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), "" if (ri, ci) in covered else str(c))
+                 for ci, c in enumerate(r)] for ri, r in enumerate(rows)]
+        source_rows = rows
+        if plain_text is not None:
+            rows = [[plain_text(c) for c in r] for r in rows]
+        if head is None: head = self._guess_head(rows)
+        label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
+        ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
+        ws, tpt = self._col_widths(rows, ncol, total)
         th = self.TH; hb, bb = self.border(th.get("fill")), self.border(None)
         # 행 높이 = 셀 위·아래 여백(cellMargin top+bottom 141) + 글자 크기 × 줄 간격(130%) × 줄 수
         trs = []
@@ -646,8 +667,7 @@ class Composer:
                     col_wraps[ci] = n_wrap
         justify_cols = {ci for ci, n in col_wraps.items() if n >= 2}  # 본문 칸 중 2줄 이상 wrap된 열
         money_cols = self._money_columns(rows, head, ncol, spans) - justify_cols
-        money_align = B.load_json(ROOT / "rules" / "_금액열정렬.json")["align"]
-        money_align = money_align.get(self.org, money_align["default"])
+        money_align = agency_choice("금액열정렬", "align", self.org)
         # 3차: 정렬 적용하여 문단·셀 XML 생성
         for ri, row_cells in cell_info:
             tcs = []
@@ -909,8 +929,7 @@ class Composer:
             bf = self.border(c.get("fill"), c.get("line") or "NONE")
             paras = self.p(self.para_pr(c.get("align") or "CENTER", 100), [(self.ch(c.get("char")), txt)])
             tcs.append(self.cell(k, 0, w, h, paras, bf))
-        align = B.load_json(ROOT / "rules" / "_보도시점표위치.json")["align"]
-        return self.tbl_para(["".join(tcs)], 1, len(cs), sum(ws), h, self.border(None, "NONE"), align=align.get(self.org, align["default"]))
+        return self.tbl_para(["".join(tcs)], 1, len(cs), sum(ws), h, self.border(None, "NONE"), align=agency_choice("보도시점표위치", "align", self.org))
 
     def release_widths(self, cs, txt_of):
         """날짜·시점 칸이 '2026. 1. 5.(월) 조간' 길이를 한 줄에 담도록: 필요 폭 = 추정 글자 폭×1.15 + 칸 여백.
@@ -1043,7 +1062,7 @@ class Composer:
     # ── 조립 ──
     def build(self, doc, dst):
         out = [self.cover_box(doc), self.spacer(), self.release(doc), self.spacer(8.0)] + self.title(doc) + [self.title_gap()]
-        numbered = self.org in B.load_json(ROOT / "rules" / "_보도시점표위치.json")["page_number"]
+        numbered = self.org in agency_setting("보도시점표위치", "page_number")
         controls = B.section_controls(self.L.get("page", {}), page_number=numbered)
         out[0] = re.sub(r"(<hp:p\b[^>]*>)", lambda m: m.group(1) + controls, out[0], count=1)
         body = doc.get("body", [])
