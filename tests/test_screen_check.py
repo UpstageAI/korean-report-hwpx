@@ -84,3 +84,33 @@ def test_first_appendix_table_uses_appendix_heading_as_title():
            "appendix": [{"title": "붙임 1", "heading": "세부 내용", "body": [table, {"type": "l1", "text": "가상 설명임"}, table]}]}
     w = [x for x in server.check_structure(doc, "report")["warnings"] if "caption" in x]
     assert w == ["appendix[0].body[2]: 표 앞에 caption(표 제목)이 없음 — 표 제목 블록을 앞에 넣을 것"]
+
+
+WIDE = [["연번", "사업명", "담당 부서", "사업 기간", "총사업비(백만원)", "국비", "도비", "시비", "추진 상황과 앞으로 할 일"],
+        ["1", "중앙동 주차타워 건립", "도시재생과", "2025. 3.~2027. 12.", "12,345", "6,172", "1,851", "4,322", "실시설계 완료, 2027. 2. 착공 예정"]]
+
+
+def _widths(section):
+    return [int(w) for w in re.findall(r'<hp:cellSz width="(\d+)"', section[section.index("사업 현황"):])[:9]]
+
+
+def test_many_columns_give_long_text_the_widest_cell(out):
+    doc = {"title": "가상 보고", "body": [{"type": "caption", "text": "사업 현황"}, {"type": "table", "rows": WIDE}]}
+    section, header = _parts(server.build_document(doc, "report")["hwpx"])
+    widths = _widths(section)
+    assert max(widths) == widths[8] and widths[0] == min(widths) and widths[8] > 1.5 * widths[5]
+    assert 'horizontal="CENTER"' in _para(section, header, "추진 상황과 앞으로 할 일")   # 12자를 넘는 머리 이름도 머리 행
+
+
+def test_value_rows_are_not_taken_as_a_header(out):
+    rows = [["가상시", "12,345", "열두 자를 넘는 설명이 들어 있는 칸"], ["나상시", "6,172", "설명"]]
+    doc = {"title": "가상 보고", "body": [{"type": "caption", "text": "값만 있는 표"}, {"type": "table", "rows": rows}]}
+
+    def bold(text):
+        section, header = _parts(server.build_document(doc, "report")["hwpx"])
+        cid = re.search(r'<hp:run charPrIDRef="(\d+)"[^>]*><hp:t>' + re.escape(text), section)[1]
+        return "<hh:bold" in re.search(rf'<hh:charPr id="{cid}".*?</hh:charPr>', header, re.S)[0]
+
+    assert not bold("열두 자를 넘는 설명이")
+    doc["body"][1]["rows"] = WIDE
+    assert bold("추진 상황과 앞으로")

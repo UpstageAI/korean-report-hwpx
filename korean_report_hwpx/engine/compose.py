@@ -22,6 +22,7 @@ PUA_MAP = {"\U000f007e": "☞ ", "\U000f02b1": "①", "\U000f02b2": "②", "\U00
 ROOT = Path(__file__).resolve().parent.parent
 WIDTHS = json.loads((Path(__file__).parent / "widths.json").read_text("utf-8"))
 PARA_DEFAULT_MARGIN_SCALE = 2
+MANY_COLS = 6   # 이 칸 수부터 칸 폭을 낱말 폭 기준으로 나눈다
 MARK_W = {"□": 1.0, "■": 1.0, "ㅇ": 1.0, "○": 1.0, "◦": 1.0, "❍": 1.0, "※": 1.0, "-": 0.5, "*": 0.5, "": 0}
 LANGS = ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user")
 HU_MM = 283.465
@@ -481,6 +482,26 @@ class Composer:
         return self.p(pp, [(self.char("맑은 고딕", 13.0, -2, True), f"< {t} >")])
 
     # ── 표 ──
+    @staticmethod
+    def _many_col_widths(maxlen, word, total, pt):
+        """칸이 많은 표의 폭: 칸마다 가장 긴 낱말(여덟 자까지)이 들어갈 폭을 먼저 주고, 남는 폭을 글이 긴 칸에 더 나눈다.
+        그 폭도 모자라면 글자 크기를 9pt까지 줄이고, 그래도 모자라면 같은 비율로 줄인다. (칸 폭들, 글자 크기)"""
+        pad = 1100
+        while True:
+            ppc = pt * X.PT
+            least = [min(w, 8) * ppc + pad for w in word]
+            if sum(least) <= total * 0.85 or pt <= 9.0:
+                break
+            pt = max(9.0, pt - 1.0)
+        spare = total - sum(least)
+        if spare <= 0:
+            return [w * total / sum(least) for w in least], pt
+        want = [max(0.0, min(m, 24) * ppc + pad - w) for m, w in zip(maxlen, least)]
+        share = sum(want)
+        if share <= spare:   # 모두 한 줄에 들어가고도 남으면 남는 폭을 고르게 나눈다
+            return [w + x + (spare - share) / len(least) for w, x in zip(least, want)], pt
+        return [w + spare * x / share for w, x in zip(least, want)], pt
+
     def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
         spans = spans or {}
         covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
@@ -489,11 +510,18 @@ class Composer:
         source_rows = rows
         if plain_text is not None:
             rows = [[plain_text(c) for c in r] for r in rows]
+        guess = head is None
         if head is None: head = len(rows) > 1 and all(len(c.replace("\n", "")) <= 12 for c in rows[0]) and not all(len(r[0]) <= 8 and len(r) == 2 and len(r[1]) > 20 for r in rows)
+        if guess and not head and len(rows) > 1 and max(len(r) for r in rows) >= 3:
+            # 세 칸 이상인 표는 머리 이름이 12자를 조금 넘어도(예: "추진 상황과 앞으로 할 일") 첫 행을 머리로 본다.
+            # 값만 든 행(숫자·날짜가 있거나 빈칸이 있는 행)은 머리가 아니다.
+            first = [c.strip() for c in rows[0]]
+            head = all(first) and all(len(c.replace("\n", "")) <= 24 for c in first) and not any(re.fullmatch(r"[\d\s,.%~()/:-]+[^\s]{0,3}", c) for c in first)
         label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
         ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
         # 칸 폭: 짧은 칸(날짜·법원·구분)은 내용 한 줄 폭만 주고, 남는 폭을 긴 글 칸에 글자 수 비례로 나눈다
-        ppc_ = int(float(self.TH.get("pt") or 11.0) * X.PT); pad = 1100
+        tpt = float(self.TH.get("pt") or 11.0)
+        ppc_ = int(tpt * X.PT); pad = 1100
         cells = [[str(r[c]) if c < len(r) else "" for r in rows] for c in range(ncol)]
         vlen = lambda t: sum(0.5 if ord(ch) < 0x1100 else 1.0 for ch in t)   # 숫자·영문·기호는 한글의 약 절반 폭
         maxlen = [max(max((vlen(ln) for ln in v.split("\n")), default=0) for v in col) for col in cells]
@@ -522,10 +550,12 @@ class Composer:
             k = total / max(1, sum(ws)); ws = [w * k for w in ws]
         if sum(ws) > total:
             k = total / sum(ws); ws = [w * k for w in ws]
+        if ncol >= MANY_COLS:
+            ws, tpt = self._many_col_widths(maxlen, word, total, tpt)
         ws = [int(w) for w in ws]
         ws[-1] += total - sum(ws)
         # 최소 칸 너비 보장: 한 칸이 전체 너비의 12% 미만이면 조정
-        min_w = total * 0.12
+        min_w = total * 0.12 if ncol < MANY_COLS else 0
         for i in range(ncol):
             if ws[i] < min_w:
                 ws[i] = int(min_w)
@@ -535,7 +565,6 @@ class Composer:
             ws = [int(w * k) for w in ws]
             ws[-1] += total - sum(ws)
         th = self.TH; hb, bb = self.border(th.get("fill")), self.border(None)
-        tpt = float(th.get("pt") or 11.0)
         # 행 높이 = 셀 위·아래 여백(cellMargin top+bottom 141) + 글자 크기 × 줄 간격(130%) × 줄 수
         trs = []
         row_heights = []
@@ -606,7 +635,7 @@ class Composer:
                 if is_head or is_date or (label_col and ci == 0):
                     align = "CENTER"
                 elif ci in justify_cols:
-                    align = "JUSTIFY"
+                    align = "JUSTIFY" if ncol < MANY_COLS else "LEFT"   # 좁은 칸을 양쪽으로 맞추면 글자 사이가 벌어진다
                 elif num and len(v) > 12:   # 긴 숫자만 오른쪽(짧은 숫자·날짜는 가운데 — 기존 규칙 그대로)
                     align = "RIGHT"
                 else:
