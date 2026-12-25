@@ -238,7 +238,7 @@ class Document(Form):
         if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
             raise ValueError(f"edits는 1~{MAX_EDITS}개 객체 배열이어야 함")
         changes, touched, added, finds, new_rows = [], set(), {}, [], []
-        written = 0
+        written = count = 0
         changed_sections = set()
 
         def note(paragraph, before, after, action):
@@ -264,6 +264,9 @@ class Document(Form):
                 continue
             paragraph = self._get(edit[kinds[0]])
             if kinds[0] == "row_after":
+                count += len(edit["rows"]) if isinstance(edit.get("rows"), list) else 0
+                if count > MAX_ROWS:
+                    raise ValueError(f"표 행은 한 번에 {MAX_ROWS}개까지 넣을 수 있음")
                 new_rows.append((index, paragraph, *self._row(paragraph, edit.get("rows"), index)))
                 written = _budget(written, sum(len(value) for row in edit["rows"] for value in row))
                 continue
@@ -327,8 +330,6 @@ class Document(Form):
                 note(paragraph, before, paragraph.text, "바꿈")
         # 행은 마지막에 넣는다 — 먼저 넣으면 아래 행의 위치(where)가 고치기 전과 달라진다.
         last = {}
-        if sum(len(rows) for *_, rows in new_rows) > MAX_ROWS:
-            raise ValueError(f"표 행은 한 번에 {MAX_ROWS}개까지 넣을 수 있음")
         for index, paragraph, row, rows in new_rows:
             if paragraph.element.parentNode is None:
                 raise ValueError(f"{paragraph.key}: 앞에서 지운 문단임")

@@ -154,3 +154,30 @@ def test_only_the_last_row_keeps_the_thick_closing_line(tmp_path, form):
     row = server.read_hwpx(str(path), blanks=True)["lists"][0]["rows"][-1]
     done = server.edit_hwpx(str(path), [{"row_after": row[0], "rows": [["3", "", "", ""], ["4", "", "", ""]]}, {"row_after": row[1], "rows": [["5", "", "", ""]]}])
     assert _bottom_lines(done["path"])[2:] == [("SOLID", "0.12 mm")] * 3 + [("SOLID", "0.5 mm")]
+
+
+def test_long_table_is_quick_and_first_blank_row_does_not_hide_the_list(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path))
+    rows = [["번호", "성명", "비고"], ["", "가", "나"], *([str(i), "", ""] for i in range(1, 191))]
+    path = server.build_document({**ROSTER, "body": [{"type": "l1", "text": "명단"}, {"type": "table", "rows": rows}]}, "report")["hwpx"]
+    r = server.read_hwpx(path, blanks=True)
+    assert r["lists"][0]["columns"] == ["번호", "성명", "비고"] and len(r["lists"][0]["rows"]) == 60 and r["not_shown"] == 130
+    filled = server.edit_hwpx(path, [{"id": row[1], "text": "홍가상"} for row in r["lists"][0]["rows"]], list_blanks=True)["blanks_left"]
+    assert "비고(60 홍가상)" in {s["name"] for s in filled["slots"]}
+
+
+def test_blank_table_in_header_is_not_a_place_to_fill(tmp_path, form):
+    with ZipFile(form) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    xml = files["Contents/section0.xml"].decode()
+    table = re.findall(r"<hp:tbl .*?</hp:tbl>", xml, re.S)[-1]
+    header = f'<hp:ctrl><hp:header id="9" applyPageType="BOTH"><hp:subList><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0">{table}<hp:t/></hp:run></hp:p></hp:subList></hp:header></hp:ctrl>'
+    # 칸에 문단이 하나도 없는 이상한 표도 오류 없이 지나간다
+    odd = re.sub(r"<hp:p .*?</hp:p>", "", table, flags=re.S)
+    at = xml.rindex("</hp:run>")
+    files["Contents/section0.xml"] = (xml[:at] + header + odd + xml[at:]).encode()
+    path = tmp_path / "header.hwpx"
+    with ZipFile(path, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    assert len(server.read_hwpx(str(path), blanks=True)["lists"]) == 1

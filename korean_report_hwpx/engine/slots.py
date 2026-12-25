@@ -4,6 +4,7 @@ import re
 
 from .form import PARAGRAPH_NS, _children, _number
 
+OUTSIDE = ("header", "footer", "hiddenComment")   # 머리말·꼬리말·숨은 설명은 채울 곳으로 보지 않는다
 MAX_SLOTS = 300
 MAX_LIST_ROWS = 60
 MIN_LIST_COLUMNS = 3
@@ -26,6 +27,7 @@ class _Table:
 
     def __init__(self, element, texts):
         self.element, self.rows, self.grid, self.texts = element, [], {}, texts
+        self._above, self._heads = {}, {}
         for row in _children(element, "tr"):
             cells = list(_children(row, "tc"))
             self.rows.append(cells)
@@ -44,16 +46,38 @@ class _Table:
         return self.text(near) if near is not None else ""
 
     def above(self, cell):
-        """바로 위로 이어진 빈칸을 지나 처음 만나는 글."""
-        r, c, _, _ = place(cell)
-        while r > 0:
-            near = self.grid.get((r - 1, c))
-            if near is None:
-                return ""
-            if self.text(near):
-                return self.text(near)
-            r = place(near)[0]
-        return ""
+        """바로 위로 이어진 빈칸을 지나 처음 만나는 글. 긴 표에서 되풀이해 거슬러 오르지 않게 지나온 칸의 값을 함께 기억한다."""
+        passed, found = [], ""
+        while cell is not None:
+            if id(cell) in self._above:
+                found = self._above[id(cell)]
+                break
+            passed.append(id(cell))
+            r, c, _, _ = place(cell)
+            cell = self.grid.get((r - 1, c))
+            if cell is not None and self.text(cell):
+                found = self.text(cell)
+                break
+        for key in passed:
+            self._above[key] = found
+        return found
+
+    def head(self, row, column):
+        """번호로 시작하는 목록 행의 열 머리: 첫 칸에 번호 아닌 글이 있는 가장 가까운 위 행의 같은 열."""
+        if row not in self._heads:
+            found = -1
+            for above in range(row - 1, -1, -1):
+                if above in self._heads:   # 위의 번호 행이 이미 찾은 값
+                    found = self._heads[above]
+                    break
+                near = self.grid.get((above, 0))
+                first = self.text(near) if near is not None else ""
+                if first and not SERIAL.fullmatch(first):
+                    found = above
+                    break
+            self._heads[row] = found
+        near = self.grid.get((self._heads[row], column))
+        return self.text(near) if near is not None else ""
 
     def name(self, cell):
         """빈칸의 이름: 왼쪽 칸의 글. 왼쪽이 비었으면 그 행이 모두 빈 행일 때만 위쪽 글을 쓴다.
@@ -62,8 +86,7 @@ class _Table:
         left = self.left(cell)
         row = [self.text(near) for near in _children(cell.parentNode, "tc")]
         if c and SERIAL.fullmatch(row[0]):   # 번호로 시작하는 목록 행: 열 머리(그 줄의 번호와 둘째 칸)
-            head = next((self.text(self.grid[y, c]) for y in range(r - 1, -1, -1) if (y, c) in self.grid and (y, 0) in self.grid
-                         and self.text(self.grid[y, 0]) and not SERIAL.fullmatch(self.text(self.grid[y, 0]))), "")
+            head = self.head(r, c)
             if head:
                 return f"{head}({' '.join(row[:2]).strip()})"
         if left:
@@ -93,20 +116,21 @@ def _lists(table, first, objects, number):
     out, used, current = [], set(), None
     for index, cells in enumerate(table.rows):
         values = [table.text(cell) for cell in cells]
-        blank = (len(cells) >= MIN_LIST_COLUMNS and all(place(cell)[2] == 1 for cell in cells) and not any(id(cell) in objects for cell in cells)
+        blank = (len(cells) >= MIN_LIST_COLUMNS and all(place(cell)[2] == 1 and id(cell) in first for cell in cells) and not any(id(cell) in objects for cell in cells)
                  and not any(value for value in values[1:]) and (not values[0] or SERIAL.fullmatch(values[0])))
         if not blank:
             current = None
             continue
-        columns = [_squeeze(table.above(cell)) for cell in cells]
-        if values[0]:
-            columns[0] = current["columns"][0] if current else _squeeze(next((table.text(row[0]) for row in reversed(table.rows[:index]) if row and not SERIAL.fullmatch(table.text(row[0]))), ""))
-        if current is None or len(current["columns"]) != len(cells):
-            if sum(bool(NAME.search(column)) for column in columns) < MIN_LIST_COLUMNS or any(table.left(cell) and not SERIAL.fullmatch(table.left(cell)) for cell in cells):
-                current = None
-                continue
-            current = {"table": number, "columns": columns, "rows": []}
-            out.append(current)
+        if current and len(current["columns"]) == len(cells):
+            used.update(id(cell) for cell in cells)
+            current["rows"].append([first[id(cell)] for cell in cells])
+            continue
+        columns = [_squeeze(table.head(*place(cell)[:2]) if values[0] else table.above(cell)) for cell in cells]
+        if sum(bool(NAME.search(column)) for column in columns) < MIN_LIST_COLUMNS or any(table.left(cell) and not SERIAL.fullmatch(table.left(cell)) for cell in cells):
+            current = None
+            continue
+        current = {"table": number, "columns": columns, "rows": []}
+        out.append(current)
         used.update(id(cell) for cell in cells)
         current["rows"].append([first[id(cell)] for cell in cells])
     return out, used
@@ -126,12 +150,14 @@ def find(document):
     for section in document.sections.values():
         for element in section.documentElement.getElementsByTagNameNS(PARAGRAPH_NS, "tbl"):
             table = tables[id(element)] = _Table(element, texts)
+            if any(_parent(element, region) is not None for region in OUTSIDE):
+                continue
             found, used = _lists(table, first, objects, len(tables))
             lists += found
             listed |= used
     seen = set()
     for paragraph in document.order:
-        if any(_parent(paragraph.element, region) is not None for region in ("header", "footer", "hiddenComment")):
+        if any(_parent(paragraph.element, region) is not None for region in OUTSIDE):
             continue
         cell, text = _parent(paragraph.element, "tc"), paragraph.text
         if cell is None:
