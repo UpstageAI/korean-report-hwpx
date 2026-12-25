@@ -197,16 +197,6 @@ def draft(facts, ministry=""):
             if p and p.strip():
                 body.append({"type": bt, "text": p.strip()})
 
-        # quote (본문 맨 끝)
-        quote = facts.get("quote")
-        if isinstance(quote, dict) and quote.get("speaker") and quote.get("text"):
-            speaker = quote.get("speaker", "")
-            texts = quote.get("text", [])
-            if isinstance(texts, str):
-                texts = [texts]
-            verb = quote.get("verb", "말했다")
-            if texts:
-                body.append({"type": bt, "text": _make_quote_block(speaker, texts, verb, _josa)})
     else:
         # 설명자료·해명자료: issue → position → grounds
         issue = facts.get("issue", "")
@@ -225,16 +215,16 @@ def draft(facts, ministry=""):
             if g and g.strip():
                 body.append({"type": bt, "text": g.strip()})
 
-        # quote (설명·해명도 본문 맨 끝)
-        quote = facts.get("quote")
-        if isinstance(quote, dict) and quote.get("speaker") and quote.get("text"):
-            speaker = quote.get("speaker", "")
-            texts = quote.get("text", [])
-            if isinstance(texts, str):
-                texts = [texts]
-            verb = quote.get("verb", "말했다")
-            if texts:
-                body.append({"type": bt, "text": _make_quote_block(speaker, texts, verb, _josa)})
+    # quote (보도자료도 설명·해명자료도 본문 맨 끝)
+    quote = facts.get("quote")
+    if isinstance(quote, dict) and quote.get("speaker") and quote.get("text"):
+        speaker = quote.get("speaker", "")
+        texts = quote.get("text", [])
+        if isinstance(texts, str):
+            texts = [texts]
+        verb = quote.get("verb", "말했다")
+        if texts:
+            body.append({"type": bt, "text": _make_quote_block(speaker, texts, verb, _josa)})
 
     # appendix
     appendix = []
