@@ -31,6 +31,16 @@ def validate_structure(structure, check_image=None):
                 width = value.get("width_mm", 150)
                 if type(width) not in (int, float) or not 10 <= width <= 200:
                     raise ValueError("image.width_mm는 10~200 사이 수치여야 함")
+            if value.get("type") == "photos":
+                # 사진 칸의 경로도 그림 블록과 같은 검사를 받는다(문서 종류와 무관하게).
+                photos = value.get("items")
+                if not isinstance(photos, list) or not all(isinstance(photo, dict) for photo in photos):
+                    raise ValueError("photos.items는 객체 배열이어야 함")
+                for photo in photos:
+                    if photo.get("path") and photo.get("type") != "image":
+                        images += 1
+                        if check_image is not None:
+                            check_image(photo["path"])
             for key, child in value.items():
                 if isinstance(child, list):
                     if key == "body":

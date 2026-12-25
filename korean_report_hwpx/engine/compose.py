@@ -649,9 +649,44 @@ class Composer:
         box_para = X.para_xml(self.para_pr("CENTER", 100), X.run_xml(cp, f"{tbl}<hp:t/>"))
         return box_para + self._tiny_gap()
 
+    def photos(self, items, cols=2):
+        """사진 대지: 두 장씩 한 줄, 사진 칸 아래에 설명 칸. 사진이 없으면 붙일 자리만 비워 둔다."""
+        W = int(self.text_w - X.TEXT_PAD)
+        th = self.TH
+        bf = self.border(None)
+        pt = min(float(th.get("pt") or 11.0), 11.0)
+        cp = self.char(th.get("font") or "맑은 고딕", pt, -2)
+        pp = self.para_pr("CENTER", 130)
+        widths = [W // cols] * cols
+        widths[-1] += W - sum(widths)
+        photo_h = int(widths[0] * 0.68)
+        glyphs = WIDTHS.get(th.get("font") or "맑은 고딕") or F.W
+
+        def text_height(item, w):
+            inner = w - 2 * X.CELL_MARGIN
+            lines = sum(max(1, len(F.wrap(part, pt, -2, inner, inner, w=glyphs))) for part in ((item or {}).get("caption") or "").split("\n"))
+            return int(lines * pt * X.PT * 1.3) + 2 * X.CELL_MARGIN
+        rows, H = [], 0
+        for start in range(0, len(items), cols):
+            group = items[start:start + cols]
+            group += [None] * (cols - len(group))
+            pictures, captions = "", ""
+            text_h = max(text_height(item, w) for item, w in zip(group, widths))
+            for k, (item, w) in enumerate(zip(group, widths)):
+                if item and item.get("path"):
+                    bid, pw, ph = self.add_image(item["path"])
+                    inner = self.p_raw(pp, cp, self.picture(bid, pw, ph, w - 4 * X.CELL_MARGIN, photo_h - 4 * X.CELL_MARGIN))
+                else:
+                    inner = self.p(pp, [(cp, "")])
+                pictures += self.cell(k, len(rows), w, photo_h, inner, bf)
+                captions += self.cell(k, len(rows) + 1, w, text_h, "".join(self.p(pp, [(cp, line)]) for line in ((item or {}).get("caption") or "").split("\n")), bf)
+            rows += [pictures, captions]
+            H += photo_h + text_h
+        return self.tbl_para(rows, len(rows), cols, W, H, self.border(None, "NONE")) + self._tiny_gap()
+
     # ── 본문 조립 ──
     LVMAP = {"l1": "l1", "l2": "l2", "l3": "l3", "note": "note", "ref": "ref", "p": "p", "plain": "p", "h": "l1",
-             "caption": "caption", "table": "table", "box": "table", "image": "image"}
+             "caption": "caption", "table": "table", "box": "table", "image": "image", "photos": "table"}
     LVMAP["h"] = "h"
 
     def blocks(self, blocks, out, first_page_break=False, *, outline=False):
@@ -682,6 +717,7 @@ class Composer:
             elif t == "box": out.append(self.box(b["lines"]))
             elif t == "appx_h":
                 out.append(self.appx_head(b["text"], b.get("heading", "")))
+            elif t == "photos": out.append(self.photos(b["items"]))
             elif t == "image":
                 bid, w, h = self.add_image(b["path"])
                 out.append(self.p_raw(self.para_pr("CENTER", 100), self.char("맑은 고딕", 10.0), self.picture(bid, w, h, min(b.get("width_mm", 150) * HU_MM, self.text_w - X.TEXT_PAD))))

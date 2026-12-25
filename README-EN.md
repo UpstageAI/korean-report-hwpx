@@ -10,7 +10,7 @@
 
 **Korean civil-service documents (reports, press releases, official drafts and more) as HWPX, in each agency's format.** Your own AI (Claude, ChatGPT, …) structures the memo or draft; this server gives it the writing rules, checks the structure, and draws a Hangul (HWPX) file from format rules for 52 central government agencies, measured from 2,670 published press releases.
 
-- Documents: reports, press releases, official drafts; meeting minutes, civil-petition replies, prior notices; the statutory general form (Annex 4)
+- Documents: reports (including plans and result reports), press releases, official drafts; meeting minutes, civil-petition replies, prior notices; the statutory general form (Annex 4)
 - Finds and fills blank table cells in existing Hangul forms
 - Nothing leaves your machine and no API key is needed — everything runs on the computer where it is installed.
 
@@ -82,7 +82,7 @@ Ask your AI as usual; you do not need the tool names.
 | "Write a **reply** to this civil petition (민원 회신문)" | Civil-petition reply on the official-draft layout, with a warning when required parts such as the conclusion or grounds are missing |
 | "**Fill in the blanks** of this Hangul application form" | A new HWPX with values and check marks in the table cells, plus a list of cells still empty |
 
-Reviews, plans, meeting results and status reports are all built as reports. Ask for "minutes" (회의록) when you need the minutes format. You can chain report → press release → official draft from the same material.
+Reviews, plans, meeting results and status reports are all built as reports. Ask for a "plan" (계획서) or "result report" (결과보고) to add a schedule grid, a budget table with checked arithmetic, a settlement table and photo slots. Ask for "minutes" (회의록) when you need the minutes format. You can chain report → press release → official draft from the same material.
 
 ## Adding agency letter forms
 
@@ -173,6 +173,7 @@ Save a file like the one below in that folder. `doc_type` is a unique ID that st
 | **Press release (보도자료)** | Cover (logo slot), embargo/distribution, title and subtitles, body (paragraph / □ outline), contact table, appendix pages | Required — 52 agencies | `rules/`, `templates/` (2,670 releases) |
 | **Draft approval document / official notice (기안문·시행문, 별지 제1호서식)** | Header (org centered), body with auto-numbered items (1.→가.→1)→가)→(1)→(가)), attachments, "끝." end mark, closing block (sender, recipients, approval table, coordinators, issue/receive, address, contact, disclosure) | Common format (rules_official/_공통.json), no agency needed | `rules_official/_공통.json` (Regulation Art.7, Enforcement Rule Art.2/4/6) |
 | **Civil-petition reply, prior notices** (`civil_reply`, `prior_notice`, `fine_prior_notice`) | Official-draft layout (header, body, closing) + required parts per form (e.g. conclusion and grounds for a reply) | No agency needed; add your own via the agency form folder | `rules_letters/` |
+| **Plan and result report (계획서·결과보고)** (`plan`, `result`) | Report layout plus schedule, budget, settlement and photo blocks; totals, spending rate and balance are computed, missing sections are reported | Same as reports | Block schema and example: `get_writing_guide(doc_type="plan")` |
 | **Meeting minutes (회의록)** (`minutes`) | Meeting name, date and time, place, author; attendees (affiliation, position, name); per-agenda summary of remarks, resolution and remarks column | No agency needed | Schema from `get_writing_guide(doc_type="minutes")` |
 | **Statutory general form (별표 4)** (`annex4`) | The general form of Annex 4 of the Enforcement Rule. Paragraphs and tables per page; page numbers follow the `pages` array | No agency needed | Annex 4, Enforcement Rule of the Regulation on Administrative Business Operation and Innovation |
 
