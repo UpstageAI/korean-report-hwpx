@@ -5,14 +5,17 @@ import re
 from collections import Counter
 from difflib import SequenceMatcher
 from xml.dom import Node
+from xml.parsers.expat import ExpatError
 from zipfile import ZipFile
 from io import BytesIO
 
-from .form import PARAGRAPH_NS, TEXT_NODES, Form, _children, _elements, _source, destination_path
+from . import slots
+from .form import HEAD_NS, PARAGRAPH_NS, TEXT_NODES, Form, SectionParser, _children, _elements, _number, _source, destination_path
 from .xml import _INVALID_XML
 
 PREVIEW = "Preview/PrvText.txt"
 THUMBNAIL = "Preview/PrvImage.png"
+HEADER = "Contents/header.xml"
 # 흰 점 하나짜리 PNG. 미리보기 그림에 고치기 전 글이 남지 않게 바꿔 넣는다(한글에서 저장하면 새로 그려진다).
 BLANK_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ffff3f0005fe02fe0def46b80000000049454e44ae426082")
 PREVIEW_CHARS = 1000
@@ -21,6 +24,8 @@ MAX_LIST_CHARS = 20_000
 MAX_EDITS = 200
 MAX_TEXT = 20_000
 MAX_CHANGED = 400_000   # 한 번에 새로 적는 글자 수
+MAX_ROWS = 100          # 한 번에 넣는 표 행 수
+TALL_TABLE = 65_000     # 쪽을 나누지 않는 표가 이보다 높아지면(HWPUNIT, A4 본문 높이쯤) 알린다
 MAX_COMPARE = 1_000_000  # 낱말 수의 곱이 이보다 크면 낱낱이 견주지 않고 한 덩어리로 바꾼다
 # <hp:t> 안에서 글자 구실을 하는 요소. 화면 글과 견주기 쉽게 보통 글자로 보여 준다.
 INLINE = {"nbSpace": " ", "fwSpace": " ", "tab": "\t", "lineBreak": "\n", "hyphen": "-"}
@@ -190,6 +195,8 @@ def _region(element):
 class Document(Form):
     def __init__(self, data):
         super().__init__(data)
+        self.warnings, self.replaced = [], {}
+        self._borders, self._inner = None, {}
         self._index()
 
     def _index(self):
@@ -230,8 +237,8 @@ class Document(Form):
         """edits를 반영한다. ID는 모두 고치기 전 문서 기준. find는 적은 순서와 관계없이 맨 뒤에, ID로 고치지 않은 원래 문단에만 쓴다."""
         if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
             raise ValueError(f"edits는 1~{MAX_EDITS}개 객체 배열이어야 함")
-        changes, touched, added, finds = [], set(), {}, []
-        written = 0
+        changes, touched, added, finds, new_rows = [], set(), {}, [], []
+        written = count = 0
         changed_sections = set()
 
         def note(paragraph, before, after, action):
@@ -245,10 +252,10 @@ class Document(Form):
         for index, edit in enumerate(edits):
             if not isinstance(edit, dict):
                 raise ValueError(f"edits[{index}]는 객체여야 함")
-            kinds = [key for key in ("id", "after", "find") if key in edit]
-            allowed = {"id": {"id", "text", "delete"}, "after": {"after", "texts"}, "find": {"find", "replace"}}
+            kinds = [key for key in ("id", "after", "row_after", "find") if key in edit]
+            allowed = {"id": {"id", "text", "delete"}, "after": {"after", "texts"}, "row_after": {"row_after", "rows"}, "find": {"find", "replace"}}
             if len(kinds) != 1 or set(edit) - allowed[kinds[0]]:
-                raise ValueError(f"edits[{index}]는 {{id, text}}·{{id, delete: true}}·{{after, texts}}·{{find, replace}} 중 한 모양이어야 함")
+                raise ValueError(f"edits[{index}]는 {{id, text}}·{{id, delete: true}}·{{after, texts}}·{{row_after, rows}}·{{find, replace}} 중 한 모양이어야 함")
             if kinds[0] == "find":
                 find, new = _line(edit["find"], index, "find"), _line(edit.get("replace"), index, "replace")
                 if not find:
@@ -256,6 +263,13 @@ class Document(Form):
                 finds.append((find, new))
                 continue
             paragraph = self._get(edit[kinds[0]])
+            if kinds[0] == "row_after":
+                count += len(edit["rows"]) if isinstance(edit.get("rows"), list) else 0
+                if count > MAX_ROWS:
+                    raise ValueError(f"표 행은 한 번에 {MAX_ROWS}개까지 넣을 수 있음")
+                new_rows.append((index, paragraph, *self._row(paragraph, edit.get("rows"), index)))
+                written = _budget(written, sum(len(value) for row in edit["rows"] for value in row))
+                continue
             if paragraph.element.parentNode is None:
                 raise ValueError(f"{paragraph.key}: 앞에서 지운 문단임")
             if kinds[0] == "after":
@@ -314,7 +328,113 @@ class Document(Form):
                 paragraph.replace(text.replace(find, new), places)
             if paragraph.text != before:
                 note(paragraph, before, paragraph.text, "바꿈")
+        # 행은 마지막에 넣는다 — 먼저 넣으면 아래 행의 위치(where)가 고치기 전과 달라진다.
+        last = {}
+        for index, paragraph, row, rows in new_rows:
+            if paragraph.element.parentNode is None:
+                raise ValueError(f"{paragraph.key}: 앞에서 지운 문단임")
+            where = _region(paragraph.element)
+            last[id(row)] = self._insert_rows(row, last.get(id(row), row), rows)
+            paragraph.forget_layout()
+            changed_sections.add(paragraph.section)
+            changes += [{"id": paragraph.key, "action": "행 넣음", "before": "", "after": " | ".join(values), "where": where} for values in rows]
         return changes, changed_sections
+
+    def _row(self, paragraph, rows, index):
+        """본뜰 행과 넣을 글을 확인한다. 세로로 합친 칸이 걸리거나 글이 아닌 것이 든 행은 넣지 않고 까닭을 알린다."""
+        cell = slots._parent(paragraph.element, "tc")
+        if cell is None:
+            raise ValueError(f"{paragraph.key}: 표 안의 문단이 아니라 행을 넣을 수 없음 — 본뜰 행의 칸에 있는 문단 ID를 적으세요")
+        row = cell.parentNode
+        cells = list(_children(row, "tc"))
+        table = row.parentNode
+        if any(slots.place(item)[2] > 1 for item in cells) or sum(slots.place(item)[3] for item in cells) != _number(table, "colCnt"):
+            raise ValueError(f"{paragraph.key}: 세로로 합친 칸이 걸린 행이라 행을 넣지 않음 — 합친 칸이 없는 행의 문단 ID를 적거나 한글에서 행을 추가하세요")
+        for item in cells:
+            inside = [Paragraph(paragraph.key, p) for p in item.getElementsByTagNameNS(PARAGRAPH_NS, "p")]
+            if not inside or any(p.has_objects for p in inside):
+                raise ValueError(f"{paragraph.key}: 표·그림·누름틀이 든 행은 본떠 넣을 수 없음 — 글만 든 행의 문단 ID를 적으세요")
+        if not isinstance(rows, list) or not rows or not all(isinstance(values, list) and len(values) == len(cells) for values in rows):
+            raise ValueError(f"edits[{index}].rows는 행마다 칸 {len(cells)}개의 글을 담은 배열이어야 함(비울 칸은 \"\")")
+        for values in rows:
+            for value in values:
+                _line(value, index, "rows")
+        return row, rows
+
+    def _insert_rows(self, model, after, rows):
+        """model과 모양이 같은 행을 after 바로 뒤에 넣고 아래 행 번호·행 수·표 높이를 맞춘다. 마지막에 넣은 행을 돌려준다."""
+        table = model.parentNode
+        cells = list(_children(model, "tc"))
+        closing = None
+        if after is list(_children(table, "tr"))[-1]:
+            # 표의 마지막 행 뒤에 넣으면 굵은 아래 선은 새 마지막 행만 갖고, 그 위 행은 안쪽 선으로 바꾼다.
+            closing = [cell.getAttribute("borderFillIDRef") for cell in _children(after, "tc")]
+            for cell in _children(after, "tc"):
+                cell.setAttribute("borderFillIDRef", self._inner_border(cell.getAttribute("borderFillIDRef")))
+        start = slots.place(next(_children(after, "tc")))[0] + 1
+        for row in _children(table, "tr"):
+            for cell in _children(row, "tc"):
+                address = next(_children(cell, "cellAddr"))
+                if _number(address, "rowAddr") >= start:
+                    address.setAttribute("rowAddr", str(_number(address, "rowAddr") + len(rows)))
+        for offset, values in enumerate(rows):
+            clone = model.cloneNode(True)
+            for cell, value in zip(_children(clone, "tc"), values):
+                next(_children(cell, "cellAddr")).setAttribute("rowAddr", str(start + offset))
+                if cell.getAttribute("name"):
+                    cell.setAttribute("name", "")   # 같은 이름의 칸이 둘이 되지 않게
+                holder = next(_children(cell, "subList"))
+                first, *rest = _children(holder, "p")
+                for extra in rest:
+                    holder.removeChild(extra)
+                holder.replaceChild(self._clone(Paragraph("", first), value), first)
+            table.insertBefore(clone, after.nextSibling)
+            after = clone
+        if closing:
+            for cell, border in zip(_children(after, "tc"), closing):
+                cell.setAttribute("borderFillIDRef", border)
+        table.setAttribute("rowCnt", str(_number(table, "rowCnt") + len(rows)))
+        size = next(_children(table, "sz"), None)
+        height = max((_number(next(_children(cell, "cellSz"), None), "height") for cell in cells), default=0)
+        if size is not None and height > 0:
+            total = _number(size, "height") + height * len(rows)
+            size.setAttribute("height", str(total))
+            position = next(_children(table, "pos"), None)
+            fixed = table.getAttribute("pageBreak") == "NONE" or position is not None and position.getAttribute("treatAsChar") == "1"
+            if fixed and total > TALL_TABLE and TALL not in self.warnings:
+                self.warnings.append(TALL)
+        return after
+
+    def _inner_border(self, key):
+        """아래 선만 위 선과 같게 바꾼 테두리의 ID. 두 선이 같거나 위 선이 겹선(머리 행 바로 아래)이면 그대로 둔다."""
+        if self._borders is None:
+            self._borders = {}
+            try:
+                with ZipFile(BytesIO(self.data)) as package:
+                    self._header = SectionParser().parseString(package.read(HEADER))
+                self._borders = {item.getAttribute("id"): item for item in self._header.getElementsByTagNameNS(HEAD_NS, "borderFill")}
+            except (KeyError, ValueError, ExpatError):
+                pass
+        if key in self._inner:
+            return self._inner[key]
+        self._inner[key] = key
+        border = self._borders.get(key)
+        top, bottom = (next(_children(border, name, HEAD_NS), None) if border is not None else None for name in ("topBorder", "bottomBorder"))
+        look = lambda line: [line.getAttribute(name) for name in ("type", "width", "color")]
+        if top is None or bottom is None or look(top) == look(bottom) or top.getAttribute("type") not in ("SOLID", "DASH", "DOT", "NONE"):
+            return key
+        clone = border.cloneNode(True)
+        for name, value in zip(("type", "width", "color"), look(top)):
+            next(_children(clone, "bottomBorder", HEAD_NS)).setAttribute(name, value)
+        holder = border.parentNode
+        new = str(max(int(number) for number in self._borders if number.isdigit()) + 1)
+        clone.setAttribute("id", new)
+        holder.appendChild(clone)
+        holder.setAttribute("itemCnt", str(len(list(_children(holder, "borderFill", HEAD_NS)))))
+        self._borders[new] = clone
+        self._inner[key], self._inner[new] = new, new
+        self.replaced[HEADER] = self._header.toxml(encoding="UTF-8")
+        return new
 
     def _clone(self, paragraph, text):
         clone = paragraph.element.cloneNode(True)
@@ -344,6 +464,9 @@ class Document(Form):
         return {name: data for name, data in ((PREVIEW, text.encode("utf-8")), (THUMBNAIL, BLANK_PNG)) if name in names}
 
 
+TALL = "행을 넣은 표가 한 쪽보다 길어질 수 있는데, 이 표는 쪽을 넘겨 나뉘지 않는 설정임 — 한글에서 표 속성의 '글자처럼 취급'을 끄고 '쪽 경계에서 나눔'을 고르세요"
+
+
 def _budget(written, more):
     if written + more > MAX_CHANGED:
         raise ValueError(f"한 번에 고칠 수 있는 글은 {MAX_CHANGED:,}자까지 — 나눠서 고치세요")
@@ -358,7 +481,7 @@ def _leftovers(document, changes):
     def values(text):
         return {value.replace(" ", ""): value for value in reversed(VALUE.findall(text))}
 
-    edited = {change["id"] for change in changes if change["action"] != "뒤에 넣음"}
+    edited = {change["id"] for change in changes if change["action"] not in ("뒤에 넣음", "행 넣음")}
     places = {}
     for paragraph in document.order:
         if paragraph.key not in edited:
@@ -381,12 +504,14 @@ def _line(value, index, name):
     return value
 
 
-def read(file, root, query, include_empty, start, limit):
+def read(file, root, query, include_empty, start, limit, blanks=False):
     _, data = _source(file, root)
+    if blanks:
+        return slots.describe(Document(data))
     return Document(data).listing(query, include_empty, start, limit)
 
 
-def edit(file, edits, out_path, root, default_dir):
+def edit(file, edits, out_path, root, default_dir, blanks=False):
     path, data = _source(file, root)
     destination = destination_path(path, out_path, root, default_dir, "edit")
     document = Document(data)
@@ -396,6 +521,12 @@ def edit(file, edits, out_path, root, default_dir):
         leftovers = _leftovers(document, changes)
         if leftovers:
             result["old_values_left"] = leftovers
-        document._save(destination, sections, document.preview())
+        document._save(destination, sections, {**document.replaced, **document.preview()})
         result["path"] = str(destination)
+    if document.warnings:
+        result["warnings"] = document.warnings
+    if blanks:
+        if not changes:
+            document._index()
+        result["blanks_left"] = slots.describe(document)   # ID는 새 파일 기준
     return result

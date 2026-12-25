@@ -1318,28 +1318,35 @@ def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> d
 
 
 @_tool()
-def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200) -> dict:
+def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200, blanks: bool = False) -> dict:
     """받은 HWPX의 문단을 차례로 보여 준다: ID, 글, 표·머리말 등에 있으면 위치(where).
     일부만 고치려면 여기서 ID를 확인하고 edit_hwpx를 부른다. 빈 서식의 빈칸은 include_empty=True로 본다(표 칸은 왼쪽 칸 이름도 표시).
     query를 주면 그 말이 든 문단만. 길면 next_start를 start에 넣어 이어 읽는다.
+    원고 내용을 받은 서식에 옮겨 적을 때는 blanks=True로 채울 칸만 본다: slots(이름 있는 빈칸, ○○·날짜 빈자리·□가 든 글)와
+    lists(명단처럼 줄마다 채우는 표의 열 이름과 행별 칸 ID). 원고에 값이 있는 칸을 짝지어 edit_hwpx에 한 번에 넘긴다.
+    원고에 없는 값은 짐작해 적지 말고 비워 둔다.
     HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
-    return E.read(file, root, query, include_empty, start, limit)
+    return E.read(file, root, query, include_empty, start, limit, blanks)
 
 
 @_tool()
-def edit_hwpx(file: str, edits: list[dict], out_path: str = "") -> dict:
+def edit_hwpx(file: str, edits: list[dict], out_path: str = "", list_blanks: bool = False) -> dict:
     """받은 HWPX에서 지정한 글만 고쳐 새 파일로 저장한다. 글자 모양·표·그림과 고치지 않은 문단은 원본 그대로이고 원본 파일은 바꾸지 않는다.
     edits는 다음 모양의 객체 배열이다. ID는 read_hwpx가 준 값(모두 고치기 전 문서 기준).
     - {"id": "s0.p3", "text": "새 글"}: 그 문단의 글 전체를 새 글로. 달라진 글자만 갈아 끼우므로 굵게 등 부분 모양이 남는다. 비우려면 "".
     - {"after": "s0.p3", "texts": ["새 문단", ...]}: 그 문단과 같은 모양의 문단을 바로 뒤에 넣는다.
+    - {"row_after": "s0.p12", "rows": [["1", "홍길동", ""], ...]}: 그 문단이 든 표 행과 같은 모양의 행을 바로 뒤에 넣는다. 행마다 칸 수만큼 적는다.
+      빈 행이 있으면 그 행을 먼저 채우고 모자랄 때만 쓴다.
+      세로로 합친 칸이나 표·그림이 든 행이면 넣지 않고 까닭을 알린다.
     - {"id": "s0.p3", "delete": true}: 그 문단을 지운다.
     - {"find": "2026년", "replace": "2027년"}: 문서 전체에서 바꾼다(다른 고침을 마친 뒤, id로 고치거나 새로 넣은 문단은 빼고).
     표의 한 줄짜리 빈칸은 read_form·fill_form이 더 간단하다. 사용자가 고치라고 한 곳만 고치고, changes(바꾼 곳의 전·후)를 사용자에게 보여 준다.
     old_values_left는 고친 문단에서 없앤 날짜·수량이 다른 문단에 남은 곳이다. 함께 고칠지 사용자에게 묻는다.
+    서식을 채울 때는 list_blanks=True로 아직 빈 칸(blanks_left, ID는 새 파일 기준)을 받아 사용자에게 알린다.
     out_path를 생략하면 기본 저장 폴더에 새 이름으로 저장한다. 이미 있는 파일에는 저장하지 않는다."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
-    return E.edit(file, edits, out_path, root, out_dir)
+    return E.edit(file, edits, out_path, root, out_dir, list_blanks)
 
 
 def _default_file_name(name, doc_type, title):

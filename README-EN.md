@@ -143,8 +143,8 @@ Save a file like the one below in that folder. `doc_type` is a unique ID that st
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
 | `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. Cells that are empty or hold only ○○○ are also returned in `remaining_fields` |
-| `read_hwpx` | Lists paragraphs of an existing HWPX with ID, text and place (table row/column and the label to the left, header, footnote). `query` filters; `include_empty=True` also lists blanks |
-| `edit_hwpx` | Changes only the given text and saves a new HWPX: replace, insert after, delete, find and replace. Character formats, tables and pictures stay as they are. Returns before/after for each change and places where the old dates or amounts remain |
+| `read_hwpx` | Lists paragraphs of an existing HWPX with ID, text and place (table row/column and the label to the left, header, footnote). `query` filters; `include_empty=True` also lists blanks. `blanks=True` returns only the places to fill in (named blanks, and column names with per-row cells for lists) |
+| `edit_hwpx` | Changes only the given text and saves a new HWPX: replace, insert after, delete, find and replace, add table rows in the same shape. Character formats, tables and pictures stay as they are. Returns before/after for each change and places where the old dates or amounts remain |
 | `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields and lists the IDs and names of cells with estimated text overflow in `warnings`. Cells still empty after filling are returned in `remaining_fields` |
 
 </details>
