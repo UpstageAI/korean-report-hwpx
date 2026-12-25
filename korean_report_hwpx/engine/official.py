@@ -168,21 +168,21 @@ class OfficialComposer(Composer):
         gap = self._hl.get("label_gap", "  ")
         L = self._hl
         cp = self.ch({"font": L.get("font"), "pt": float(L.get("pt")), "bold": False})
-        pp = self.para_pr("JUSTIFY", int(L.get("line", 160)))
+        # 이름표 두 글자 + 빈칸 두 타만큼 내어써서, 길어서 넘어간 줄을 내용의 첫 글자에 맞춘다.
+        hang = int(float(L.get("pt")) * X.PT) * 3
+        pp = self.para_pr("JUSTIFY", int(L.get("line", 160)), indent=-hang)
         out.append(self.p(pp, [(cp, f"{lbl}{gap}{to}")]))
 
-        # (경유)  {via}
+        # (경유)  {via} — 별지 제1호서식의 고정 이름표. 경유기관이 없으면 이름표만 두고 빈칸으로 둔다(행정업무운영 편람 '경유의 표시').
         via = self.doc.get("via", "")
-        if via or self.CIVIL_REPLY:
-            vlbl = self._hl.get("labels", {}).get("via", "(경유)")
-            vgap = self._hl.get("label_gap", "  ")
-            pp2 = self.para_pr("JUSTIFY", int(L.get("line", 160)))
-            out.append(self.p(pp2, [(cp, f"{vlbl}{vgap}{via}")]))
+        vlbl = self._hl.get("labels", {}).get("via", "(경유)")
+        pp2 = self.para_pr("JUSTIFY", int(L.get("line", 160)), indent=-hang * 4 // 3)
+        out.append(self.p(pp2, [(cp, f"{vlbl}{gap}{via}" if via else vlbl)]))
 
         # 제목  {title}
         title = self.doc.get("title", "")
         tlbl = self._hl.get("labels", {}).get("title", "제목")
-        out.append(self.p(pp, [(cp, f"{tlbl}{gap}{title}")]))
+        out.append(self.p(pp, [(cp, f"{tlbl}{gap}{C.bind_units(title)}")]))
         out.append(self._가로선())     # 별지 제1호서식: 두문 아래 가로선
         out.append(self._빈줄(6.0))   # 두문 → 본문 간격
         return out
@@ -190,6 +190,7 @@ class OfficialComposer(Composer):
     # ── 본문 ──
 
     def _body_segments(self, text, normal, font, pt, spacing=0, *, keep_tail=False):
+        text = C.bind_units(text)
         parts = _BOLD.split(text)
         if len(parts) == 1:
             return [(normal, text)]
@@ -436,6 +437,7 @@ class OfficialComposer(Composer):
         snd = self.R.get("sender", self._org_r)
         sender_pt = float(snd["pt"])
         before = int(snd.get("before_pt", 20.0) * X.PT)
+        after = 0
         cp = self.ch({"font": snd.get("font"), "pt": sender_pt, "bold": False})
         pp = self.para_pr("CENTER", 100, prev=before, keep=True)
         mark = "" if self.CIVIL_REPLY else (self.doc.get("seal_omission") or "")
@@ -456,8 +458,11 @@ class OfficialComposer(Composer):
             # 상자 아랫변이 바로 아래 구분선에 붙지 않게 띄운다.
             sender_height = before + name_height + int(float(self.R.get("seal_omission", {}).get("below_mm", 1.5)) * C.HU_MM)
         else:
+            # 발신 명의 글자가 바로 아래 수신자란이나 구분선에 닿지 않게 규칙의 after_pt만큼 띄운다.
+            after = int(snd.get("after_pt", 10.0) * X.PT)
+            pp = self.para_pr("CENTER", 100, prev=before, nxt=after, keep=True)
             sender_paras.append(self.p(pp, [(cp, acting_sender_line(sender, acting))]))
-            sender_height = before + int(sender_pt * X.PT)
+            sender_height = before + int(sender_pt * X.PT) + after
 
         # 2. to가 "수신자 참조"면 수신자란
         if to == "수신자 참조":
@@ -477,7 +482,7 @@ class OfficialComposer(Composer):
                 for part in txt.splitlines()
             )
             # 수신자란이 있으면 문단 모양의 default 분기에서도 두 문단이 들어갈 높이를 확보한다.
-            sender_height += before * (C.PARA_DEFAULT_MARGIN_SCALE - 1)
+            sender_height += (before + after) * (C.PARA_DEFAULT_MARGIN_SCALE - 1)
             sender_height += line_count * int(pt * X.PT * line / 100)
 
         return [self._결문표(approval, doc_no, contact, "".join(sender_paras), sender_height)]

@@ -53,7 +53,7 @@ def test_header_block(built):
     lines = _lines(sec)
     assert lines[0] == S["org"]                                        # 행정기관명이 맨 위(제4조②1호)
     assert f"수신{RULES['head_line']['label_gap']}수신자 참조" in lines    # 수신자 여럿 → "수신자 참조"(제4조②2호나목)
-    assert not any(l.startswith("(경유)") for l in lines)             # 경유 없음
+    assert lines.count("(경유)") == 1                                  # 경유기관이 없으면 이름표만 두고 빈칸(편람 '경유의 표시')
     assert f"제목{RULES['head_line']['label_gap']}{S['title']}" in lines
     assert f'height="{int(RULES["org"]["pt"] * 100)}"' in head          # 기관명 글자 크기는 규칙값
     assert RULES["org"]["font"] in head

@@ -35,6 +35,9 @@ NUM_UNIT = re.compile(r"(\d[\d,.]*[천만억조]*)[ \t]+(?=" + UNIT + ")")
 L4_NUMBER = re.compile(r"^\s*([가-힣]\))\s*")
 
 
+# 날짜·기간만 적은 표 칸: "2026. 10. 7.", "2026. 10. 1.~11. 30.", "2026. 10. ~ 2027. 3."
+_DATE = r"(?:\d{4}\.\s?)?\d{1,2}\.(?:\s?\d{1,2}\.?)?"
+DATE_CELL = re.compile(rf"\d{{4}}\.\s?\d{{1,2}}\.(?:\s?\d{{1,2}}\.?)?(?:\s?[~∼-]\s?{_DATE})?")
 HEAD_LABEL = re.compile(r"[(\[〔][^()\[\]〔〕\s][^()\[\]〔〕]{1,5}[)\]〕] ?")   # 문단 앞머리 라벨 2~6자: (목적) [대상] 〔일정〕
 
 
@@ -50,7 +53,14 @@ def normalize(text, lv=None):
             text = text  # "※내용" 형식(공백 없음)은 그대로 보존 — item()에서 처리
         else:
             text = text.lstrip()
+    return bind_units(text)
+
+
+def bind_units(text):
+    """날짜와 숫자+단위 사이 빈칸을 묶음 빈칸으로 바꾼다(줄 끝에서 "1. / 13."처럼 갈라지지 않게)."""
     return NUM_UNIT.sub(lambda m: m.group(1) + "\u00a0", text)
+
+
 PLACEHOLDER_CONTACT = {"dept": "○○과", "people": [["책임자", "과장", "이○○", "(044-000-0000)"], ["담당자", "사무관", "김○○", "(044-000-0000)"]]}
 DEFAULT_CHAR = {"font": "돋움", "pt": 10.0, "bold": True, "color": "#000000", "spacing": 0, "ratio": 100}
 
@@ -544,7 +554,7 @@ class Composer:
                 v = str(r[ci]) if ci < len(r) else ""
                 is_head = (head and ri == 0) or (label_col and ci == 0)
                 num = bool(re.fullmatch(r"[\d,.%△▲▽+\-~() ]+[^\s]{0,3}", v.strip())) and any(c.isdigit() for c in v)
-                is_date = bool(re.fullmatch(r"\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?", v.strip()))   # 날짜 칸은 길이와 무관하게 가운데 (Claude 10-14)
+                is_date = bool(DATE_CELL.fullmatch(v.strip()))   # 날짜 칸은 길이와 무관하게 가운데 (Claude 10-14)
                 cp = self.char(th.get("font") or "맑은 고딕", tpt if is_head else min(tpt, 11.0), -2, is_head and th.get("bold", True))
                 # 병합 범위의 합산 너비에서 셀 좌우 여백을 뺀다.
                 cell_w = sum(ws[ci:ci + colspan]) - 1020
