@@ -15,6 +15,23 @@ Open an issue with the "Wrong result or format rule" form and include:
 
 Do not attach original agency documents; describe the format difference in numbers (font, size, spacing, margins) instead.
 
+## Code map (코드 지도)
+
+| Where | What |
+|---|---|
+| `korean_report_hwpx/server.py` | MCP tool registration and `build_document` (도구 등록, 문서 만들기) |
+| `korean_report_hwpx/doctype.py` | document type names, particles, dates (문서 종류 이름·조사·날짜) |
+| `korean_report_hwpx/guide.py` | writing rules, schemas, examples returned by `get_writing_guide` (작성 규칙 글) |
+| `korean_report_hwpx/structure_check.py` | structure checks and normalization behind `check_structure` (구조 점검) |
+| `korean_report_hwpx/press_draft.py` | `draft_press_structure` (보도자료 초안) |
+| `korean_report_hwpx/markdown_export.py` | `.md` export (마크다운 내보내기) |
+| `korean_report_hwpx/engine/compose.py`, `report.py`, `official.py`, `plans.py`, `minutes.py`, `annex4.py` | HWPX composers per document type (문서 종류별 조립) |
+| `korean_report_hwpx/engine/edit.py`, `form.py`, `slots.py` | reading and editing a received HWPX (받은 파일 읽기·고치기·채우기) |
+| `korean_report_hwpx/engine/pages.py`, `fit.py` | page count estimate and line fitting (분량 예측, 줄 맞춤) |
+| `korean_report_hwpx/rules/`, `rules_report/`, `rules_official/`, `rules_letters/`, `templates/` | measured format values per agency (기관별 서식 값). Agency differences live here, not in code. |
+
+Names that moved out of `server.py` are still importable from it.
+
 ## Running tests (테스트 실행)
 
 The same commands CI runs (`.github/workflows/test.yml`, Python 3.10–3.12):

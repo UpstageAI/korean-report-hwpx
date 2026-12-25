@@ -131,10 +131,15 @@ def _normalize(structure, t):
 def _press_release_checks(s, ministry):
     """보도자료 작성 점검 E1~E18. warnings 목록에 [작성] 접두어로 추가."""
     CK = PRESS_GUIDE["check"]
-    w = []
     body = s.get("body") or []
     # 본문 문장 블록: type이 p·l1·l2·l3인 블록 (순서 유지)
     text_blocks = [(i, b) for i, b in enumerate(body) if b.get("type") in _TEXT_TYPES_PRESS]
+    return _press_lead_checks(s, ministry, CK, text_blocks) + _press_title_checks(s, CK) + _press_wording_checks(s, CK, text_blocks)
+
+
+def _press_lead_checks(s, ministry, CK, text_blocks):
+    """E1~E6: 리드(누가·언제·완결·길이·인용)와 인용 문단의 위치."""
+    w = []
     # 리드: 본문 문장 블록 중 type이 p 또는 l1인 첫 블록의 text
     lead_block = None
     for i, b in text_blocks:
@@ -197,7 +202,12 @@ def _press_release_checks(s, ministry):
             after_count = sum(1 for i, _ in text_blocks if i > last_qi)
             if after_count >= 3:
                 w.append("[작성] 인용 문단은 본문 끝(마지막~끝에서 셋째 문단)에 둔다 (말뭉치: 끝 세 문단 안 88%)")
+    return w
 
+
+def _press_title_checks(s, CK):
+    """E7~E9: 제목의 과장 낱말·마침표, 부제 수."""
+    w = []
     # E7: 제목 과장
     title = s.get("title", "")
     if title:
@@ -213,7 +223,14 @@ def _press_release_checks(s, ministry):
     subtitles = s.get("subtitles") or []
     if len(subtitles) > CK["subtitle_max_count"]:
         w.append(f"[작성] 부제는 1개가 가장 좋고 2개를 넘기지 않는다 (G20 36)")
+    return w
 
+
+def _press_wording_checks(s, CK, text_blocks):
+    """E10~E18: 숫자 단위, 외국 문자·약어, 쉬운 말, 권위적 표현, 종결 어미, 긴 문장."""
+    w = []
+    title = s.get("title", "")
+    subtitles = s.get("subtitles") or []
     # E10: 숫자 단위 — _check_number_units에서 문서 최대 3개, 블록마다 1개 처리
     unit_warnings = _check_number_units(s, CK)
     w.extend(unit_warnings)
@@ -328,7 +345,6 @@ def _press_release_checks(s, ministry):
                 long_sent_hits.append(sent)
     for sent in long_sent_hits:
         w.append(f"[작성] 문장이 깁니다({len(sent)}자) — 3줄(약 150자) 안쪽으로 끊는다 (G20 56)")
-
     return w
 
 
