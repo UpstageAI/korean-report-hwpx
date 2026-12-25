@@ -112,6 +112,11 @@ def out_dir():
     d.mkdir(parents=True, exist_ok=True); return d
 
 
+def _press_example(ministry):
+    """그 기관의 보도자료 구조 예시. 기관 예시가 없으면 첫 예시."""
+    return next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
+
+
 @_tool()
 @letter_forms.snapshot
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard", include_examples: bool = False) -> dict:
@@ -136,8 +141,7 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
         out[f"example_{kind}"] = deepcopy(PL.EXAMPLES[kind])
     elif t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
     if t in ("press_release", "auto"):
-        ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])
-        out["example_press_release"] = ex["structure"]
+        out["example_press_release"] = _press_example(ministry)
         if include_examples and t == "press_release":
             out["examples_press_release"] = PRESS_GUIDE["examples"]
         out["press_writing"] = {"steps": PRESS_GUIDE["steps"], "facts_template": PRESS_GUIDE["facts_template"],
@@ -173,7 +177,7 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     """원고를 보고서·보도자료·기안문·민원 회신문 구조로 정리할 때의 작성 규칙과 구조 예시."""
     t = _norm_type(doc_type)
     if t == "press_release":
-        ex = next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
+        ex = _press_example(ministry)
     elif t == "official":
         ex = OFFICIAL_EXAMPLE
     elif t == "minutes":
@@ -322,6 +326,23 @@ def draft_press_structure(facts: dict | str, ministry: str = "") -> dict:
     return press_draft.draft(facts, ministry)
 
 
+def _official_draft_warnings(s):
+    """기안문을 만들 때만 붙이는 알림: 금액 한글 병기, 다른 의견 표시, 내부결재의 발신 명의."""
+    w = []
+    # 금액 한글 병기 경고 (제2조②) — 판정은 official._check_amount_needed 한 곳
+    for b in s.get("body") or []:
+        txt = b.get("text", "")
+        if O._check_amount_needed(txt):
+            w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
+    marked = [r for r in (s.get("approval") or {}).get("reviewers") or [] if r.get("opinion")] + \
+             [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion") and c.get("title")]
+    if s.get("opinions") and not marked:
+        w.append("다른 의견을 적었으면 그 검토자·협조자에 opinion: true로 \"(의견 있음)\"을 표시(시행규칙 제6조③)")
+    if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
+        w.append("내부결재문서는 발신 명의를 표시하지 않음(영 제13조③) — 발신하지 않는 문서면 sender를 비우세요")
+    return w
+
+
 def _normalize_official_dates(doc):
     """기안문 날짜 정규화: doc_no의 issue_date/receive_date 및 body 텍스트 내 YYYY-MM-DD·YYYY.MM.DD → YYYY. MM. DD."""
     import re as _re
@@ -345,38 +366,27 @@ def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placehold
            composed=None):
     if doc_type == A4.DOC_TYPE:
         A4.Annex4Composer(ministry).build(doc, dst)
-    elif doc_type == "report":
-        if composed is not None:   # build_document가 분량 예측에 쓴 조립 결과 — 다시 조립하지 않고 저장만
-            composed.save(dst)
-        elif polish:
-            from .engine import polish as PL
-            PL.polish(ministry, doc, dst, log=lambda m: None, build=RP.compose, logo_path=logo_path or None, style=style, report_kind=report_kind)
-        else:
-            RP.compose(ministry, doc, dst, logo_path=logo_path or None, style=style, report_kind=report_kind)
+        return dst
+    if doc_type == "report" and composed is not None:   # build_document가 분량 예측에 쓴 조립 결과 — 다시 조립하지 않고 저장만
+        composed.save(dst)
+        return dst
+    # 문서 종류마다 그리는 함수와 넘길 값만 다르다. 날짜 정규화는 build_document에서 이미 끝냈다.
+    options = dict(logo_path=logo_path or None)
+    if doc_type == "report":
+        compose, options = RP.compose, dict(options, style=style, report_kind=report_kind)
     elif doc_type == "minutes":
-        if polish:
-            from .engine import polish as PL
-            PL.polish(ministry, doc, dst, log=lambda m: None, build=M.compose, logo_path=logo_path or None, style=style)
-        else:
-            M.compose(ministry, doc, dst, logo_path=logo_path or None, style=style)
+        compose, options = M.compose, dict(options, style=style)
+    elif doc_type == "official":
+        compose = O.compose
     elif _is_letter(doc_type):
-        if doc_type == "official":
-            compose_letter = O.compose
-        else:
-            compose_letter = functools.partial(O.compose_civil_reply, label=_label(doc_type))
-        # 날짜 정규화는 build_document에서 이미 완료 (s_for_md용)
-        if polish:
-            from .engine import polish as PL
-            PL.polish(ministry, doc, dst, log=lambda m: None, build=compose_letter, logo_path=logo_path or None)
-        else:
-            compose_letter(ministry, doc, dst, logo_path=logo_path or None)
+        compose = functools.partial(O.compose_civil_reply, label=_label(doc_type))
     else:
-        kw = dict(logo_path=logo_path or None, slogan_path=slogan_path or None, placeholder_contact=placeholder_contact)
-        if polish:
-            from .engine import polish as PL
-            PL.polish(ministry, doc, dst, log=lambda m: None, **kw)
-        else:
-            C.compose(ministry, doc, dst, **kw)
+        compose, options = C.compose, dict(options, slogan_path=slogan_path or None, placeholder_contact=placeholder_contact)
+    if polish:
+        from .engine import polish as polisher
+        polisher.polish(ministry, doc, dst, log=lambda m: None, build=compose, **options)
+    else:
+        compose(ministry, doc, dst, **options)
     return dst
 
 
@@ -476,17 +486,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     if _is_letter(t):
         s = _normalize_official_dates(s)
     if t == "official":
-        # 금액 한글 병기 경고 (제2조②) — 판정은 official._check_amount_needed 한 곳
-        for b in s.get("body") or []:
-            txt = b.get("text", "")
-            if O._check_amount_needed(txt):
-                w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
-        marked = [r for r in (s.get("approval") or {}).get("reviewers") or [] if r.get("opinion")] + \
-                 [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion") and c.get("title")]
-        if s.get("opinions") and not marked:
-            w.append("다른 의견을 적었으면 그 검토자·협조자에 opinion: true로 \"(의견 있음)\"을 표시(시행규칙 제6조③)")
-        if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
-            w.append("내부결재문서는 발신 명의를 표시하지 않음(영 제13조③) — 발신하지 않는 문서면 sender를 비우세요")
+        w.extend(_official_draft_warnings(s))
     # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
     if t == "press_release":
         s["kind"] = s.get("kind") or "보도자료"
