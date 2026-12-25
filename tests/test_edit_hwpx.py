@@ -67,7 +67,7 @@ def test_edit_keeps_partial_bold_and_everything_else(source):
     with ZipFile(source) as a, ZipFile(r["path"]) as b:
         assert a.namelist() == b.namelist()
         for name in a.namelist():
-            if name not in (SECTION, E.PREVIEW):
+            if name not in (SECTION, E.PREVIEW, E.THUMBNAIL):
                 assert a.read(name) == b.read(name)
 
 
@@ -121,6 +121,47 @@ def test_old_values_left_elsewhere_are_reported(source):
     assert [_find(first, "작성 시간은 41분")["id"]] == left[0]["ids"]
 
 
+def test_find_order_does_not_matter_and_each_paragraph_is_reported_once(source):
+    target = _find(source, "2026년 3개")
+    finds = [{"find": "2026년", "replace": "2027년"}, {"find": "2027년", "replace": "2028년"}]
+    for edits in ([*finds, {"id": target["id"], "text": "2026년 그대로"}], [{"id": target["id"], "text": "2026년 그대로"}, *finds]):
+        r = server.edit_hwpx(source, edits)
+        assert len({c["id"] for c in r["changes"]}) == len(r["changes"])
+        assert any(c["before"] == "2026년 가상 계획" and c["after"] == "2028년 가상 계획" for c in r["changes"])
+        assert _find(r["path"], "그대로")["text"] == "2026년 그대로"
+
+
+def test_growing_replacements_are_refused_quickly(source):
+    for edits in ([{"find": "가", "replace": "가" * 20_000}], [{"find": "가", "replace": "가가"}] * 60):
+        with pytest.raises(ValueError, match="자"):
+            server.edit_hwpx(source, edits)
+
+
+def test_repeated_words_and_long_numbers_stay_fast(source):
+    import time
+    start = time.monotonic()
+    old, new = "가 나 " * 3000, "가 다 " * 3000
+    text = old
+    for i1, i2, added in reversed(E._changes(old, new)):
+        text = text[:i1] + added + text[i2:]
+    assert text == new
+    assert E.VALUE.findall("1" * 20_000) == [] and E.VALUE.findall("총 1,200천원, 2027. 1. 8.까지 60 명") == ["1,200천원", "2027. 1. 8.", "60 명"]
+    assert time.monotonic() - start < 5
+
+
+def test_preview_picture_is_blanked(source, tmp_path):
+    with ZipFile(source) as z:
+        entries = {n: z.read(n) for n in z.namelist()}
+    entries[E.THUMBNAIL] = b"old picture"
+    copy = tmp_path / "그림있음.hwpx"
+    with ZipFile(copy, "w") as z:
+        for name, data in entries.items():
+            z.writestr(name, data)
+    r = server.edit_hwpx(str(copy), [{"find": "2026년", "replace": "2027년"}])
+    with ZipFile(r["path"]) as z:
+        assert z.read(E.THUMBNAIL) == E.BLANK_PNG
+
+
 def test_nothing_changed_saves_nothing(source):
     target = _find(source, "3개 부서")
     assert server.edit_hwpx(source, [{"id": target["id"], "text": target["text"]}]) == {"path": None, "changes": [], "changed": 0}
@@ -129,7 +170,7 @@ def test_nothing_changed_saves_nothing(source):
 @pytest.mark.parametrize("edits", [
     [], [{}], ["글"], [{"id": "s0.p999", "text": "가"}], [{"id": "s0.p3", "text": "가", "delete": True}], [{"id": "s0.p3", "글": "가"}],
     [{"find": "", "replace": "가"}], [{"find": "가"}], [{"after": "s0.p1", "texts": ["가"]}], [{"id": "s0.p1", "delete": True}],
-    [{"id": "s0.p3", "text": "\x00"}], [{"after": "s0.p3", "texts": ["가\n나"]}], [{"id": "s0.p3", "find": "가", "text": "나"}],
+    [{"id": "s0.p3", "text": "\x00"}], [{"id": "s0.p3", "text": "가\r나"}], [{"after": "s0.p3", "texts": ["가\n나"]}], [{"id": "s0.p3", "find": "가", "text": "나"}],
 ])
 def test_bad_edits_are_refused(source, edits):
     with pytest.raises(ValueError):

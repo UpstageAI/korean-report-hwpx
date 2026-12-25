@@ -2,20 +2,26 @@
 
 import os
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 from xml.dom import Node
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 from io import BytesIO
 
 from .form import PARAGRAPH_NS, TEXT_NODES, Form, _children, _elements, _source, destination_path
 from .xml import _INVALID_XML
 
 PREVIEW = "Preview/PrvText.txt"
+THUMBNAIL = "Preview/PrvImage.png"
+# 흰 점 하나짜리 PNG. 미리보기 그림에 고치기 전 글이 남지 않게 바꿔 넣는다(한글에서 저장하면 새로 그려진다).
+BLANK_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8ffff3f0005fe02fe0def46b80000000049454e44ae426082")
 PREVIEW_CHARS = 1000
 MAX_LIST = 400
 MAX_LIST_CHARS = 20_000
 MAX_EDITS = 200
 MAX_TEXT = 20_000
+MAX_CHANGED = 400_000   # 한 번에 새로 적는 글자 수
+MAX_COMPARE = 1_000_000  # 낱말 수의 곱이 이보다 크면 낱낱이 견주지 않고 한 덩어리로 바꾼다
 # <hp:t> 안에서 글자 구실을 하는 요소. 화면 글과 견주기 쉽게 보통 글자로 보여 준다.
 INLINE = {"nbSpace": " ", "fwSpace": " ", "tab": "\t", "lineBreak": "\n", "hyphen": "-"}
 REGIONS = {"header": "머리말", "footer": "꼬리말", "footNote": "각주", "endNote": "미주", "drawText": "글상자", "hiddenComment": "숨은 설명"}
@@ -37,15 +43,28 @@ def _changes(old, new):
     starts = [0]
     for token in a:
         starts.append(starts[-1] + len(token))
+    # 앞뒤로 같은 낱말은 견주기 전에 뗀다(긴 문단에서 한두 낱말만 바꿀 때 빠르게).
+    lead = 0
+    while lead < min(len(a), len(b)) and a[lead] == b[lead]:
+        lead += 1
+    trail = 0
+    while trail < min(len(a), len(b)) - lead and a[-1 - trail] == b[-1 - trail]:
+        trail += 1
+    left, right = a[lead:len(a) - trail], b[lead:len(b) - trail]
+    if len(left) * len(right) > MAX_COMPARE:
+        codes = [("replace", 0, len(left), 0, len(right))]
+    else:
+        codes = SequenceMatcher(lambda token: token[0] == " ", left, right).get_opcodes()
     out = []
-    for tag, i1, i2, j1, j2 in SequenceMatcher(lambda token: token[0] == " ", a, b, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, j2 in codes:
         if tag == "equal":
             continue
-        before, after, start = "".join(a[i1:i2]), "".join(b[j1:j2]), starts[i1]
+        before, after, start = "".join(left[i1:i2]), "".join(right[j1:j2]), starts[lead + i1]
         head = len(os.path.commonprefix((before, after)))
         before, after = before[head:], after[head:]
         tail = len(os.path.commonprefix((before[::-1], after[::-1])))
-        out.append((start + head, start + head + len(before) - tail, after[:len(after) - tail]))
+        if before or after:
+            out.append((start + head, start + head + len(before) - tail, after[:len(after) - tail]))
     return out
 
 
@@ -72,8 +91,8 @@ class Paragraph:
         """글이 아닌 것(표·그림·구역 설정·누름틀 등)이 든 문단인지."""
         return any(node.localName != "t" for run in _children(self.element, "run") for node in _elements(run))
 
-    def replace(self, text):
-        """바뀐 글자만 갈아 끼운다. 새 글자는 바로 앞 글자의 글자 모양을 따른다."""
+    def replace(self, text, changes=None):
+        """바뀐 글자만 갈아 끼운다. changes는 (시작, 끝, 새 글) 목록이고, 없으면 견주어 구한다."""
         old = self.text
         if text == old:
             return
@@ -89,8 +108,8 @@ class Paragraph:
             self.homes.append(run.appendChild(document.createElementNS(PARAGRAPH_NS, prefix + "t")))
         inserts = {}   # 이 글자 앞(번호)에 넣을 (새 글, 들어갈 <hp:t>)
         removed = set()
-        for i1, i2, added in _changes(old, text):
-            if "\n" in added or "\t" in added:
+        for i1, i2, added in _changes(old, text) if changes is None else changes:
+            if any(char in added for char in "\r\n\t"):
                 raise ValueError(f"{self.key}: 새 글에 줄바꿈·탭을 넣을 수 없음 — 문단을 나누려면 after로 새 문단을 넣으세요")
             removed.update(range(i1, i2))
             if not added:
@@ -98,8 +117,9 @@ class Paragraph:
             if i2 > i1:
                 # 바꾸는 글은 바뀌는 부분에서 가장 많이 쓰인 글자 모양을 따른다.
                 homes = [slot.home for slot in visible[i1:i2]]
-                home = max(self.homes, key=lambda item: sum(item is other for other in homes))
-                inserts[i1 + next(k for k, other in enumerate(homes) if other is home)] = (added, home)
+                often = Counter(map(id, homes)).most_common(1)[0][0]
+                first = next(k for k, home in enumerate(homes) if id(home) == often)
+                inserts[i1 + first] = (added, homes[first])
             else:
                 # 끼워 넣는 글은 바로 앞 글자(맨 앞이면 첫 글자)의 모양을 따른다.
                 near = visible[i1 - 1] if i1 else visible[0] if visible else None
@@ -119,11 +139,14 @@ class Paragraph:
             added, home = inserts[number]
             slots += [_Slot(char, None, home) for char in added]
         self.slots = slots
+        by_home = {id(home): [] for home in self.homes}
+        for slot in slots:
+            by_home[id(slot.home)].append(slot)
         for home in self.homes:
             for child in list(home.childNodes):
                 home.removeChild(child)
             buffer = ""
-            for slot in [slot for slot in slots if slot.home is home] + [None]:
+            for slot in by_home[id(home)] + [None]:
                 if slot is not None and slot.node is None:
                     buffer += slot.char
                     continue
@@ -204,10 +227,11 @@ class Document(Form):
         return paragraph
 
     def edit(self, edits):
-        """edits를 검사한 뒤 차례로 반영한다. ID는 모두 고치기 전 문서 기준."""
+        """edits를 반영한다. ID는 모두 고치기 전 문서 기준. find는 적은 순서와 관계없이 맨 뒤에, ID로 고치지 않은 원래 문단에만 쓴다."""
         if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
             raise ValueError(f"edits는 1~{MAX_EDITS}개 객체 배열이어야 함")
-        changes, touched, added = [], set(), {}
+        changes, touched, added, finds = [], set(), {}, []
+        written = 0
         changed_sections = set()
 
         def note(paragraph, before, after, action):
@@ -229,11 +253,7 @@ class Document(Form):
                 find, new = _line(edit["find"], index, "find"), _line(edit.get("replace"), index, "replace")
                 if not find:
                     raise ValueError(f"edits[{index}].find가 비어 있음")
-                for paragraph in self.order:
-                    before = paragraph.text
-                    if find in before and paragraph.key not in touched:
-                        paragraph.replace(before.replace(find, new))
-                        note(paragraph, before, paragraph.text, "바꿈")
+                finds.append((find, new))
                 continue
             paragraph = self._get(edit[kinds[0]])
             if paragraph.element.parentNode is None:
@@ -246,7 +266,8 @@ class Document(Form):
                     raise ValueError(f"{paragraph.key}: 표·그림이나 구역 설정이 든 문단은 본떠 새 문단을 만들 수 없음 — 모양이 같은 글 문단을 after로 지정하세요")
                 for text in texts:
                     last = added.get(paragraph.key, paragraph.element)
-                    clone = self._clone(paragraph, _line(text, index, "texts"))
+                    written = _budget(written, len(_line(text, index, "texts")))
+                    clone = self._clone(paragraph, text)
                     last.parentNode.insertBefore(clone, last.nextSibling)
                     added[paragraph.key] = clone
                     note(paragraph, "", text, "뒤에 넣음")
@@ -267,12 +288,32 @@ class Document(Form):
                 paragraph.element.parentNode.removeChild(paragraph.element)
                 continue
             text = edit.get("text")
-            if not isinstance(text, str) or len(text) > MAX_TEXT or _INVALID_XML.search(text):
-                raise ValueError(f"edits[{index}].text는 제어문자 없는 문자열이어야 함")
+            if not isinstance(text, str) or len(text) > max(MAX_TEXT, len(before)) or _INVALID_XML.search(text) or "\r" in text:
+                raise ValueError(f"edits[{index}].text는 제어문자 없는 {MAX_TEXT:,}자 이하 문자열이어야 함")
             if text == before:
                 continue
+            written = _budget(written, len(text))
             paragraph.replace(text)
             note(paragraph, before, paragraph.text, "바꿈")
+        for paragraph in self.order if finds else ():
+            if paragraph.key in touched:
+                continue
+            before = paragraph.text
+            for find, new in finds:
+                text = paragraph.text
+                count = text.count(find)
+                if not count or find == new:
+                    continue
+                if len(text) + count * (len(new) - len(find)) > max(MAX_TEXT, len(text)):
+                    raise ValueError(f"{paragraph.key}: 바꾼 문단이 {MAX_TEXT:,}자를 넘음")
+                written = _budget(written, count * len(new))
+                places, at = [], text.find(find)
+                while at >= 0:
+                    places.append((at, at + len(find), new))
+                    at = text.find(find, at + len(find))
+                paragraph.replace(text.replace(find, new), places)
+            if paragraph.text != before:
+                note(paragraph, before, paragraph.text, "바꿈")
         return changes, changed_sections
 
     def _clone(self, paragraph, text):
@@ -295,37 +336,43 @@ class Document(Form):
         return clone
 
     def preview(self):
-        """탐색기 미리보기 글을 고친 문서로 다시 만든다(지운 글이 미리보기에 남지 않게)."""
-        try:
-            with ZipFile(BytesIO(self.data)) as package:
-                if PREVIEW not in package.namelist():
-                    return {}
-        except BadZipFile:
-            return {}
+        """탐색기 미리보기 글과 그림을 바꾼다(지운 글이 미리보기에 남지 않게). 숨은 설명은 미리보기에 넣지 않는다."""
+        with ZipFile(BytesIO(self.data)) as package:
+            names = set(package.namelist())
         self._index()
-        text = "\r\n".join(p.text for p in self.order if p.text.strip())[:PREVIEW_CHARS]
-        return {PREVIEW: text.encode("utf-8")}
+        text = "\r\n".join(p.text for p in self.order if p.text.strip() and _region(p.element) != REGIONS["hiddenComment"])[:PREVIEW_CHARS]
+        return {name: data for name, data in ((PREVIEW, text.encode("utf-8")), (THUMBNAIL, BLANK_PNG)) if name in names}
 
 
-VALUE = re.compile(r"\d{4}\. ?\d{1,2}\. ?\d{1,2}\.|\d[\d,]*(?:\.\d+)? ?(?:백만원|천원|만원|억원|조원|원|명|건|회|개소|개|대|일|시간|분|%|㎡)")
+def _budget(written, more):
+    if written + more > MAX_CHANGED:
+        raise ValueError(f"한 번에 고칠 수 있는 글은 {MAX_CHANGED:,}자까지 — 나눠서 고치세요")
+    return written + more
+
+
+VALUE = re.compile(r"(?<![\d,.])(?:\d{4}\. ?\d{1,2}\. ?\d{1,2}\.|\d[\d,]{0,20}(?:\.\d{1,6})? ?(?:백만원|천원|만원|억원|조원|원|명|건|회|개소|개|대|일|시간|분|%|㎡))")
 
 
 def _leftovers(document, changes):
     """고친 문단에서 사라진 날짜·수량이 다른 문단에 그대로 남은 곳. 한 곳만 고쳐 앞뒤 숫자가 어긋나는 일을 알린다."""
-    squash = lambda text: text.replace(" ", "")
-    edited = {change["id"] for change in changes}
-    out = []
+    def values(text):
+        return {value.replace(" ", ""): value for value in reversed(VALUE.findall(text))}
+
+    edited = {change["id"] for change in changes if change["action"] != "뒤에 넣음"}
+    places = {}
+    for paragraph in document.order:
+        if paragraph.key not in edited:
+            for key in values(paragraph.text):
+                places.setdefault(key, []).append(paragraph.key)
+    out = {}
     for change in changes:
-        if change["action"] == "뒤에 넣음":
-            continue
-        kept = {squash(value) for value in VALUE.findall(change["after"])}
-        for value in dict.fromkeys(VALUE.findall(change["before"])):
-            if squash(value) in kept or any(item["value"] == value for item in out):
-                continue
-            places = [p.key for p in document.order if p.key not in edited and squash(value) in {squash(v) for v in VALUE.findall(p.text)}]
-            if places:
-                out.append({"value": value, "ids": places[:10]})
-    return out[:10]
+        kept = values(change["after"])
+        for key, value in values(change["before"]).items():
+            if key not in kept and key in places and key not in out:
+                out[key] = {"value": value, "ids": places[key][:10]}
+                if len(out) == 10:
+                    return list(out.values())
+    return list(out.values())
 
 
 def _line(value, index, name):
