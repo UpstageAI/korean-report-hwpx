@@ -291,7 +291,7 @@ class Form:
             result["path"] = str(destination)
         return result
 
-    def _save(self, destination, changed):
+    def _save(self, destination, changed, replaced=None):
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(dir=destination.parent) as directory:
@@ -300,8 +300,10 @@ class Form:
                     target.comment = source.comment
                     for entry in source.infolist():
                         name = entry.filename
-                        data = (self.sections[name].toxml(encoding="UTF-8")
-                                if name in changed else source.read(entry))
+                        if name in changed:
+                            data = self.sections[name].toxml(encoding="UTF-8")
+                        else:
+                            data = (replaced or {}).get(name) if name in (replaced or {}) else source.read(entry)
                         target.writestr(copy(entry), data)
                 temporary.chmod(0o600)
                 os.link(temporary, destination)
@@ -316,12 +318,12 @@ def read(file, root):
     return Form(data).read()
 
 
-def fill(file, values, out_path, root, default_dir):
-    path, data = _source(file, root)
+def destination_path(path, out_path, root, default_dir, prefix):
+    """새로 저장할 .hwpx 경로. 이미 있는 파일은 저장할 때 막는다."""
     if root is not None:
         if out_path.endswith(os.sep):
             raise ValueError("out_path는 기본 저장 폴더의 .hwpx 파일이어야 함")
-        destination = http_security.output_path(root, out_path, f"form-{uuid4().hex}.hwpx")
+        destination = http_security.output_path(root, out_path, f"{prefix}-{uuid4().hex}.hwpx")
     else:
         base = f"{path.stem}_{uuid4().hex}.hwpx"
         if out_path:
@@ -334,4 +336,9 @@ def fill(file, values, out_path, root, default_dir):
                 raise ValueError("out_path에는 새 .hwpx 파일 경로를 지정하세요")
         else:
             destination = default_dir() / base
-    return Form(data).fill(values, destination)
+    return destination
+
+
+def fill(file, values, out_path, root, default_dir):
+    path, data = _source(file, root)
+    return Form(data).fill(values, destination_path(path, out_path, root, default_dir, "form"))

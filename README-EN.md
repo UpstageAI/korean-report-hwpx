@@ -143,6 +143,8 @@ Save a file like the one below in that folder. `doc_type` is a unique ID that st
 | `list_ministries` | Supported agencies and support per document type (reports: agency/common rules; press releases: body style; official docs: common format) |
 | `get_rules` | Format rules per agency and document type (marks, fonts, sizes, indents, gaps, title box, table header; official docs: rules_official/_공통.json) |
 | `read_form` | Lists IDs, names, and current values for named table cells and blank or checkbox cells identified by a label on the left. Cells that are empty or hold only ○○○ are also returned in `remaining_fields` |
+| `read_hwpx` | Lists paragraphs of an existing HWPX with ID, text and place (table row/column and the label to the left, header, footnote). `query` filters; `include_empty=True` also lists blanks |
+| `edit_hwpx` | Changes only the given text and saves a new HWPX: replace, insert after, delete, find and replace. Character formats, tables and pictures stay as they are. Returns before/after for each change and places where the old dates or amounts remain |
 | `fill_form` | Fills single-line values or checkbox states by name or ID and saves a new HWPX. Reports missing fields and lists the IDs and names of cells with estimated text overflow in `warnings`. Cells still empty after filling are returned in `remaining_fields` |
 
 </details>
@@ -373,7 +375,7 @@ korean-report-hwpx --http          # http://127.0.0.1:8002/mcp
 - Authentication: put a token in the environment variable `KOREAN_REPORT_HWPX_HTTP_TOKEN` to turn on authentication (Bearer token). Binding beyond 127.0.0.1/localhost or using `--allow-host` requires the token.
 - To accept an external address (such as a tunnel address), allow it with `--allow-host <host>`.
 - Download links: give the publicly reachable address with `--public-url` or the environment variable `KOREAN_REPORT_HWPX_PUBLIC_URL`, and results include an expiring per-file `download_url`.
-- In remote mode, logos and images are read only from the folder in the environment variable `KOREAN_REPORT_HWPX_ASSET_DIR`. `read_form` and `fill_form` work only on .hwpx files in the output folder.
+- In remote mode, logos and images are read only from the folder in the environment variable `KOREAN_REPORT_HWPX_ASSET_DIR`. `read_form`, `fill_form`, `read_hwpx` and `edit_hwpx` work only on .hwpx files in the output folder.
 
 </details>
 
