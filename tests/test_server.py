@@ -26,7 +26,7 @@ def test_tools_and_prompt_registered():
     assert {
         "get_writing_guide", "check_structure", "build_document", "build_from_structure",
         "list_ministries", "get_rules", "draft_press_structure", "check_official_format",
-        "read_form", "fill_form",
+        "read_form", "fill_form", "read_hwpx", "edit_hwpx",
     } <= names
     assert not names & {"write_document", "make_press_release"}
     assert "writing_guide" in {p.name for p in asyncio.run(SV.mcp.list_prompts())}

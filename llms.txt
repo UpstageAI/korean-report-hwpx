@@ -21,6 +21,8 @@ Tool descriptions and document text are Korean. Your own AI structures the conte
 | Check the format of a saved HWPX file | `check_official_format` |
 | Find fillable table cells in an existing HWPX form | `read_form` |
 | Fill cells by name or ID and save a new HWPX file | `fill_form` |
+| List paragraphs of an existing HWPX | `read_hwpx` |
+| Change only given text in an existing HWPX and save a new file | `edit_hwpx` |
 
 Typical flow: `get_writing_guide` → write the structure JSON → `check_structure` (optional) → `build_document`. For a press release: `get_writing_guide(doc_type='press_release', ministry=…)` → `draft_press_structure` → refine sentences → `check_structure` → `build_document`.
 

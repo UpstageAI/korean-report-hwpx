@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent
 from .engine import annex4 as A4
 from .engine.blank import OUTLINE_LEVELS
 from .engine import compose as C
+from .engine import edit as E
 from .engine import form
 from .engine import minutes as M
 from .engine import plans as PL
@@ -1313,6 +1314,31 @@ def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> d
     """
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.fill(file, values, out_path, root, out_dir)
+
+
+@_tool()
+def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200) -> dict:
+    """받은 HWPX의 문단을 차례로 보여 준다: ID, 글, 표·머리말 등에 있으면 위치(where).
+    일부만 고치려면 여기서 ID를 확인하고 edit_hwpx를 부른다. 빈 서식의 빈칸은 include_empty=True로 본다(표 칸은 왼쪽 칸 이름도 표시).
+    query를 주면 그 말이 든 문단만. 길면 next_start를 start에 넣어 이어 읽는다.
+    HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다."""
+    root = out_dir().resolve() if http_security.current_http.get() is not None else None
+    return E.read(file, root, query, include_empty, start, limit)
+
+
+@_tool()
+def edit_hwpx(file: str, edits: list[dict], out_path: str = "") -> dict:
+    """받은 HWPX에서 지정한 글만 고쳐 새 파일로 저장한다. 글자 모양·표·그림과 고치지 않은 문단은 원본 그대로이고 원본 파일은 바꾸지 않는다.
+    edits는 다음 모양의 객체 배열이다. ID는 read_hwpx가 준 값(모두 고치기 전 문서 기준).
+    - {"id": "s0.p3", "text": "새 글"}: 그 문단의 글 전체를 새 글로. 달라진 글자만 갈아 끼우므로 굵게 등 부분 모양이 남는다. 비우려면 "".
+    - {"after": "s0.p3", "texts": ["새 문단", ...]}: 그 문단과 같은 모양의 문단을 바로 뒤에 넣는다.
+    - {"id": "s0.p3", "delete": true}: 그 문단을 지운다.
+    - {"find": "2026년", "replace": "2027년"}: 문서 전체에서 바꾼다(다른 고침을 마친 뒤, id로 고치거나 새로 넣은 문단은 빼고).
+    표의 한 줄짜리 빈칸은 read_form·fill_form이 더 간단하다. 사용자가 고치라고 한 곳만 고치고, changes(바꾼 곳의 전·후)를 사용자에게 보여 준다.
+    old_values_left는 고친 문단에서 없앤 날짜·수량이 다른 문단에 남은 곳이다. 함께 고칠지 사용자에게 묻는다.
+    out_path를 생략하면 기본 저장 폴더에 새 이름으로 저장한다. 이미 있는 파일에는 저장하지 않는다."""
+    root = out_dir().resolve() if http_security.current_http.get() is not None else None
+    return E.edit(file, edits, out_path, root, out_dir)
 
 
 def _default_file_name(name, doc_type, title):
