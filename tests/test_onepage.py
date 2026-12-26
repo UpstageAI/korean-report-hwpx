@@ -1,5 +1,6 @@
 """분량 예측과 1쪽 보고서 점검 — 정답은 한글 실측(fixtures_onepage/README.md). 작성 Mia(윤승미)"""
 import json, sys
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from korean_report_hwpx import server as SV  # noqa: E402
 
+pytestmark = pytest.mark.xdist_group("onepage")
 FX = Path(__file__).parent / "fixtures_onepage"
 
 
@@ -14,6 +16,7 @@ def load(name):
     return json.loads((FX / f"{name}.json").read_text("utf-8"))
 
 
+@cache
 def est(name, **kw):
     r = SV.check_structure(load(name), doc_type="report", **kw)
     assert isinstance(r.get("분량"), dict), r

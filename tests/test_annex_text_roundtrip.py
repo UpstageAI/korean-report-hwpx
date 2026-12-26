@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from korean_report_hwpx.engine.hwpx_doc import Hwpx
+from scripts.hwpx_inspect import Hwpx
 from korean_report_hwpx.server import build_document, fill_form, read_form
 
 

@@ -761,11 +761,10 @@ class Composer:
              "caption": "caption", "table": "table", "box": "table", "image": "image", "photos": "table"}
     LVMAP["h"] = "h"
 
-    def blocks(self, blocks, out, first_page_break=False, *, outline=False):
+    def blocks(self, blocks, out, *, outline=False):
         prev = None
         for b in blocks:
             t = b["type"]; lv = self.LVMAP.get(t, "p")
-            self._after_table = prev in ("table",) and lv in ("note", "ref")
             if prev is not None and t not in ("caption", "h", "appx_h"):
                 # 보도자료: 규칙 gaps에 따라 빈 줄 삽입(0.2.0 동작 복원). caption·h·appx_h 앞은 빈 줄 없음
                 # 보고서·기안문: 지금 동작 유지(g=None)

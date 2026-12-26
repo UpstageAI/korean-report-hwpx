@@ -6,7 +6,6 @@ from decimal import Decimal, InvalidOperation
 LABELS = {"plan": "계획서", "result": "결과보고서"}
 ALIASES = {"plan": "plan", "계획서": "plan", "추진계획": "plan", "추진계획서": "plan", "실시계획": "plan",
            "result": "result", "결과보고": "result", "결과보고서": "result"}
-BLOCKS = ("schedule", "budget", "settlement", "photos")
 UNITS = {"원": 1, "천원": 1_000, "만원": 10_000, "백만원": 1_000_000, "억원": 100_000_000}
 MARK = "■"
 MAX_PHOTOS = 20

@@ -1,5 +1,6 @@
 """여러 쪽 보고서 분량 예측 — 정답은 한글 실측(fixtures_pages/README.md). 작성 Mia(윤승미)"""
 import json, os, sys
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -11,17 +12,27 @@ FX = Path(__file__).parent / "fixtures_pages"
 MANIFEST = json.loads((FX / "manifest.json").read_text("utf-8"))
 
 
-def est(e):
-    d = json.loads((FX / e["file"]).read_text("utf-8"))
-    r = SV.check_structure(d, doc_type="report", style=e["style"], report_kind=e["report_kind"])
+def page_cases(entries):
+    return [pytest.param(e, id=e["file"], marks=pytest.mark.xdist_group(f"pages-{e['file']}")) for e in entries]
+
+
+@cache
+def estimate(file, style, report_kind):
+    d = json.loads((FX / file).read_text("utf-8"))
+    r = SV.check_structure(d, doc_type="report", style=style, report_kind=report_kind)
     assert isinstance(r.get("분량"), dict), r
     return r["분량"]
 
 
+@pytest.fixture
+def measured(e):
+    return estimate(e["file"], e["style"], e["report_kind"])
+
+
 # ── 1. 쪽수가 한글 실측과 같다 ──
-@pytest.mark.parametrize("e", MANIFEST, ids=[e["file"] for e in MANIFEST])
-def test_pages_match_hangul(e):
-    q = est(e)
+@pytest.mark.parametrize("e", page_cases(MANIFEST))
+def test_pages_match_hangul(e, measured):
+    q = measured
     assert q["전체_쪽수"] == e["전체_쪽수"], (e, q)
     if "본문_쪽수" in e:
         assert q["본문_쪽수"] == e["본문_쪽수"], (e, q)
@@ -31,9 +42,9 @@ def test_pages_match_hangul(e):
 FILL = [e for e in MANIFEST if "마지막쪽_채움" in e]
 
 
-@pytest.mark.parametrize("e", FILL, ids=[e["file"] for e in FILL])
-def test_fill_matches_hangul(e):
-    q = est(e)
+@pytest.mark.parametrize("e", page_cases(FILL))
+def test_fill_matches_hangul(e, measured):
+    q = measured
     assert abs(q["마지막쪽_채움"] - e["마지막쪽_채움"]) <= 0.02, (e, q)
 
 

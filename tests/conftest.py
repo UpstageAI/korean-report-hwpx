@@ -13,3 +13,14 @@ def local_file_roots(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path_factory.getbasetemp()))
         yield
+
+
+@pytest.fixture(scope="session")
+def report_builds(tmp_path_factory):
+    from korean_report_hwpx.engine import report
+    from sample_builds import sample_builds
+    from sample_report import SAMPLE_REPORT
+
+    with sample_builds(report.ministries() + [""], report.compose, SAMPLE_REPORT,
+                       tmp_path_factory.mktemp("reports")) as builds:
+        yield builds

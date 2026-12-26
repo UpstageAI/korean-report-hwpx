@@ -1,4 +1,4 @@
-from korean_report_hwpx.engine.hwpx_doc import Hwpx
+from scripts.hwpx_inspect import Hwpx
 
 
 def run(content, style=0):

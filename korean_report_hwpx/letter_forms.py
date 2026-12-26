@@ -1,14 +1,15 @@
 """JSON 공문형 서식 로딩과 요청 단위 서식 고정."""
 import json
 import logging
-import os
 import re
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 from pathlib import Path
 
+from . import settings
+
 BUILTIN_DIR = Path(__file__).resolve().parent / "rules_letters"
-LETTERS_DIR_ENV = "KOREAN_REPORT_HWPX_LETTERS_DIR"
+LETTERS_DIR_ENV = settings.ENV_NAMES["letters_dir"][0]
 _RESERVED = {"auto", "report", "press_release", "official", "press", "minutes", "annex4"}
 _LOG = logging.getLogger(__name__)
 _current = ContextVar("letter_forms", default=None)
@@ -23,7 +24,7 @@ def _nonempty_text(value):
 
 
 @lru_cache(maxsize=256)
-def _read(path, mtime_ns, size, inode):
+def _read(path, _revision):
     # 파일 수정과 원자적 교체가 모두 캐시 키를 바꾼다.
     form = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(form, dict):
@@ -53,7 +54,7 @@ def _read(path, mtime_ns, size, inode):
 
 def _load():
     forms = {}
-    external = os.environ.get(LETTERS_DIR_ENV)
+    external = settings.get("letters_dir")
     folders = [BUILTIN_DIR]
     if external:
         folders.append(Path(external).expanduser().absolute())
@@ -63,7 +64,7 @@ def _load():
                 if not path.is_file():
                     continue
                 stat = path.stat()
-                form = _read(path, stat.st_mtime_ns, stat.st_size, stat.st_ino)
+                form = _read(path, (stat.st_mtime_ns, stat.st_size, stat.st_ino))
             except (OSError, ValueError) as error:
                 _LOG.warning("공문형 서식 %s을 읽을 수 없습니다: %s", path, error)
                 continue

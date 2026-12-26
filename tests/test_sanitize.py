@@ -14,6 +14,7 @@ import pytest
 from korean_report_hwpx.engine import compose as C
 from korean_report_hwpx.engine.hwpx_doc import Hwpx, balanced
 from dummy import DUMMY
+from sample_builds import agency_cases, sample_builds
 
 ORGS = C.ministries()
 PHONE = re.compile(r"\(?0\d{1,2}\)?[-.\s)]\s*\d{3,4}[-.\s]\d{4}")
@@ -39,38 +40,36 @@ def _allowed_texts(doc):
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    d = tmp_path_factory.mktemp("out"); res = {}
-    for org in ORGS:
-        dst = d / f"{org}.hwpx"; c = C.compose(org, DUMMY, dst)
-        z = zipfile.ZipFile(dst)
-        res[org] = (c, z, z.read("Contents/section0.xml").decode(), z.read("Contents/header.xml").decode(), z.read("Preview/PrvText.txt").decode())
-    return res
+    with sample_builds(ORGS, C.compose, DUMMY, tmp_path_factory.mktemp("press")) as builds:
+        yield builds
 
 
-def test_all_orgs_build(built):
+@pytest.mark.parametrize("org", agency_cases(ORGS))
+def test_all_orgs_build(built, org):
+    built[org]()
     assert len(ORGS) == 52 and set(built) == set(ORGS)
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_no_phone(built, org):
-    _, _, sec, _, prv = built[org]
+    _, _, sec, _, prv = built[org]()
     for src in (Hwpx.text(sec, True), prv):
         bad = [m.group(0) for m in PHONE.finditer(src) if re.sub(r"[()\s]", "", m.group(0)) not in ALLOWED_PHONES]
         assert not bad, bad
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_no_real_name(built, org):
-    _, _, sec, _, prv = built[org]
+    _, _, sec, _, prv = built[org]()
     texts = [Hwpx.text(m.group(0)) for m in re.finditer(r"<hp:t>.*?</hp:t>", sec, re.S)] + prv.splitlines()
     for t in texts:
         for m in NAME_TITLE.finditer(t):
             assert "○" in m.group(1), (org, t)
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_no_foreign_text(built, org):
-    _, _, sec, _, prv = built[org]
+    _, _, sec, _, prv = built[org]()
     allowed = _allowed_texts(DUMMY)
     for raw in re.findall(r"<hp:t>(.*?)</hp:t>", sec, re.S) + prv.splitlines():
         t = Hwpx.text(f"<hp:t>{raw}</hp:t>").strip()
@@ -80,9 +79,9 @@ def test_no_foreign_text(built, org):
         raise AssertionError(f"{org}: 예시에 없는 글 '{t}'")
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_no_images(built, org):
-    _, z, sec, head, _ = built[org]
+    _, z, sec, head, _ = built[org]()
     assert not [n for n in z.namelist() if n.startswith("BinData/")]
     assert "binaryItemIDRef" not in sec and "binaryItemIDRef" not in head
 
@@ -119,9 +118,9 @@ def _char(fonts, chars, cid):
     return fonts[re.search(r'<hh:fontRef hangul="(\d+)"', s).group(1)], int(re.search(r'height="(\d+)"', s).group(1))
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_format_matches_rules(built, org):
-    c, _, sec, head, _ = built[org]
+    c, _, sec, head, _ = built[org]()
     fonts, chars, paras = _header_maps(head)
     tops = [p for *_, p in balanced(sec, "p")]
     pos = {re.search(r'<hp:p id="(\d+)"', p).group(1): i for i, p in enumerate(tops)}
@@ -155,14 +154,14 @@ def test_format_matches_rules(built, org):
         if "lead" in rv and lv not in ("l2", "l3"): assert L_["lead"] == rv["lead"]
 
 
-@pytest.mark.parametrize("org", ORGS)
+@pytest.mark.parametrize("org", agency_cases(ORGS))
 def test_gaps_match_rules(built, org):
     """보도자료 항목 사이 간격은 기관 실측값대로(SPEC_press_spacing.md, 0.4.0에서 0.2.0 동작으로 되돌림):
     - 빈 줄: Composer.gap_pt(앞, 뒤)가 None이면 없음, 값이 있으면 그 크기의 빈 문단 1개
     - 문단 위 간격: rules/_문단위간격.json 기관값 → 없으면 전체값
     (보고서·기안문의 빈 줄 없음·고정 문단 위 간격은 test_report·test_internal_spacing이 지킨다)"""
     sp = json.loads((Path(C.__file__).resolve().parent.parent / "rules" / "_문단위간격.json").read_text("utf-8"))
-    c, _, sec, head, _ = built[org]
+    c, _, sec, head, _ = built[org]()
     fonts, chars, _ = _header_maps(head)
     tops = [p for *_, p in balanced(sec, "p")]
     ids = [(re.search(r'<hp:p id="(\d+)"', p).group(1)) for p in tops]

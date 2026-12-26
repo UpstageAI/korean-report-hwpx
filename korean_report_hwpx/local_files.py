@@ -3,15 +3,12 @@
 import os
 from pathlib import Path
 
+from . import settings
 from .http_security import IMAGE_SIGNATURES, _open_regular
 
 
 def output_root():
-    return Path(
-        os.environ.get("KOREAN_REPORT_HWPX_OUT_DIR")
-        or os.environ.get("KOREAN_GOV_DOCS_OUT_DIR")
-        or Path.home() / "korean-report-hwpx"
-    ).expanduser()
+    return Path(settings.get("out_dir") or Path.home() / "korean-report-hwpx").expanduser()
 
 
 def _inside(path, root):
