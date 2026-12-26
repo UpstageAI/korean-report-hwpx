@@ -6,7 +6,7 @@
 - 보고서(개조식): rules_report/(참고·붙임 구간 1,326건, 기관 42곳 + 공통) — refs/보고서_서식_규칙.md
 - 보도자료: rules/·templates/(52개 기관) — refs/보도자료_서식_규칙.md
 원본 문서·기관 로고는 포함하지 않는다.
-도구(12개):
+등록 도구:
   get_writing_guide     — 문서 종류 판단 기준·작성 규칙·구조 JSON 스키마와 예시 (MCP prompt로도 제공)
   draft_press_structure — 사실 메모 → 보도자료 구조 초안
   check_structure       — 구조 JSON 생성 전 점검(고칠 점 목록)
@@ -22,17 +22,14 @@
 """
 from copy import deepcopy
 import json
-import os
 import re
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__, format_check, http_security, letter_forms, local_files, press_draft
-from .structure_limits import MAX_BYTES, validate_structure
+from . import __version__, format_check, http_security, letter_forms, local_files, press_draft, settings
 
 from .engine import annex4 as A4
-from .engine.blank import OUTLINE_LEVELS
 from .engine import compose as C
 from .engine import edit as E
 from .engine import form
@@ -198,15 +195,15 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     return guide_text(doc_type, ministry or None) + "\n\n[구조 예시]\n" + json.dumps(ex, ensure_ascii=False, indent=1)
 
 
-def _read_request(structure, doc_type, style, report_kind):
+def _read_request(structure: dict | str, doc_type: str, style: str, report_kind: str) -> tuple[dict, str]:
     """도구가 받은 구조(JSON 문자열도 됨)와 문서 종류를 읽고, style·report_kind 값을 확인한다. (구조, 문서 종류)"""
-    structure = _as_structure(structure)
-    doc_type = _infer_doc_type(structure, doc_type)
+    parsed = _as_structure(structure)
+    doc_type = _infer_doc_type(parsed, doc_type)
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
-    return structure, doc_type
+    return parsed, doc_type
 
 
 @_tool()
@@ -616,7 +613,7 @@ def main():
     p.add_argument("--http", action="store_true"); p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int)
     p.add_argument("--allow-host", action="append", default=[], help="외부 접속 허용 호스트(터널 주소 등), '*'는 검사 끔")
-    p.add_argument("--public-url", default=os.environ.get("KOREAN_REPORT_HWPX_PUBLIC_URL", ""),
+    p.add_argument("--public-url", default=settings.get("public_url") or "",
                    help="외부에서 이 서버에 닿는 주소(예: https://xxx.trycloudflare.com). 주면 결과에 download_url을 넣는다")
     a = p.parse_args()
     if a.http:
@@ -626,12 +623,12 @@ def main():
         import uvicorn
 
         try:
-            port = a.port if a.port is not None else int(os.environ.get("PORT") or 8002)
+            port = a.port if a.port is not None else int(settings.get("port") or 8002)
             if not 0 <= port <= 65535:
                 raise ValueError
         except ValueError:
             p.error("PORT 또는 --port는 0~65535 사이 정수여야 함")
-        token = (os.environ.get("KOREAN_REPORT_HWPX_HTTP_TOKEN") or "").strip()
+        token = (settings.get("http_token") or "").strip()
         try:
             app = _http_app(a.host, a.allow_host, token, a.public_url)
         except ValueError as exc:

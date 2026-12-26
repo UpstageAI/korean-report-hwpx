@@ -5,7 +5,7 @@
 import re, unicodedata
 from .xml import PT
 
-# 글자 종류별 폭(em). 보정값은 calibrate()로 갱신
+# 글자 종류별 폭(em). 보정에는 scripts/fit_calibration.py를 사용
 W = {"hangul": 1.0, "space": 0.5, "digit": 0.5, "latin": 0.5, "upper": 0.62, "narrow": 0.3, "punct": 0.5, "wide": 1.0}
 NARROW = set(".,:;'\"`!|()[]{}‘’“”")
 MIDDOT = set("·‧ㆍ")
@@ -71,19 +71,3 @@ def wrap(text, pt, spacing, first_w, rest_w, ratio=100, w=W, keep_word=True):
         cur = wd[start:]
     if cur: lines.append(cur)
     return lines
-
-
-def calibrate(samples, grid=None):
-    """samples: [(text, pt, spacing, ratio, first_w, rest_w, 실제 줄 시작 위치 목록)] → 맞춘 비율 W와 일치율."""
-    import itertools
-    grid = grid or {"space": [0.25, 0.3, 0.33, 0.4, 0.5], "digit": [0.5, 0.55, 0.6], "narrow": [0.25, 0.3, 0.35, 0.5]}
-    best = (-1, None)
-    for vals in itertools.product(*grid.values()):
-        w = dict(W); w.update(dict(zip(grid, vals))); ok = 0
-        for text, pt, sp, ra, fw, rw, starts, kw, *_ in samples:
-            ls = wrap(text, pt, sp, fw, rw, ra, w, kw)
-            pos, acc = [], 0
-            for l in ls: pos.append(acc); acc += len(l)
-            ok += pos == starts
-        if ok > best[0]: best = (ok, w)
-    return best[1], best[0] / max(1, len(samples))

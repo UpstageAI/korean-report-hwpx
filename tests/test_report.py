@@ -1,11 +1,13 @@
 """보고서 모드: 가상 원고(sample_report)로 보고서 규칙 기관 42곳 + 공통 생성 → 열림·정화(실명·전화·원본 문장·그림 0건)·서식 수치=규칙값."""
 import re, zipfile
+from functools import cache
 
 import pytest
 
 from korean_report_hwpx.engine import compose as C
 from korean_report_hwpx.engine import report as R
 from korean_report_hwpx.engine.hwpx_doc import Hwpx, balanced
+from sample_builds import agency_cases
 from sample_report import SAMPLE_REPORT as S
 from test_sanitize import PHONE, ALLOWED_PHONES, NAME_TITLE
 
@@ -26,23 +28,13 @@ def _allowed(doc):
     return out
 
 
-@pytest.fixture(scope="module")
-def built(tmp_path_factory):
-    d = tmp_path_factory.mktemp("rep"); res = {}
-    for org in ORGS:
-        dst = d / f"{org or '공통'}.hwpx"; c = R.compose(org, S, dst)
-        z = zipfile.ZipFile(dst)
-        res[org] = (c, z, z.read("Contents/section0.xml").decode(), z.read("Contents/header.xml").decode(), z.read("Preview/PrvText.txt").decode())
-    return res
+def test_counts(report_builds):
+    assert len(R.ministries()) == 42 and len(report_builds) == 43
 
 
-def test_counts(built):
-    assert len(R.ministries()) == 42 and len(built) == 43
-
-
-@pytest.mark.parametrize("org", ORGS)
-def test_clean(built, org):
-    c, z, sec, head, prv = built[org]
+@pytest.mark.parametrize("org", agency_cases(ORGS))
+def test_clean(report_builds, org):
+    c, z, sec, head, prv = report_builds[org]()
     assert not [n for n in z.namelist() if n.startswith("BinData/")] and "binaryItemIDRef" not in sec
     text = Hwpx.text(sec, True)
     bad = [m.group(0) for src in (text, prv) for m in PHONE.finditer(src) if re.sub(r"[()\s]", "", m.group(0)) not in ALLOWED_PHONES]
@@ -60,9 +52,9 @@ def test_clean(built, org):
     assert "붙임 1" in text and 'pageBreak="1"' in sec
 
 
-@pytest.mark.parametrize("org", ORGS)
-def test_format_matches_report_rules(built, org):
-    c, _, sec, head, _ = built[org]
+@pytest.mark.parametrize("org", agency_cases(ORGS))
+def test_format_matches_report_rules(report_builds, org):
+    c, _, sec, head, _ = report_builds[org]()
     fonts = dict(re.findall(r'<hh:font id="(\d+)" face="([^"]+)"', re.search(r'<hh:fontface lang="HANGUL".*?</hh:fontface>', head, re.S).group(0)))
     chars = {m.group(1): m.group(0) for m in re.finditer(r'<hh:charPr id="(\d+)".*?</hh:charPr>', head, re.S)}
     tops = [p for *_, p in balanced(sec, "p")]
@@ -243,6 +235,24 @@ def _count_empty_paras_after_first_3(sec_xml_with_tables, sec_xml_no_tables):
     return empty_count
 
 
+@pytest.fixture(scope="module")
+def style_parts(report_builds, tmp_path_factory):
+    directory = tmp_path_factory.mktemp("report_styles")
+
+    @cache
+    def parts(style, report_kind="standard"):
+        if style == report_kind == "standard":
+            sample = report_builds[""]()
+            return sample.section, sample.header
+        dst = directory / f"{style}_{report_kind}.hwpx"
+        R.compose("", S, dst, style=style, report_kind=report_kind)
+        with zipfile.ZipFile(dst) as archive:
+            return archive.read("Contents/section0.xml").decode(), archive.read("Contents/header.xml").decode()
+
+    return parts
+
+
+@pytest.mark.xdist_group("agency-")
 class TestReportEmptyParagraphRegression15:
     """15차 회귀 테스트: SAMPLE_REPORT를 세 서식으로 생성 →
     - 표 뒤 5pt 빈 문단 외 빈 문단 0개
@@ -278,71 +288,35 @@ class TestReportEmptyParagraphRegression15:
                 gap_count += 1
         return gap_count
 
-    def _check_all_styles(self, tmp_path):
-        """세 서식(standard, simplified, internal) 모두 검증."""
-        from sample_report import SAMPLE_REPORT
-        results = {}
-        for style in ("standard", "simplified"):
-            for report_kind in ("standard", "internal"):
-                if style == "standard" and report_kind == "internal":
-                    continue
-                dst = tmp_path / f"sample_{style}_{report_kind}.hwpx"
-                kwargs = {"style": style}
-                if report_kind != "standard":
-                    kwargs["report_kind"] = report_kind
-                R.compose("", SAMPLE_REPORT, dst, **kwargs)
-                sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-                head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
-                sec_no_tbl = _remove_tables(sec)
-                empty_count = _count_empty_paras_after_first_3(sec, sec_no_tbl)
-                gap_count = self._count_gap_paras(sec, head)
-                key = f"{style}_{report_kind}"
-                results[key] = (empty_count, gap_count)
-                print(f"  [{key}] 빈 문단(갭 제외): {empty_count}개, 표 뒤 5pt 갭: {gap_count}개")
-        return results
-
-    def test_standard_no_unexpected_empty_paras(self, tmp_path):
+    def test_standard_no_unexpected_empty_paras(self, style_parts):
         """표준 보고서: 표 뒤 5pt 갭 외 빈 문단 0개."""
-        from sample_report import SAMPLE_REPORT
-        dst = tmp_path / "standard.hwpx"
-        R.compose("", SAMPLE_REPORT, dst, style="standard")
-        sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-        head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
+        sec, head = style_parts("standard", "standard")
         sec_no_tbl = _remove_tables(sec)
         empty_count = _count_empty_paras_after_first_3(sec, sec_no_tbl)
         gap_count = self._count_gap_paras(sec, head)
         assert empty_count == 0, f"표준 보고서 빈 문단 {empty_count}개 발견 (기대: 0)"
         assert gap_count >= 1, f"표준 보고서 표 뒤 5pt 갭 없음 (기대: >=1, 실제: {gap_count})"
 
-    def test_simplified_no_unexpected_empty_paras(self, tmp_path):
+    def test_simplified_no_unexpected_empty_paras(self, style_parts):
         """간소화 보고서: 표 뒤 5pt 갭 외 빈 문단 0개."""
-        from sample_report import SAMPLE_REPORT
-        dst = tmp_path / "simplified.hwpx"
-        R.compose("", SAMPLE_REPORT, dst, style="simplified")
-        sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-        head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
+        sec, head = style_parts("simplified", "standard")
         sec_no_tbl = _remove_tables(sec)
         empty_count = _count_empty_paras_after_first_3(sec, sec_no_tbl)
         gap_count = self._count_gap_paras(sec, head)
         assert empty_count == 0, f"간소화 보고서 빈 문단 {empty_count}개 발견 (기대: 0)"
         assert gap_count >= 1, f"간소화 보고서 표 뒤 5pt 갭 없음 (기대: >=1, 실제: {gap_count})"
 
-    def test_internal_no_unexpected_empty_paras(self, tmp_path):
+    def test_internal_no_unexpected_empty_paras(self, style_parts):
         """내부결재 보고서: 표 뒤 5pt 갭 외 빈 문단 0개."""
-        from sample_report import SAMPLE_REPORT
-        dst = tmp_path / "internal.hwpx"
-        R.compose("", SAMPLE_REPORT, dst, style="standard", report_kind="internal")
-        sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-        head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
+        sec, head = style_parts("standard", "internal")
         sec_no_tbl = _remove_tables(sec)
         empty_count = _count_empty_paras_after_first_3(sec, sec_no_tbl)
         gap_count = self._count_gap_paras(sec, head)
         assert empty_count == 0, f"내부결재 보고서 빈 문단 {empty_count}개 발견 (기대: 0)"
         assert gap_count >= 1, f"내부결재 보고서 표 뒤 5pt 갭 없음 (기대: >=1, 실제: {gap_count})"
 
-    def test_all_styles_comprehensive(self, tmp_path):
+    def test_all_styles_comprehensive(self, style_parts):
         """세 서식 모두 검증 + 처음 10개 문단 정보 출력."""
-        from sample_report import SAMPLE_REPORT
         print("\n" + "=" * 70)
         print("15차 표 뒤 5pt 빈 문단 검증: 세 서식 SAMPLE_REPORT 생성 결과")
         print("=" * 70)
@@ -351,13 +325,7 @@ class TestReportEmptyParagraphRegression15:
             for report_kind in ("standard", "internal"):
                 if style == "standard" and report_kind == "internal":
                     continue
-                dst = tmp_path / f"sample_{style}_{report_kind}.hwpx"
-                kwargs = {"style": style}
-                if report_kind != "standard":
-                    kwargs["report_kind"] = report_kind
-                R.compose("", SAMPLE_REPORT, dst, **kwargs)
-                sec = zipfile.ZipFile(dst).read("Contents/section0.xml").decode()
-                head = zipfile.ZipFile(dst).read("Contents/header.xml").decode()
+                sec, head = style_parts(style, report_kind)
                 sec_no_tbl = _remove_tables(sec)
 
                 empty_count = _count_empty_paras_after_first_3(sec, sec_no_tbl)

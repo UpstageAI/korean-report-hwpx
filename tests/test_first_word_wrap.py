@@ -5,6 +5,7 @@ import pytest
 
 from korean_report_hwpx.engine import fit
 from korean_report_hwpx.server import build_document
+from scripts.fit_calibration import calibrate
 
 
 @pytest.mark.parametrize(("text", "first", "rest", "expected"), [
@@ -33,7 +34,7 @@ def test_break_word_keeps_latin_digits_together_when_they_fit():
 
 def test_calibrate_uses_first_word_line_starts():
     sample = ("가나다라마바", 10, -10, 80, 1080, 1620, [0, 2, 5], True)
-    widths, score = fit.calibrate([sample], {"hangul": [1.0, 0.75]})
+    widths, score = calibrate([sample], {"hangul": [1.0, 0.75]})
     assert score == 1
     assert widths["hangul"] == 0.75
 

@@ -14,6 +14,8 @@ from urllib.parse import quote, urlsplit
 from anyio import to_thread
 from mcp.server.transport_security import TransportSecuritySettings
 
+from . import settings as app_settings
+
 current_http = ContextVar("current_http", default=None)
 DOWNLOAD_TTL = 300
 DOWNLOAD_LIMIT = 1024
@@ -54,7 +56,7 @@ def _open_regular(path):
 
 
 def _read_asset(value, full):
-    configured = os.environ.get("KOREAN_REPORT_HWPX_ASSET_DIR")
+    configured = app_settings.get("asset_dir")
     try:
         if not configured:
             raise ValueError

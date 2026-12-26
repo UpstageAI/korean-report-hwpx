@@ -101,7 +101,7 @@ OFFICIAL_EXAMPLE = {
     "doc_no": {"issue": "디지털정부과-1234", "issue_date": "2026. 10. 14.", "receive": "", "receive_date": ""},
     "contact": {"zip": "30112", "address": "세종특별자치시 한누리대로 411", "homepage": "www.mois.go.kr",
                 "phone": "044-000-0000", "fax": "044-000-0001", "email": "○○○@korea.kr", "disclosure": "공개"}}
-SCHEMA = {
+SCHEMA: dict[str, dict] = {
     "report": {"title": "str(필수)", "date": "str", "dept": "str", "body": "[블록 또는 l4(세항목, text: str)]", "appendix": "[{title, heading, body:[블록 또는 l4]}]"},
     "press_release": {"release": "str", "distribute": "str", "title": "str(필수)", "subtitles": "[str]", "body": "[블록]",
                       "appendix": "[{title, heading, body:[블록]}]", "contact": "{dept: str, people: [[구분, 직위, 이름, (전화)]]}",
