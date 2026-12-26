@@ -1,51 +1,16 @@
-"""문서 종류 이름과 표기, 조사, 날짜처럼 여러 모듈이 함께 쓰는 것. server.py에서 옮김(동작 그대로)."""
-import json
-from pathlib import Path
-
-from . import letter_forms
-from .engine import annex4 as A4
-from .engine import compose as C
-from .engine import minutes as M
-from .engine import official as O
-from .engine import plans as PL
-
-ROOT = Path(__file__).resolve().parent
-PRESS_GUIDE = json.loads((ROOT / "guides" / "press_writing.json").read_text("utf-8"))
-
-LABEL = {"report": "보고서", "press_release": "보도자료", "official": "기안문", "minutes": M.LABEL, A4.DOC_TYPE: A4.LABEL}
+"""문서 종류 호환 이름, 조사와 날짜."""
+from . import doctypes
+from .doctypes import LABEL as LABEL, check_ministry as _check_ministry, is_letter as _is_letter, label as _label  # noqa: F401
+from .document_dates import _today as _today, _정규화날짜 as _정규화날짜
+from .guide_content import BLANKS_GUIDANCE as BLANKS_GUIDANCE, PRESS_GUIDE as PRESS_GUIDE, ROOT as ROOT
 
 
-def _is_letter(doc_type):
-    return doc_type == "official" or doc_type in letter_forms.current()
-
-
-def _label(doc_type):
-    if doc_type in LABEL:
-        return LABEL[doc_type]
-    return letter_forms.current()[doc_type]["label"]
 STYLES = ("standard", "simplified")
 REPORT_KINDS = ("standard", "internal")
 
-BLANKS_GUIDANCE = "blanks는 사용자가 채울 칸입니다. 무엇을 채울지 사용자에게 물어보고, 원고에 없는 내용은 지어내지 마세요."
-
 
 def _norm_type(doc_type):
-    t = letter_forms.normalize_name(doc_type or "auto")
-    if PL.variant(t):
-        return "report"
-    t = {"보고서": "report", "보도자료": "press_release", "press": "press_release", "자동": "auto",
-         "회의록": "minutes", "기안문": "official", "시행문": "official", "민원 회신문": "civil_reply", "민원회신문": "civil_reply"}.get(doc_type, t)
-    if t == letter_forms.normalize_name(A4.LABEL):
-        return A4.DOC_TYPE
-    forms = letter_forms.current()
-    types = ("auto", *LABEL, *forms)
-    if t in types:
-        return t
-    for key, form in forms.items():
-        if t == letter_forms.normalize_name(form["label"]) or t in map(letter_forms.normalize_name, form.get("aliases", [])):
-            return key
-    choices = "·".join(repr(kind) for kind in types)
-    raise ValueError(f"doc_type은 {choices} 중 하나: {doc_type}")
+    return doctypes.get(doc_type).document_key
 
 
 def _josa(word, pair="은/는"):
@@ -80,22 +45,3 @@ def _josa(word, pair="은/는"):
     if "A" <= last.upper() <= "Z":
         return front if last.upper() in "LMNR" else back
     return back
-
-
-def _check_ministry(ministry, doc_type):
-    if doc_type == "press_release":
-        if ministry not in C.ministries():
-            raise ValueError(f"보도자료는 기관 지정이 필요합니다(52개 중 하나, list_ministries 참고): {ministry or '(없음)'}")
-    elif doc_type not in letter_forms.current() and ministry and ministry not in ("공통",) and ministry not in C.ministries():
-        raise ValueError(f"지원하지 않는 기관: {ministry} (list_ministries 참고, 비우면 공통 서식)")
-
-
-def _today():
-    import datetime
-    d = datetime.date.today()
-    return f"{d.year}. {d.month}. {d.day}."
-
-
-def _정규화날짜(s):
-    """YYYY-MM-DD / YYYY.MM.DD → YYYY. MM. DD. (server.py에서 사용)."""
-    return O._정규화날짜(s) if hasattr(O, '_정규화날짜') else s

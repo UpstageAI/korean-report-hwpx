@@ -27,31 +27,30 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from . import __version__, format_check, http_security, letter_forms, local_files, press_draft, settings
+from . import __version__, doctypes, format_check, http_security, letter_forms, local_files, press_draft, settings
 
-from .engine import annex4 as A4
+from .engine import annex4 as A4, minutes as M, official as O, pages, plans as PL  # noqa: F401 — 기존 import 경로
 from .engine import compose as C
 from .engine import edit as E
 from .engine import form
-from .engine import minutes as M
-from .engine import plans as PL
 from .engine import report as RP
-from .engine import official as O  # _정규화날짜, _check_amount_needed, item_label 등
 
-
+from .doctypes import press_example as _press_example  # noqa: F401
+from .document_checks import _official_draft_warnings as _official_draft_warnings
+from .document_dates import _normalize_official_dates as _normalize_official_dates
 from .doctype import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     BLANKS_GUIDANCE, LABEL, PRESS_GUIDE, REPORT_KINDS, ROOT, STYLES, _check_ministry, _is_letter, _josa, _label, _norm_type, _today, _정규화날짜,
 )
 from .guide import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     ANNEX4_EXAMPLE, ANNEX4_GUIDE, ANNEX4_SCHEMA, CHOOSE, COMMON_RULES, EXAMPLE_REPORT, OFFICIAL_COMMON, OFFICIAL_EXAMPLE, OFFICIAL_RULES,
-    OFFICIAL_SCHEMA, ONE_PAGE_RULES, PRESS_RULES, REPORT_RULES, SCHEMA, SIMPLIFIED_RULES, _style, guide_text,
+    OFFICIAL_SCHEMA, ONE_PAGE_RULES, PRESS_RULES, REPORT_RULES, SCHEMA, SIMPLIFIED_RULES, _style, guide_response, guide_text,
 )
 from .structure_check import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     ALL_TYPES, DASH, LEAD, LETTER_LEAD, TEXT_TYPES, VERB_END, _APPROVAL_SHAPE, _CIVIL_AMOUNT, _CIVIL_END, _LETTER_MARKDOWN, _NOT_SENTENCE_DOT,
     _PLACEHOLDER, _SENTENCE_END, _TEXT_TYPES_PRESS, _as_structure, _block_shape_error, _block_text, _check_number_units, _check_simplified_structure,
     _civil_draft_warnings, _civil_inline_end, _contact_warnings, _count_sentences, _document_blanks, _infer_doc_type, _is_unit_ok, _letter_form_checks,
     _letter_markdown_warnings, _normalize, _placeholder_blanks, _press_release_checks, _size_warnings, _style_warnings, _valid_disclosure,
-    _validate_approval, _validate_decision, _validate_official, _validate_review_marks, _validate_sender_acting, _walk, check,
+    _validate_approval, _validate_decision, _validate_official, _validate_review_marks, _validate_sender_acting, _walk, check, checked_document,
 )
 from .press_draft import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     _FACTS_HINT, _KIND_SET, _body_type_for, _build_lead, _clean_subtitle, _contact_to_struct, _is_para_style, _make_quote_block, _normalize_quote_text,
@@ -76,8 +75,6 @@ mcp = MCPServer(
 
 from mcp.server.mcpserver.exceptions import ToolError
 import functools
-
-from .engine import pages  # 분량 예측
 
 
 class _InputError(ToolError, ValueError):
@@ -116,11 +113,6 @@ def out_dir():
     d.mkdir(parents=True, exist_ok=True); return d
 
 
-def _press_example(ministry):
-    """그 기관의 보도자료 구조 예시. 기관 예시가 없으면 첫 예시."""
-    return next((e for e in PRESS_GUIDE["examples"] if e["ministry"] == ministry), PRESS_GUIDE["examples"][0])["structure"]
-
-
 @_tool()
 @letter_forms.snapshot
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard", include_examples: bool = False) -> dict:
@@ -134,64 +126,15 @@ def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str =
     style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
-    t = _norm_type(doc_type)
-    kind = PL.variant(doc_type)
-    out = {"guide": guide_text(doc_type if kind else t, ministry or None, style), "schema": SCHEMA, "style": style}
-    if t in (A4.DOC_TYPE, "auto"):
-        out["schema"] = {**SCHEMA, A4.DOC_TYPE: ANNEX4_SCHEMA.copy()}
-        out["example_annex4"] = deepcopy(ANNEX4_EXAMPLE)
-    if kind:
-        out["schema"] = {"report": SCHEMA["report"], "블록": {**SCHEMA["블록"], **PL.SCHEMA}}
-        out[f"example_{kind}"] = deepcopy(PL.EXAMPLES[kind])
-    elif t in ("report", "auto"): out["example_report"] = EXAMPLE_REPORT
-    if t in ("press_release", "auto"):
-        out["example_press_release"] = _press_example(ministry)
-        if include_examples and t == "press_release":
-            out["examples_press_release"] = PRESS_GUIDE["examples"]
-        out["press_writing"] = {"steps": PRESS_GUIDE["steps"], "facts_template": PRESS_GUIDE["facts_template"],
-                                 "facts_fields": PRESS_GUIDE["facts_fields"], "kinds": PRESS_GUIDE["kinds"],
-                                 "types_order": PRESS_GUIDE["types_order"]}
-    if t == "official":
-        out["schema"] = OFFICIAL_SCHEMA   # 종류 이름으로 감싸면 구조까지 감싸서 보내는 일이 있어 바로 준다
-        out["example_official"] = OFFICIAL_EXAMPLE
-    if t in ("minutes", "auto"):
-        out["schema"] = {**out["schema"], "minutes": M.SCHEMA}
-        out["example_minutes"] = deepcopy(M.EXAMPLE)
-    form = letter_forms.current().get(t)
-    if form:
-        out[f"example_{t}"] = deepcopy(form["example"])
-        if t != "civil_reply":
-            schema = {k: v for k, v in SCHEMA["civil_reply"].items() if k not in ("is_disposition", "is_refusal")}
-            roles = "|".join(item["role"] for item in form["required_roles"])
-            schema["body"] = "[{type: l1~l6|p|table|lines, text|rows|lines, role?: str}]"
-            if roles:
-                schema["body"] += f" (필수 role: {roles})"
-            out["schema"] = {**SCHEMA, t: schema}
-    if t != "auto" and not kind and t != "official":
-        # 고른 문서 종류의 스키마만 준다. 블록 설명은 블록을 쓰는 보고서·보도자료에만 붙인다.
-        wanted = {t, "블록"} if t in ("report", "press_release") else {t}
-        out["schema"] = {key: value for key, value in out["schema"].items() if key in wanted}
-    if ministry and ministry in C.ministries(): out["ministry_style"] = _style(ministry)
-    return out
+    return guide_response(doctypes.get(doc_type), ministry, style, include_examples)
 
 
 @mcp.prompt(name="writing_guide", title="공문서 작성 규칙")
 @letter_forms.snapshot
 def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     """원고를 보고서·보도자료·기안문·민원 회신문 구조로 정리할 때의 작성 규칙과 구조 예시."""
-    t = _norm_type(doc_type)
-    if t == "press_release":
-        ex = _press_example(ministry)
-    elif t == "official":
-        ex = OFFICIAL_EXAMPLE
-    elif t == "minutes":
-        ex = M.EXAMPLE
-    elif t == A4.DOC_TYPE:
-        ex = ANNEX4_EXAMPLE
-    elif t in letter_forms.current():
-        ex = letter_forms.current()[t]["example"]
-    else:
-        ex = EXAMPLE_REPORT
+    guide = doctypes.get(doc_type).guide
+    ex = (guide.prompt_example or guide.example)(ministry)
     return guide_text(doc_type, ministry or None) + "\n\n[구조 예시]\n" + json.dumps(ex, ensure_ascii=False, indent=1)
 
 
@@ -207,6 +150,7 @@ def _read_request(structure: dict | str, doc_type: str, style: str, report_kind:
 
 
 @_tool()
+@letter_forms.snapshot
 def check_structure(structure: dict | str, doc_type: str = "", style: str = "standard", ministry: str = "",
                     target_pages: int = 0, report_kind: str = "standard") -> dict:
     """구조 JSON을 만들기 전에 점검만 한다(파일 생성 없음): 필수 필드, 알 수 없는 블록, text 속 기호, 계층 건너뜀,
@@ -217,11 +161,13 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report일 때)}.
     style: 'standard'(기본) | 'simplified'(간소화 모드 — 번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과 추가 점검)."""
     structure, doc_type = _read_request(structure, doc_type, style, report_kind)
-    t, s, w = check(structure, doc_type, style, ministry, report_kind)
-    result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, t)}
+    spec, s, w = checked_document(structure, doc_type, style, ministry, report_kind)
+    t = spec.document_key
+    result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, spec)}
     # 보고서일 때 분량 예측
-    if t == "report":
-        result["분량"] = pages.estimate(s, style=style, report_kind=report_kind, ministry=ministry)
+    estimate = spec.build.estimate
+    if estimate:
+        result["분량"] = estimate(s, style=style, report_kind=report_kind, ministry=ministry)
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
     return result
@@ -336,62 +282,14 @@ def draft_press_structure(facts: dict | str, ministry: str = "") -> dict:
     return press_draft.draft(facts, ministry)
 
 
-def _official_draft_warnings(s):
-    """기안문을 만들 때만 붙이는 알림: 금액 한글 병기, 다른 의견 표시, 내부결재의 발신 명의."""
-    w = []
-    # 금액 한글 병기 경고 (제2조②) — 판정은 official._check_amount_needed 한 곳
-    for b in s.get("body") or []:
-        txt = b.get("text", "")
-        if O._check_amount_needed(txt):
-            w.append(f"금액 한글 병기 필요(시행규칙 제2조②): {txt.strip()}")
-    marked = [r for r in (s.get("approval") or {}).get("reviewers") or [] if r.get("opinion")] + \
-             [c for c in (s.get("approval") or {}).get("coordinators") or [] if c.get("opinion") and c.get("title")]
-    if s.get("opinions") and not marked:
-        w.append("다른 의견을 적었으면 그 검토자·협조자에 opinion: true로 \"(의견 있음)\"을 표시(시행규칙 제6조③)")
-    if str(s.get("to") or "").strip() == "내부결재" and str(s.get("sender") or "").strip():
-        w.append("내부결재문서는 발신 명의를 표시하지 않음(영 제13조③) — 발신하지 않는 문서면 sender를 비우세요")
-    return w
-
-
-def _normalize_official_dates(doc):
-    """기안문 날짜 정규화: doc_no의 issue_date/receive_date 및 body 텍스트 내 YYYY-MM-DD·YYYY.MM.DD → YYYY. MM. DD."""
-    import re as _re
-    dn = doc.get("doc_no") or {}
-    for k in ("issue_date", "receive_date"):
-        if dn.get(k):
-            dn[k] = O._정규화날짜(dn[k])
-    approver = (doc.get("approval") or {}).get("approver")
-    if isinstance(approver, dict) and isinstance(approver.get("date"), str):
-        approver["date"] = O._정규화날짜(approver["date"])
-    # body 텍스트 내 날짜 정규화 (YYYY-MM-DD → YYYY. MM. DD.)
-    for b in doc.get("body") or []:
-        if b.get("text"):
-            b["text"] = _re.sub(r"(\d{4})-(\d{1,2})-(\d{1,2})",
-                                lambda m: f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}.",
-                                b["text"])
-    return doc
-
-
 def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placeholder_contact=True, polish=False, style="standard", report_kind="standard",
            composed=None):
-    if doc_type == A4.DOC_TYPE:
-        A4.Annex4Composer(ministry).build(doc, dst)
-        return dst
-    if doc_type == "report" and composed is not None:   # build_document가 분량 예측에 쓴 조립 결과 — 다시 조립하지 않고 저장만
+    build = doctypes.get(doc_type).build
+    if build.estimate and composed is not None:
         composed.save(dst)
         return dst
-    # 문서 종류마다 그리는 함수와 넘길 값만 다르다. 날짜 정규화는 build_document에서 이미 끝냈다.
-    options = dict(logo_path=logo_path or None)
-    if doc_type == "report":
-        compose, options = RP.compose, dict(options, style=style, report_kind=report_kind)
-    elif doc_type == "minutes":
-        compose, options = M.compose, dict(options, style=style)
-    elif doc_type == "official":
-        compose = O.compose
-    elif _is_letter(doc_type):
-        compose = functools.partial(O.compose_civil_reply, label=_label(doc_type))
-    else:
-        compose, options = C.compose, dict(options, slogan_path=slogan_path or None, placeholder_contact=placeholder_contact)
+    options = build.options(logo_path, slogan_path, placeholder_contact, style, report_kind)
+    compose = build.compose
     if polish:
         from .engine import polish as polisher
         polisher.polish(ministry, doc, dst, log=lambda m: None, build=compose, **options)
@@ -405,13 +303,18 @@ def list_ministries() -> str:
     """지원 기관과 문서 종류별 지원 여부를 JSON 배열 하나(문자열)로 돌려준다: [{기관, 보고서, 보도자료, 기안문, 보도자료_본문방식}, ...].
     보고서: 기관 규칙(42곳) 또는 공통 규칙, 보도자료: 52개 기관, 기안문: rules_official/_공통.json.
     보고서는 기관을 비우거나 '공통'으로 하면 기관 간 공통 서식으로 만든다. 기안문은 기관 지정 없이 공통 서식으로만 지원."""
-    rep = set(RP.ministries()); out = []
-    for o in C.ministries():
-        r = C.load_rules(o)
-        out.append({"기관": o, "보고서": "기관 규칙" if o in rep else "공통 규칙", "보도자료": "지원", "기안문": "공통 서식",
-                    "보도자료_본문방식": "문단식" if r.get("style") == "para" else "□식"})
-    out.append({"기관": "공통(미지정)", "보고서": "공통 규칙", "보도자료": "미지원(기관 지정 필요)", "기안문": "공통 서식",
-                "보도자료_본문방식": ""})
+    report_agencies = set(RP.ministries())
+    out = []
+    for agency in [*C.ministries(), ""]:
+        row = {"기관": agency or "공통(미지정)"}
+        for spec in doctypes.BUILTINS.values():
+            if spec.ministry_status:
+                row[spec.label] = spec.ministry_status(agency, agency in report_agencies)
+        body_style = ""
+        if agency:
+            body_style = "문단식" if C.load_rules(agency).get("style") == "para" else "□식"
+        row["보도자료_본문방식"] = body_style
+        out.append(row)
     return json.dumps(out, ensure_ascii=False)   # 배열 한 덩어리(dict 목록을 그대로 주면 MCP가 항목마다 TextContent로 쪼갬)
 
 
@@ -421,19 +324,7 @@ def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
     """기관·문서 종류별 서식 규칙값: 계층별 기호·기호 앞 공백·글꼴·크기·줄 간격, 계층 사이 빈 줄 크기,
     보고서는 제목 상자·표 머리 규칙 포함. ministry를 비우면 보고서 공통 규칙.
     기안문(doc_type='official')은 rules_official/_공통.json 값만 반환(기관 지정 없음)."""
-    t = _norm_type(doc_type)
-    if t == "auto": t = "report"
-    if t == A4.DOC_TYPE:
-        return A4.load_rules()
-    _check_ministry(ministry, t)
-    if _is_letter(t):
-        r = O._common()
-        r.pop("_설명", None)
-        return r
-    r = RP.load_rules(ministry) if t in ("report", "minutes") else C.load_rules(ministry)
-    r.pop("_base", None)
-    if t == "report": r["적용"] = "기관 규칙" if RP.resolve(ministry)[0] != RP.COMMON else "공통 규칙"
-    return r
+    return doctypes.get(doc_type).rules(ministry)
 
 
 @_tool()
@@ -479,73 +370,56 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
                 http_security.asset_path(image)
     structure, doc_type = _read_request(structure, doc_type, style, report_kind)
     source = deepcopy(structure) if structure.get("split_by_recipient") is True else None
-    t, s, w = check(structure, doc_type, style, ministry, report_kind)
-    if t == A4.DOC_TYPE:
-        if polish or logo_path or slogan_path or export_markdown or style != "standard" or report_kind != "standard" or target_pages:
-            raise ValueError("별표 4 서식에는 기관 서식용 부가 옵션을 사용할 수 없습니다.")
-        if len(s["pages"]) > 1:
-            w.append(A4.PAGE_WARNING)
-    if t == "civil_reply":
-        w.extend(_civil_draft_warnings(s))
-    # 기안문 날짜 정규화 (제7조⑤) — HWPX·마크다운 공통
-    if _is_letter(t):
-        s = _normalize_official_dates(s)
-    if t == "official":
-        w.extend(_official_draft_warnings(s))
-    # press_release: kind 기본값 — 템플릿 머리 이름이 '보도참고자료'·'보도설명자료'인 기관도 '보도자료'로
-    if t == "press_release":
-        s["kind"] = s.get("kind") or "보도자료"
-        cells = (C.load_layout(ministry).get("release") or {}).get("cells") if ministry else None
-        if s.get("distribute") and cells and not any(c.get("role") == "distribute" for c in cells):
-            w.append(f"{ministry} 서식에는 배포 일시 칸이 없어 distribute({s['distribute']})를 넣지 않음 — 필요하면 보도시점에 함께 적을 것")
-    result = {"hwpx": "", "doc_type": t, "문서종류": PL.LABELS.get(PL.variant(doc_type)) or _label(t), "기관": ministry or "공통(미지정)", "warnings": w, "blanks": _document_blanks(s, t), "structure": s}
+    spec, s, w = checked_document(structure, doc_type, style, ministry, report_kind)
+    t = spec.document_key
+    build = spec.build
+    selected_options = dict(polish=polish, logo_path=logo_path, slogan_path=slogan_path, export_markdown=export_markdown,
+                            style=style != "standard", report_kind=report_kind != "standard", target_pages=target_pages)
+    if any(value and name not in build.allowed_options for name, value in selected_options.items()):
+        raise ValueError(build.option_error)
+    if build.prepare:
+        w.extend(build.prepare(s, ministry))
+    result = {"hwpx": "", "doc_type": t, "문서종류": spec.label, "기관": ministry or "공통(미지정)", "warnings": w,
+              "blanks": _document_blanks(s, spec), "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
-    _check_ministry(org, t)
+    spec.check_ministry(org)
     filename_org = org
-    if t in letter_forms.current() and isinstance(s.get("org"), str):
-        filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s["org"]).strip(" .") or org
-    dst = _dst(filename_org, s.get("meeting_name") if t == "minutes" else s.get("title"), out_path, t)
-    if t == "official" and s.get("split_by_recipient") is True:
+    if build.filename_org and isinstance(s.get(build.filename_org), str):
+        filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s[build.filename_org]).strip(" .") or org
+    dst = _dst(filename_org, s.get(build.filename_title), out_path, spec.variant_of or spec)
+    if build.split_recipients and s.get("split_by_recipient") is True:
         # 수신자별 시행문(영 제12조② 단서): 수신자마다 그 수신자만 적힌 문서를 한 부씩 만든다.
         return _split_by_recipient(source, dst, lambda doc, path: build_document(
-            doc, "official", ministry, path, logo_path, slogan_path, placeholder_contact, polish, style, export_markdown, report_kind, target_pages))
+            doc, t, ministry, path, logo_path, slogan_path, placeholder_contact, polish, style, export_markdown, report_kind, target_pages))
     # table.title/caption 키를 caption 블록으로 변환 (모든 스타일)
-    if t != A4.DOC_TYPE:
+    if build.table_titles:
         s = _convert_table_titles(s)
-    render = M.document(s) if t == "minutes" else s
-    if t in letter_forms.current():
-        inline_end = _civil_inline_end(s)
-        if inline_end is not None:
-            body = s["body"][:-1]
-            if inline_end:
-                body.append({**s["body"][-1], "text": inline_end})
-            render = {**s, "body": body}
-    # 마크다운 export를 위한 변환본 준비
+    render = build.render_body(s) if build.render_body else s
     if export_markdown:
-        s_for_md = render if t == "minutes" or t in letter_forms.current() else _prepare_simplified_for_md(s, style, t)
-        report_outline = t == "report" and s.get("outline_numbering") is True
-        if _is_letter(t) or report_outline:
-            s_for_md = _number_official_body_for_md(
-                s_for_md, omit_single_top=t == "official", include_appendix=report_outline,
-            )
+        md = spec.markdown
+        s_for_md = render if md.use_rendered_body else _prepare_simplified_for_md(s, style, spec)
+        outline = md.outline and s.get("outline_numbering") is True
+        if md.number_body or outline:
+            s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=md.omit_single_top, include_appendix=outline)
     composed = None
     # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
-    if t == "report":
-        if not str(s.get("date") or "").strip():
-            s["date"] = _today()  # 작성일 미기재 시 오늘 날짜
+    if build.default_date and not str(s.get("date") or "").strip():
+        s["date"] = build.default_date()
+    if build.estimate:
         if not (polish or logo_path):
-            composed = RP.compose(org, s, None, style=style, report_kind=report_kind)
-        result["분량"] = pages.estimate(s, style=style, report_kind=report_kind, ministry=ministry,
+            options = build.options(logo_path, slogan_path, placeholder_contact, style, report_kind)
+            composed = build.compose(org, s, None, **options)
+        result["분량"] = build.estimate(s, style=style, report_kind=report_kind, ministry=ministry,
                                       xml=(composed.header, composed.section) if composed else None)
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
             result["warnings"] = w
     def write_documents(target):
-        _build(t, org, render, target, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
+        _build(spec, org, render, target, logo_path, slogan_path, placeholder_contact, polish, style, report_kind, composed)
         # 저장용 구조는 변환 전 원본 유지
         target.with_suffix(".json").write_text(json.dumps(s, ensure_ascii=False, indent=1), "utf-8")
         if export_markdown:
-            return _export_markdown(s_for_md, target, "standard", t)
+            return _export_markdown(s_for_md, target, "standard", spec)
         return ""
 
     if remote is None:

@@ -20,7 +20,8 @@ Do not attach original agency documents; describe the format difference in numbe
 | Where | What |
 |---|---|
 | `korean_report_hwpx/server.py` | MCP tool registration and `build_document` (도구 등록, 문서 만들기) |
-| `korean_report_hwpx/doctype.py` | document type names, particles, dates (문서 종류 이름·조사·날짜) |
+| `korean_report_hwpx/doctypes.py` | 문서 종류 등록표. 이름·안내·점검·그리기·내보내기 규칙을 연결한다. |
+| `korean_report_hwpx/doctype.py` | 조사와 기존 import 이름 |
 | `korean_report_hwpx/guide.py` | writing rules, schemas, examples returned by `get_writing_guide` (작성 규칙 글) |
 | `korean_report_hwpx/structure_check.py` | structure checks and normalization behind `check_structure` (구조 점검) |
 | `korean_report_hwpx/press_draft.py` | `draft_press_structure` (보도자료 초안) |
@@ -31,6 +32,12 @@ Do not attach original agency documents; describe the format difference in numbe
 | `korean_report_hwpx/rules/`, `rules_report/`, `rules_official/`, `rules_letters/`, `templates/` | measured format values per agency (기관별 서식 값). Agency differences live here, not in code. |
 
 Names that moved out of `server.py` are still importable from it.
+
+## 새 문서 종류 더하는 법
+
+1. `doctypes.py`의 `BUILTINS`에 항목을 추가한다. 보고서 계열은 `replace(REPORT, key="memo", label="업무 메모", aliases=("메모",))`처럼 시작한다. 다른 안내나 예시가 필요하면 이 항목의 `guide`를 바꾼다. 새 그리기 함수가 필요하면 `engine/`에 두고 `build.compose`와 `compose_options`를 지정한다.
+2. 기관 공문형 서식은 기존 JSON과 같은 구조로 `rules_letters/` 또는 `KOREAN_REPORT_HWPX_LETTERS_DIR`에 추가한다. 등록표는 호출마다 해당 서식을 읽는다. ID를 정할 때 계획서·결과보고 변형과 내장 별칭을 함께 확인한다.
+3. `tests/test_doctype_registry.py`처럼 안내·프롬프트의 예시를 점검하고 파일까지 생성해 본다. 아래 절차로 변경 전후 스냅숏을 대조해 기존 도구 응답, HWPX와 마크다운을 확인한다.
 
 ## Running tests (테스트 실행)
 
