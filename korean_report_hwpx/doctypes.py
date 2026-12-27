@@ -413,6 +413,7 @@ def _appeal(key: str, label: str, *aliases: str, auto_example: int = 0) -> DocTy
     return DocType(
         key=key, label=label, aliases=(label, *aliases), family="pages",
         build=Build(compose=partial(appeal.compose, form=form), compose_options=(), table_titles=False,
+                    estimate=partial(appeal.estimate, form=form),
                     allowed_options=frozenset({"export_markdown"}),
                     option_error="불복 청구서에는 법정 서식과 export_markdown 옵션을 사용하세요."),
         checks=Checks(normalize_document=partial(appeal.normalize, form=form), fields=partial(appeal.warnings, form=form),

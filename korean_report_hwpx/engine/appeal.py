@@ -13,6 +13,7 @@ from ..structure_limits import validate_structure
 from . import appeal_evidence, appeal_reason, blank, fit, xml
 from .compose import _rid
 from .official import OfficialComposer
+from .pages import count_body_pages
 
 
 def load(key):
@@ -247,22 +248,31 @@ def warnings(doc, *, form):
     return result
 
 
-def _inventory_labels(doc, form):
+def _inventory_fields(doc, form):
     prefix = ""
     if doc.get("evidence") and form.get("evidence_attachment"):
         form = load(form["evidence_attachment"])
         prefix = "evidence_header."
     if "evidence_grid" not in form:
-        return {}
-    return {prefix + path: form["fields"][path]["label"] for path in ("case_number", "date")}
+        return
+    for field in ("case_number", "date"):
+        path = prefix + field
+        yield path, form["fields"][field]["label"], _get(doc, path)
+    for i, row in enumerate(appeal_evidence.items(doc)):
+        for field in ("date", "author"):
+            yield f"evidence[{i}].{field}", appeal_evidence.COLUMNS[field], row.get(field, "").strip() or None
 
 
 def blanks(doc, placeholders=(), *, form):
     required = form["required"]
-    labels = _inventory_labels(doc, form)
+    fields = {path: _get(doc, path) for path in form["fields"]}
+    labels = {}
+    for path, label, value in _inventory_fields(doc, form):
+        fields[path] = value
+        labels[path] = label
     result = [slot.copy() for slot in placeholders]
-    for path in dict.fromkeys((*form["fields"], *labels)):
-        if (path.startswith("agent.") and not doc.get("agent") or _get(doc, path) is not None
+    for path, value in fields.items():
+        if (path.startswith("agent.") and not doc.get("agent") or value is not None
                 or path == "reason" and doc.get("body")):
             continue
         result.append({"위치": path, "자리표시": ""})
@@ -640,7 +650,7 @@ class AppealComposer(OfficialComposer):
         return xml.tbl_xml(_rid(), self.border_sides(()), len(rows), len(widths), sum(widths), sum(heights),
                            "".join(rows), align="LEFT", in_margin=xml.NO_MARGIN)
 
-    def build_form(self, doc, form, dst):
+    def build_form(self, doc, form, dst, *, count_only=False):
         pages = form["pages"]
         if doc.get("evidence") and form.get("evidence_attachment"):
             pages = [*pages, *load(form["evidence_attachment"])["pages"]]
@@ -651,21 +661,43 @@ class AppealComposer(OfficialComposer):
         self.text_w = settings["width"] - settings["left"] - settings["right"]
         controls = blank.sec_pr(settings)
         out = []
+        self.page_count = 0
         for i, (kind, part, values) in enumerate(_document_parts(doc, form)):
             if kind == "body":
                 cp = self.char("돋움", 16, bold=True)
-                out.append(self.p_raw(self.para_pr("CENTER", 140, nxt=700), cp,
-                                      f"<hp:t>{xml.escape(values)}</hp:t>", page_break=True))
+                title = self.p_raw(self.para_pr("CENTER", 140, nxt=700), cp,
+                                   f"<hp:t>{xml.escape(values)}</hp:t>", page_break=True)
                 self.doc = {"body": part}
-                out.extend(self._본문())
+                paragraphs = [title, *self._본문()]
+                self.page_count += count_body_pages(self.header, paragraphs, settings)
+                out.extend(paragraphs)
             else:
+                self.page_count += 1
+                if count_only:
+                    continue
                 table = self._page_table(part, values)
                 pp = self.para_pr("LEFT", 100, left=round(part["left"] * xml.PT) - left)
                 out.append(self.p_raw(pp, self.char("돋움", 1), controls + table, page_break=i > 0))
                 controls = ""
-        blank.save(dst, self.header, blank.section_xml(out), title=form["title"], preview=form["title"])
+        if not count_only:
+            self.section = blank.section_xml(out)
+            self.title = form["title"]
+            if dst is not None:
+                self.save(dst)
+
+    def save(self, dst):
+        blank.save(dst, self.header, self.section, title=self.title, preview=self.title)
 
 
 def compose(ministry, doc, dst, *, form):
     # 기안문 결문의 “이하 빈칸”을 이유서 표의 원고에 덧붙이지 않는다.
-    AppealComposer(ministry, {}).build_form(doc, form, dst)
+    composer = AppealComposer(ministry, {})
+    composer.build_form(doc, form, dst)
+    return composer
+
+
+def estimate(doc, *, form, ministry="", composed=None, **options):
+    if composed is None:
+        composed = AppealComposer(ministry, {})
+        composed.build_form(doc, form, None, count_only=True)
+    return {"전체_쪽수": composed.page_count}

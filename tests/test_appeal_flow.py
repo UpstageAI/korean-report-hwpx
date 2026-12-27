@@ -367,9 +367,12 @@ def test_brackets_keep_source_width_with_and_without_mark(tmp_path, kind, role, 
 
 def test_long_evidence_continues_mid_item_and_preserves_manuscript(tmp_path):
     purpose = " ".join(f"자료{n:03d}" for n in range(150))
-    _, section, _, md = build(tmp_path, "evidence_list", {"evidence": [{"name": "긴 증거", "purpose": purpose}, "다음 증거"]})
+    doc = {"evidence": [{"name": "긴 증거", "purpose": purpose}, "다음 증거"]}
+    made, section, _, md = build(tmp_path, "evidence_list", doc)
     tables = section.findall("./{*}p/{*}run/{*}tbl")
     assert len(tables) > 1
+    assert server.check_structure(doc, "evidence_list")["분량"] == made["분량"]
+    assert made["분량"]["전체_쪽수"] == len(tables)
     for page in tables:
         assert "별지 제36호의2서식" in text(page)
     for token in purpose.split():
@@ -570,3 +573,53 @@ def test_review_evidence_heading_stays_with_first_item(tmp_path):
     prop = header.find(f".//{{*}}paraPr[@id='{paragraphs[i].get('paraPrIDRef')}']")
     assert prop.find(".//{*}breakSetting").get("keepWithNext") == "1"
     assert text(paragraphs[i + 1]) == "1. 거래명세서"
+
+
+@pytest.mark.parametrize("kind", ["evidence_list", "tax_tribunal", "review_request"])
+def test_evidence_row_blanks_follow_printed_columns(tmp_path, kind):
+    doc = {"evidence": ["거래명세서", {"name": "원장", "date": "2026-05-06", "author": "  "},
+                        {"name": "확인서", "date": "", "author": "거래처"},
+                        {"name": "내역서", "date": "2026-06-01", "author": "거래처"}]}
+    checked = server.check_structure(doc, kind)
+    made, _, _, _ = build(tmp_path, kind, doc)
+    assert checked["blanks"] == made["blanks"]
+    rows = [b for b in checked["blanks"] if b["위치"].startswith("evidence[")]
+    expected = [] if kind == "review_request" else [
+        ("evidence[0].date", "작성일"), ("evidence[0].author", "작성자"),
+        ("evidence[1].author", "작성자"), ("evidence[2].date", "작성일"),
+    ]
+    assert rows == [{"위치": path, "이름표": label, "자리표시": "", "필수": False} for path, label in expected]
+
+
+@pytest.mark.parametrize("kind", [spec.key for spec in doctypes.APPEALS])
+def test_form_only_page_count(tmp_path, kind):
+    made, _, _, _ = build(tmp_path, kind, {})
+    checked = server.check_structure({}, kind)
+    assert checked["분량"] == made["분량"]
+    assert made["분량"]["전체_쪽수"] == len(server.get_rules(doc_type=kind)["pages"])
+
+
+@pytest.mark.parametrize("repeats,reason_pages", [(1, 1), (100, 2)])
+def test_numbered_reason_page_count_without_writing(tmp_path, monkeypatch, repeats, reason_pages):
+    monkeypatch.setenv("KOREAN_REPORT_HWPX_OUT_DIR", str(tmp_path))
+    doc = {"body": [{"type": "l1", "text": "청구 이유", "body": [
+        {"type": "l2", "text": "거래 내역을 대조했습니다. " * repeats},
+    ]}]}
+    checked = server.check_structure(doc, "review_request", target_pages=1)
+    assert list(tmp_path.iterdir()) == []
+    made, _, _, _ = build(tmp_path, "review_request", doc)
+    assert checked["분량"] == made["분량"]
+    assert made["분량"]["전체_쪽수"] == len(server.get_rules(doc_type="review_request")["pages"]) + reason_pages
+
+
+@pytest.mark.parametrize("extra_row", [False, True])
+def test_attached_inventory_page_boundary(tmp_path, extra_row):
+    grid = server.get_rules(doc_type="evidence_list")["evidence_grid"]
+    rows = grid["end_row"] - grid["first_row"]
+    doc = {"reason": "취소를 구합니다.", "evidence": ["원장"] * (rows + int(extra_row))}
+    checked = server.check_structure(doc, "tax_tribunal")
+    made, _, _, _ = build(tmp_path, "tax_tribunal", doc)
+    assert checked["분량"] == made["분량"]
+    form_pages = len(server.get_rules(doc_type="tax_tribunal")["pages"])
+    inventory_pages = 2 if extra_row else 1
+    assert made["분량"]["전체_쪽수"] == form_pages + 1 + inventory_pages
