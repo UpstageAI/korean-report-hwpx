@@ -123,7 +123,7 @@ def _count_sentences(txt):
     return n
 
 
-def _style_warnings(s, t, style="standard"):
+def _style_warnings(s, t, style="standard", numbered_skips=()):
     w = []; prev = None
     rank = {"l1": 0, "l2": 1, "l3": 2}
     checks = doctypes.get(t).checks
@@ -132,8 +132,9 @@ def _style_warnings(s, t, style="standard"):
         typ, txt = b.get("type"), (b.get("text") or "")
         if where.endswith("[0]") and where.startswith("appendix"): prev = None
         if typ in rank:
-            if prev is not None and rank[typ] - rank[prev] > 1: w.append(f"{where}: 계층 건너뜀({prev} 다음 {typ})")
-            if prev is None and typ == "l3": w.append(f"{where}: 첫 계층 항목이 '-'(l3)임")
+            if where not in numbered_skips:
+                if prev is not None and rank[typ] - rank[prev] > 1: w.append(f"{where}: 계층 건너뜀({prev} 다음 {typ})")
+                if prev is None and typ == "l3": w.append(f"{where}: 첫 계층 항목이 '-'(l3)임")
             if prev is None and typ == "l4": w.append(f"{where}: 상위 소항목(l3) 없이 세항목(l4)이 시작됨")
             prev = typ
         elif typ == "h": prev = None
@@ -145,7 +146,7 @@ def _style_warnings(s, t, style="standard"):
     return w   # 간소화 모드의 표 병합은 _check_simplified_structure가 본다
 
 
-def _check_simplified_structure(s, t):
+def _check_simplified_structure(s, t, numbered_skips=None):
     """간소화 모드 전용 점검: 번호 수준 건너뜀, 표 제목 누락, 5단계 초과, 병합 사용."""
     w = []
     rank = {"h": 0, "l1": 1, "l2": 2, "l3": 3}
@@ -158,6 +159,8 @@ def _check_simplified_structure(s, t):
             level = rank[typ]
             max_level = max(max_level, level)
             if prev_level is not None and level > prev_level + 1:
+                if numbered_skips is not None:
+                    numbered_skips.add(where)
                 w.append(f"{where}: 번호 수준 건너뜀({prev_level}단계 다음 {level}단계) — 간소화 모드는 Ⅰ.→1.→가.→1)→가) 순서 준수")
             prev_level = level
         elif typ == "h":
@@ -206,7 +209,7 @@ def _document_blanks(s, doc_type):
     blanks = list(_placeholder_blanks(s))
     spec = doctypes.get(doc_type)
     if spec.checks.blanks:
-        blanks.extend(spec.checks.blanks(s))
+        blanks = spec.checks.blanks(s, blanks)
     if spec.disposition:
         approval = s.get("approval") or {}
         contact = s.get("contact") or {}
@@ -252,9 +255,10 @@ def checked_document(structure, doc_type, style, ministry, report_kind):
     if checks.approval:
         w.extend(checks.approval(s, structure, report_kind))
     if checks.style_checks:
-        w.extend(_style_warnings(s, spec, style))
-        if style == "simplified":
-            w.extend(_check_simplified_structure(s, spec))
+        numbered_skips = set()
+        simplified = _check_simplified_structure(s, spec, numbered_skips) if style == "simplified" else []
+        w.extend(_style_warnings(s, spec, style, numbered_skips))
+        w.extend(simplified)
     if checks.writing:
         w.extend(checks.writing(s, ministry))
     return spec, s, w

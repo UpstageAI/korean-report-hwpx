@@ -318,11 +318,23 @@ class TestSimplifiedMarkdownExport:
 class TestSimplifiedCheckWarnings:
     """간소화 모드 check_structure 경고 검증."""
 
-    def test_level_skip_warning(self, tmp_path):
-        """간소화 모드: 계층 건너뜀 경고."""
-        result = check_structure(LEVEL_SKIP_REPORT, doc_type="report", style="simplified")
-        warnings = result["warnings"]
-        assert any("계층 건너뜀" in w or "번호 수준 건너뜀" in w for w in warnings), f"경고: {warnings}"
+    @pytest.mark.parametrize("previous,level,standard", [
+        ("l1", 1, "계층 건너뜀(l1 다음 l3)"),
+        ("h", 0, "첫 계층 항목이 '-'(l3)임"),
+    ])
+    def test_level_skip_warning(self, previous, level, standard):
+        doc = {**LEVEL_SKIP_REPORT, "body": [
+            {"type": previous, "text": "추진 계획"}, {"type": "l3", "text": "세부 절차"},
+        ]}
+        simple = check_structure(doc, doc_type="report", style="simplified")
+        assert simple["warnings"] == [
+            f"body[1]: 번호 수준 건너뜀({level}단계 다음 3단계) — 간소화 모드는 Ⅰ.→1.→가.→1)→가) 순서 준수"
+        ]
+        assert check_structure(doc, doc_type="report", style="standard")["warnings"] == [f"body[1]: {standard}"]
+
+    def test_first_level_without_number_skip_keeps_warning(self):
+        doc = {"title": "추진 계획", "body": [{"type": "l3", "text": "세부 절차"}]}
+        assert check_structure(doc, style="simplified")["warnings"] == ["body[0]: 첫 계층 항목이 '-'(l3)임"]
 
     def test_merge_warning(self, tmp_path):
         """간소화 모드: 병합 사용 경고."""

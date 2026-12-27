@@ -22,9 +22,21 @@ def _common_ministry(ministry: str) -> None:
 
 def _press_ministry(ministry: str) -> None:
     if ministry not in compose.ministries():
+        if ministry:
+            raise ValueError(f"지원하지 않는 기관: {ministry} (list_ministries에서 기관을 하나 골라 주세요)")
         raise ValueError(
             f"보도자료는 기관 지정이 필요합니다(52개 중 하나, list_ministries 참고): {ministry or '(없음)'}"
         )
+
+
+def _press_writing(doc: dict, ministry: str) -> list[str]:
+    warnings = checks._press_release_checks(doc, ministry)
+    if ministry:
+        try:
+            _press_ministry(ministry)
+        except ValueError as exc:
+            warnings.append(str(exc))
+    return warnings
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -40,7 +52,7 @@ class Checks:
     nominal_endings: bool = False
     table_grid: Callable[[list], object] | None = None
     fields: Callable[[dict], list[str]] | None = None
-    blanks: Callable[[dict], list[dict]] | None = None
+    blanks: Callable[[dict, list[dict]], list[dict]] | None = None
     approval: Callable[[dict, dict, str], list[str]] | None = None
     style_checks: bool = True
     writing: Callable[[dict, str], list[str]] | None = None
@@ -69,6 +81,37 @@ class Guide:
     auto_manuscript: dict | None = None
     auto_example: int = 0
     aggregate: bool = False
+
+    def string_field_errors(self, structure: dict) -> list[str]:
+        """안내 스키마가 문자열로 지정한 최상위 칸만 검사한다."""
+        errors = []
+        for field, kind in self.schema.items():
+            if not isinstance(kind, str) or kind.partition("(")[0].strip() != "str":
+                continue
+            value = structure.get(field)
+            if isinstance(value, str) or not value:  # None·[]·{}·0·false는 지금처럼 빈칸
+                continue
+            name, example = _STRING_HINTS.get(field, (field, "예시 문구"))
+            errors.append(f"{name} 칸은 글자로 넣어 주세요. 예: '{example}'")
+        return errors
+
+
+_STRING_HINTS = {
+    "release": ("release(보도시점)", "2026. 10. 29.(목) 조간"),
+    "distribute": ("distribute(배포 일시)", "2026. 10. 28.(수) 10:00"),
+    "kind": ("kind(자료 종류)", "보도자료"),
+    "title": ("title(제목)", "운영 계획 안내"),
+    "date": ("date(작성일)", "2026. 10. 28."),
+    "dept": ("dept(부서)", "운영지원과"),
+    "org": ("org(기관명)", "행정안전부"),
+    "to": ("to(수신)", "내부결재"),
+    "via": ("via(경유)", "운영지원과장"),
+    "sender": ("sender(발신 명의)", "행정안전부장관"),
+    "meeting_name": ("meeting_name(회의명)", "정기 운영회의"),
+    "held_at": ("held_at(일시)", "2026. 10. 28. 14:00"),
+    "location": ("location(장소)", "본관 회의실"),
+    "author": ("author(작성자)", "회의 담당자"),
+}
 
 
 def press_example(ministry: str) -> dict:
@@ -275,7 +318,7 @@ PRESS = DocType(
         expand_blocks=plans.expand,
         appendix_word="참고",
         fields=checks.press_fields,
-        writing=checks._press_release_checks,
+        writing=_press_writing,
     ),
     guide=Guide(
         sections=(G.PRESS_RULES, "\n".join(G.PRESS_GUIDE["guide"])),

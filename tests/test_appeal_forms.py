@@ -130,11 +130,12 @@ def test_every_printed_run_matches_source_and_no_text_omitted(kind):
 @pytest.mark.parametrize("kind", FORMS)
 def test_required_warnings_and_empty_slots(tmp_path, kind):
     example = server.get_writing_guide(kind)[f"example_{kind}"]
-    for path, label in (("claimant", "성명"), ("authority", "처분청"), ("notice_date", "처분통지일"),
-                        ("disposition", "처분 내용"), ("reason", "청구 이유")):
+    for path, labels in (("claimant", ("성명(claimant.name)", "(claimant.address)")), ("authority", ("처분청",)),
+                         ("notice_date", ("처분통지일",)), ("disposition", ("처분 내용", "처분 세액(disposition.amount)")),
+                         ("reason", ("청구 이유",))):
         partial = {k: v for k, v in example.items() if k not in (path, "body")}
         warnings = server.check_structure(partial, kind)["warnings"]
-        assert len(warnings) == 1 and label in warnings[0]
+        assert all(label in warning for label, warning in zip(labels, warnings, strict=True))
     made, section, _, _ = build(tmp_path, kind, {})
     assert made["structure"] == {}
     assert made["warnings"] == server.check_structure({}, kind)["warnings"]

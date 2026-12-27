@@ -438,8 +438,9 @@ def test_report_simplified_l4_numbering_resets_under_l3(tmp_path):
 
     doc["body"].pop(2)
     _, _, warnings = check(doc, "report", style="simplified")
-    assert any("계층 건너뜀(l2 다음 l4)" in warning for warning in warnings)
-    assert any("번호 수준 건너뜀(2단계 다음 4단계)" in warning for warning in warnings)
+    assert [w for w in warnings if w.startswith("body[2]:")] == [
+        "body[2]: 번호 수준 건너뜀(2단계 다음 4단계) — 간소화 모드는 Ⅰ.→1.→가.→1)→가) 순서 준수"
+    ]
 
 
 def test_report_l4_is_report_only(tmp_path):
