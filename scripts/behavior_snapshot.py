@@ -36,7 +36,7 @@ def snapshot(out_path):
     sys.path[:0] = [str(REPO), str(REPO / "tests")]
     work = Path(tempfile.mkdtemp(prefix="hwpx_snapshot_"))
     os.environ["KOREAN_REPORT_HWPX_OUT_DIR"] = str(work)
-    from korean_report_hwpx import server
+    from korean_report_hwpx import doctypes, server
     from korean_report_hwpx.engine import polish
     import sample_official
     import sample_release
@@ -147,6 +147,17 @@ def snapshot(out_path):
         for step, paragraph in enumerate(paragraphs[:: max(1, len(paragraphs) // 8)][:8]):
             call(f"row|{key}|{step}", server.edit_hwpx, source, [{"row_after": paragraph["id"], "rows": [["가", "나", "다"]]}],
                  str(work / f"r{index}_{step}.hwpx"))
+
+    for spec in doctypes.APPEALS:
+        example = spec.guide.example("")
+        target = work / f"{spec.key}.hwpx"
+        call(f"check|appeal|{spec.key}", server.check_structure, example, spec.key)
+        result_doc = call(f"build|appeal|{spec.key}", server.build_document, example, spec.key,
+                          out_path=str(target), export_markdown=True)
+        if result_doc:
+            call(f"read|appeal|{spec.key}", server.read_hwpx, str(target))
+    call("path|outside_output_root", server.build_document, {}, "objection",
+         out_path=str(work.parent / "outside.hwpx"))
 
     facts = server.PRESS_GUIDE["examples"][0].get("facts") or {"who": "가나다시", "when": "1월 5일", "what": "서비스를 시범 운영한다"}
     for agency in ("", agencies[0], agencies[-1]):

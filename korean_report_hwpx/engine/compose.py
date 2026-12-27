@@ -217,16 +217,16 @@ class Composer:
         if sup: el = el.replace("</hh:charPr>", "<hh:supscript/></hh:charPr>")
         self.cache[key] = self._add("charProperties", "charPr", el); return self.cache[key]
 
-    def para_pr(self, align="JUSTIFY", line=160, indent=0, left=0, prev=0, nxt=0, word=True, keep=False, heading_level=None, tab_ids=None):
+    def para_pr(self, align="JUSTIFY", line=160, indent=0, left=0, prev=0, nxt=0, word=True, keep=False, heading_level=None, tab_ids=None, *, right=0):
         """문단 모양 생성. heading_level 지정 시 HWPX 개요 번호의 문단 수준을 설정한다.
         tab_ids: 탭 위치가 있는 문단용 <hh:tabPr> id 목록. 지정 시 paraPr의 tabPrIDRef를 해당 id로 설정."""
-        key = ("p", align, line, indent, left, prev, nxt, word, keep, heading_level, tuple(tab_ids or ()))
+        key = ("p", align, line, indent, left, prev, nxt, word, keep, heading_level, tuple(tab_ids or ()), right)
         if key in self.cache: return self.cache[key]
         el = re.search(r'<hh:paraPr id="%s".*?</hh:paraPr>' % self.base_para, self.header, re.S).group(0)
         el = re.sub(r'horizontal="\w+"', f'horizontal="{align}"', el, count=1)
         el = re.sub(r'(<hh:lineSpacing type=")\w+(" value=")\d+', lambda m: f"{m.group(1)}PERCENT{m.group(2)}{line}", el)
         def mg(block, k):
-            v = {"intent": indent, "left": left, "right": 0, "prev": prev, "next": nxt}
+            v = {"intent": indent, "left": left, "right": right, "prev": prev, "next": nxt}
             for name, val in v.items():
                 block = re.sub(r'(<hc:%s value=")-?\d+' % name, lambda m: m.group(1) + str(val * k), block)
             return block

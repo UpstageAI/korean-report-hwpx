@@ -56,6 +56,20 @@ def test_packaged_notice(tmp_path, kind, alias, basis, label):
                    for warning in checked["warnings"])
 
 
+@pytest.mark.parametrize("kind", ["report", "objection", "press", "plan"])
+def test_external_form_reserved_name(tmp_path, monkeypatch, kind, caplog):
+    monkeypatch.setenv(letter_forms.LETTERS_DIR_ENV, str(tmp_path))
+    form = json.loads((letter_forms.BUILTIN_DIR / "처분사전통지.json").read_text())
+    form["doc_type"] = kind
+    (tmp_path / f"{kind}.json").write_text(json.dumps(form))
+
+    if kind == "plan":
+        assert letter_forms.current()[kind] == form
+    else:
+        assert kind not in letter_forms.current()
+        assert "예약어" in caplog.text
+
+
 def test_external_forms_reload_and_override(tmp_path, monkeypatch):
     monkeypatch.setenv(letter_forms.LETTERS_DIR_ENV, str(tmp_path))
     form = json.loads((letter_forms.BUILTIN_DIR / "처분사전통지.json").read_text())
