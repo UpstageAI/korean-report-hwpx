@@ -39,6 +39,7 @@ read_hwpx에서 원본 문단 ID를 확인한 뒤 edit_hwpx의 edits 배열에 �
 - {"find": "2026년", "replace": "2027년"}은 다른 고침을 마친 뒤 ID로 바꾼 문단과 새로 넣은 문단을 제외하고 찾아 바꾼다.
 서식을 채울 때는 read_hwpx(blanks=True)의 slots(이름 있는 빈칸·날짜 빈자리·선택 칸 등)와 lists(명단의 열 이름과 행별 문단 ID)를 원고와 짝짓는다. 표의 한 줄 입력은 read_form과 fill_form으로 채울 수 있다.
 한 문단에 이름표가 여럿이면 slots의 parts(이름 name, 빈자리 범위 start 이상 end 미만)를 보고, slots에 없던 그런 문단은 part_slots에 있다.
+금액·기간은 단위 앞의 빈자리를 채운다. 제출일과 제출기한이 함께 있으면 parts에 표시된 날짜 이름을 쓴다. 값이 길어 다음 이름표의 탭 위치를 맞추기 어려우면 warnings에 해당 이름표가 나온다.
 고친 곳의 전후(changes)를 보여 주고 old_values_left에 남은 날짜·수량도 고칠지 묻는다. list_blanks=True이면 blanks_left에 남은 빈칸과 새 문서 기준 ID를 준다.
 옛 .hwp(HWP 5.x)는 read_hwpx·read_form으로 읽기만 된다(결과에 format: "hwp"). 고치거나 채우려면 한글에서 HWPX로 저장한 뒤 edit_hwpx·fill_form을 쓴다. 암호·배포용·HWP 3.x 문서는 읽지 않는다.
 fill_form·edit_hwpx는 새 이름으로 저장한다. 로컬 out_path는 폴더도 가능하고 확장자를 생략하면 .hwpx를 붙인다. HTTP에서 읽거나 쓸 때는 기본 저장 폴더 바로 아래의 HWPX를 지정한다.

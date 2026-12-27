@@ -59,6 +59,23 @@ def _number(element, attribute, default=0):
     return int(raw)
 
 
+def _glyph_width(style):
+    """글자 모양의 크기·장평·자간으로 한 글자의 폭(HWPUNIT)을 추정한다."""
+    em = _number(style, "height", 1000)
+    properties = {child.localName: child for child in (_elements(style) if style is not None else ()) if child.namespaceURI == HEAD_NS}
+
+    @lru_cache(maxsize=256)
+    def glyph_width(char):
+        kind = fit.kind(char)
+        script = {"latin": "latin", "upper": "latin", "digit": "latin", "hangul": "hangul"}.get(kind, "symbol")
+        pt = em / PT * max(1, _number(properties.get("relSz"), script, 100)) / 100
+        ratio = max(1, _number(properties.get("ratio"), script, 100))
+        spacing = max(-99, _number(properties.get("spacing"), script))
+        return fit.width(char, pt, spacing, ratio)
+
+    return glyph_width
+
+
 def _overflows(cell, text, style):
     # Trailing spaces do not start another line in the cell.
     text = text.rstrip(" ")
@@ -76,16 +93,7 @@ def _overflows(cell, text, style):
     height -= _number(margin, "top") + _number(margin, "bottom")
     # Allow one line and estimate room for wrapped lines at 160% line spacing.
     lines = 1 + max(0, height - em) // max(1, em * 160 // 100)
-    properties = {child.localName: child for child in _elements(style) if child.namespaceURI == HEAD_NS}
-
-    @lru_cache(maxsize=256)
-    def glyph_width(char):
-        kind = fit.kind(char)
-        script = {"latin": "latin", "upper": "latin", "digit": "latin", "hangul": "hangul"}.get(kind, "symbol")
-        pt = em / PT * max(1, _number(properties.get("relSz"), script, 100)) / 100
-        ratio = max(1, _number(properties.get("ratio"), script, 100))
-        spacing = max(-99, _number(properties.get("spacing"), script))
-        return fit.width(char, pt, spacing, ratio)
+    glyph_width = _glyph_width(style)
 
     line = 1
     used = gap = 0
@@ -253,17 +261,22 @@ class Form:
                 if field.value.strip() in REVIEW_VALUES]
 
     @cached_property
-    def _char_styles(self):
-        # Styles are optional. _save reports unreadable entries when copying the package.
+    def _style_header(self):
         with ZipFile(BytesIO(self.data)) as package:
             try:
-                header = SectionParser().parseString(package.read("Contents/header.xml"))
+                return SectionParser().parseString(package.read("Contents/header.xml")).documentElement
             except (ValueError, ExpatError, LookupError, BadZipFile, OSError, RuntimeError):
-                return {}
-        styles = [header.documentElement]
-        for tag in ("refList", "charProperties", "charPr"):
-            styles = [child for node in styles for child in _children(node, tag, HEAD_NS)]
+                return None
+
+    def _styles(self, group, tag):
+        styles = [self._style_header] if self._style_header is not None else []
+        for name in ("refList", group, tag):
+            styles = [child for node in styles for child in _children(node, name, HEAD_NS)]
         return {style.getAttribute("id"): style for style in styles}
+
+    @cached_property
+    def _char_styles(self):
+        return self._styles("charProperties", "charPr")
 
     def read(self):
         return {

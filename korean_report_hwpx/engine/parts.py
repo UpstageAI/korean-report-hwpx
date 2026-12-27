@@ -74,6 +74,56 @@ def _bare_parts(text):
     return out
 
 
+# #는 인쇄 글자 사이의 한 자리다. >가 붙은 이름은 뒤의 단위에 값을 붙인다.
+# 문단 전체가 알려진 서식과 맞아야 한다. 이미 적힌 값은 다음 빈자리를 찾을 때만 읽는다.
+def _form(pattern, *names):
+    chunks = pattern.split("#")
+    regex = chunks[0]
+    for name, tail in zip(names, chunks[1:]):
+        if name in ("성명", "대리인", ">한글 금액"):
+            # 이름과 한글 금액에는 띄어쓰기도 들어간다. 뒤의 서명·호칭·원정이 경계다.
+            regex += rf"([{SPACE}가-힣A-Za-z0-9.,+_-]*)"
+        else:
+            regex += rf"([{SPACE}]*(?:[가-힣A-Za-z0-9.,+_-]+[{SPACE}]*)?)"
+        regex += tail
+    return re.compile(regex), names
+
+
+STAMP = rf"(?:{SIGN}|[\U000f0000-\U000ffffd])"
+SIGNER = r"(?:검\s*토\s*자(?:\s*[:：])?|팀장|과장)"
+UNIT_FORMS = (
+    _form(r"\s*금액\s*[:：]#원\s*", ">금액"),
+    _form(r"\s*기간\s*[:：]#일\s*", ">기간"),
+    _form(r"\s*금액\s*[:：]#원[ ,]+기간\s*[:：]#일\s*", ">금액", ">기간"),
+    _form(r"\s*기간\s*[:：]#일[ ,]+금액\s*[:：]#원\s*", ">기간", ">금액"),
+    _form(r"\s*제\s*출\s*일\s*[:：]#년#월#일\s*\(제출기한(?:\s*[:：])?#년#월#일\)\s*",
+          ">제출일 년", ">제출일 월", ">제출일 일", ">제출기한 년", ">제출기한 월", ">제출기한 일"),
+    _form(r"\s*다음과 같이 서기#년#월#일#시#분부터\s*", ">년", ">월", ">일", ">시", ">분"),
+    _form(r"#년\s+제#회\s*", ">년", ">회"),
+    _form(r"\s*금#원정\s*\([￦₩]#원정\)\s*", ">한글 금액", ">숫자 금액"),
+    _form(r"\s*｢조세범 처벌법｣\s*제#조\s*제#항\s*제#호\s*", ">조", ">항", ">호"),
+    _form(r"\s*조세범 처벌법\s+제#조\s*제#항\s*제#호\s+위반\s*", ">조", ">항", ">호"),
+    _form(r"\s*【접수번호】조사\s+국\(조사\s+과\)\s+제#호\s*", ">접수번호"),
+    _form(r"\s*※#연도#기분#세#원 부과처분\s*", ">연도", ">기분", ">세목", ">금액"),
+    _form(rf"\s*위 신청인\s+(?:○○)?세무서\(국, 실\)\s+과\s+팀\s+담당#급\s+성명#{STAMP}\s*",
+          ">직급", "성명"),
+    _form(rf"\s*{SIGNER}#급\s+성명#{STAMP}\s*", ">직급", "성명"),
+    _form(rf"\s*(?:OO지방국세청장\s+귀하\s+)?검토자#급#{STAMP}\s*", ">직급", "성명"),
+    _form(r"\s*○\s*성명\(대표자\)\s*[:：]\s*000 귀하\(대리인\s*[:：]#귀하\)\s*", "대리인"),
+    _form(r"\s*전화\(#\)#,\s*전송\(#\)#/공무원의 공식 전자우편주소\s+/공개구분\s*",
+          "전화 지역번호", "전화 번호", "전송 지역번호", "전송 번호"),
+)
+
+
+def _unit_parts(text):
+    for pattern, names in UNIT_FORMS:
+        match = pattern.fullmatch(text)
+        if match:
+            return [Part(name.lstrip(">"), match.start(i), match.end(i), name.startswith(">"))
+                    for i, name in enumerate(names, 1) if match[i] and not match[i].strip()]
+    return None
+
+
 def locate(text):
     """빈 부분만 돌려준다. 같은 이름이 둘이거나 글 중간의 안내문이면 짐작하지 않는다."""
     text = text.rstrip("\n")
@@ -83,6 +133,9 @@ def locate(text):
         dates = _date_parts(text)
         if dates is not None:
             return dates
+    units = _unit_parts(text)
+    if units is not None:
+        return units
     labels = []
     for colon in re.finditer("[:：]", text):
         # 이름표 끝에서 역으로 찾는다. 긴 공백이나 이미 채운 긴 값도 다음 이름표를 가리지 않는다.
@@ -116,7 +169,7 @@ def locate(text):
 
 
 def replacement(text, part, value):
-    """값 너비만큼의 빈 글자만 교체한다. 날짜는 단위 앞에 붙이고 탭·나머지 공백은 보존한다."""
+    """값 너비만큼의 빈 글자만 교체한다. 단위 앞의 값은 오른쪽에 붙인다."""
     start, end = part.start, part.end
     width = sum(2 if east_asian_width(ch) in "WF" else 1 for ch in value)
     if part.before_unit:

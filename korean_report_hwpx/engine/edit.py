@@ -9,7 +9,7 @@ from xml.parsers.expat import ExpatError
 from zipfile import ZipFile
 from io import BytesIO
 
-from . import parts, slots
+from . import parts, slots, tab_fill
 from .form import HEAD_NS, PARAGRAPH_NS, TEXT_NODES, Form, SectionParser, _children, _elements, _number, _source, destination_path
 from .xml import _INVALID_XML
 
@@ -96,6 +96,13 @@ class Paragraph:
         """글이 아닌 것(표·그림·구역 설정·누름틀 등)이 든 문단인지."""
         return any(node.localName != "t" for run in _children(self.element, "run") for node in _elements(run))
 
+    def insertion_home(self, visible, start, end):
+        """교체할 때는 가장 많이 쓰인 모양, 삽입할 때는 바로 앞 글자의 모양."""
+        if start == end:
+            return visible[max(0, start - 1)].home if visible else self.homes[0]
+        homes = [slot.home for slot in visible[start:end]]
+        return Counter(homes).most_common(1)[0][0]
+
     def replace(self, text, changes=None):
         """바뀐 글자만 갈아 끼운다. changes는 (시작, 끝, 새 글) 목록이고, 없으면 견주어 구한다."""
         old = self.text
@@ -119,16 +126,9 @@ class Paragraph:
             removed.update(range(i1, i2))
             if not added:
                 continue
-            if i2 > i1:
-                # 바꾸는 글은 바뀌는 부분에서 가장 많이 쓰인 글자 모양을 따른다.
-                homes = [slot.home for slot in visible[i1:i2]]
-                often = Counter(map(id, homes)).most_common(1)[0][0]
-                first = next(k for k, home in enumerate(homes) if id(home) == often)
-                inserts[i1 + first] = (added, homes[first])
-            else:
-                # 끼워 넣는 글은 바로 앞 글자(맨 앞이면 첫 글자)의 모양을 따른다.
-                near = visible[i1 - 1] if i1 else visible[0] if visible else None
-                inserts[i1] = (added, near.home if near else self.homes[0])
+            home = self.insertion_home(visible, i1, i2)
+            first = next((i for i in range(i1, i2) if visible[i].home is home), i1)
+            inserts[first] = (added, home)
         slots, number = [], 0
         for slot in self.slots:
             if slot.char:
@@ -270,6 +270,7 @@ class Document(Form):
         if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_EDITS:
             raise ValueError(f"edits는 1~{MAX_EDITS}개 객체 배열이어야 함")
         changes, touched, added, finds, new_rows = [], set(), {}, [], []
+        layout = tab_fill.TabLayout(self)
         written = count = 0
         changed_sections = set()
 
@@ -326,7 +327,8 @@ class Document(Form):
             if "fill" in edit:
                 if set(edit) != {"id", "fill"} or not isinstance(edit["fill"], dict) or not edit["fill"]:
                     raise ValueError(f"edits[{index}]: 이름표를 채우려면 {{id, fill: {{이름: 값}}}}으로 적으세요")
-                text, places = _fill_parts(paragraph, edit["fill"], index)
+                text, places, warnings = _fill_parts(paragraph, edit["fill"], index, layout)
+                self.warnings.extend(warnings)
                 if text != before:
                     written = _budget(written, sum(len(value) for value in edit["fill"].values()))
                     paragraph.replace(text, places)
@@ -573,13 +575,13 @@ def _line(value, index, name):
     return value
 
 
-def _fill_parts(paragraph, values, index):
+def _fill_parts(paragraph, values, index, layout):
     """문단 원문 좌표로 고칠 범위를 먼저 모두 확인한다. 다른 이름표의 모양과 위치는 건드리지 않는다."""
     fields = {part.name: part for part in slots.paragraph_parts(paragraph)}
     if not fields:
         raise ValueError(f"{paragraph.key}: 이름표별 빈자리를 구분할 수 없거나 이미 채운 문단임")
     before = paragraph.text
-    places = []
+    changes = []
     for name, value in values.items():
         if name not in fields:
             raise ValueError(f"{paragraph.key}: 빈 이름표를 찾을 수 없음: {str(name)[:40]} — blanks=True로 확인하세요")
@@ -587,7 +589,8 @@ def _fill_parts(paragraph, values, index):
         if any(ch in value for ch in "\x85\u2028\u2029"):
             raise ValueError(f"edits[{index}].fill 값에는 줄바꿈을 넣을 수 없음")
         if value:
-            places.append(parts.replacement(before, fields[name], value))
+            changes.append((fields[name], parts.replacement(before, fields[name], value)))
+    places, warnings = tab_fill.balance(layout, paragraph, changes)
     places.sort()
     pieces, offset = [], 0
     for start, end, value in places:
@@ -596,7 +599,7 @@ def _fill_parts(paragraph, values, index):
     pieces.append(before[offset:])
     if sum(map(len, pieces)) > max(MAX_TEXT, len(before)):
         raise ValueError(f"{paragraph.key}: 채운 문단이 {MAX_TEXT:,}자를 넘음")
-    return "".join(pieces), places
+    return "".join(pieces), places, warnings
 
 
 def read(file, root, query, include_empty, start, limit, blanks=False):
