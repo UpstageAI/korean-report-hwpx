@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import pytest
 
 from korean_report_hwpx import server
+from korean_report_hwpx.engine import parts
 from korean_report_hwpx.engine.form import HEAD_NS, PARAGRAPH_NS, SECTION_NS
 
 
@@ -165,3 +166,12 @@ def test_two_original_rows_extend_one_merge_and_shift_cell_zone(tmp_path):
     assert [p.text for p in root.findall(".//{*}tc/{*}subList/{*}p/{*}run/{*}t")] == ["유형", "첫째", "첫째 뒤", "둘째", "둘째 뒤", "끝"]
     assert root.find(".//{*}cellSpan").get("rowSpan") == "4"
     assert [(z.get("startRowAddr"), z.get("endRowAddr")) for z in root.findall(".//{*}cellzone")] == [("0", "3"), ("4", "4")]
+
+
+@pytest.mark.parametrize("text", [
+    "구분: 대표 성명:     ",                      # 한 칸 띄운 '구분:'은 빈자리가 아니다
+    "작성방법: 날짜:   과 성명:  을 적습니다",       # 작성 안내 문장
+])
+def test_single_space_or_instruction_is_not_a_blank(text):
+    names = [part.name for part in parts.locate(text)]
+    assert "구분" not in names and "작성방법" not in names and "날짜" not in names

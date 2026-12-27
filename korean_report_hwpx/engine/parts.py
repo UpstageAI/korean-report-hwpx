@@ -99,7 +99,7 @@ def locate(text):
         if not PREFIX.fullmatch(text[:labels[0].start()]):
             return []
         names = ["".join(label["name"].split()) for label in labels]
-        if len(set(names)) != len(names) or {"안내", "유의사항", "근거", "참고"} & set(names):
+        if len(set(names)) != len(names) or {"안내", "유의사항", "근거", "참고", "작성방법", "기재방법", "작성요령"} & set(names):
             return []
         parts = []
         for i, label in enumerate(labels):
@@ -107,8 +107,11 @@ def locate(text):
             between = text[label.end():end]
             closing = text[:label.start()].rstrip().endswith("(") and between.lstrip().startswith(")")
             stamp = re.fullmatch(r"[\s]+[\U000f0000-\U000ffffd]", between)
-            if SEPARATOR.fullmatch(between) or closing or stamp:
-                parts.append(Part(names[i], label.end(), label.end() + len(between) - len(between.lstrip(SPACE))))
+            blank = len(between) - len(between.lstrip(SPACE))
+            # 다음 이름표 앞의 빈자리는 공백 두 칸 이상이나 탭이어야 한다('구분: 대표 성명:'의 한 칸은 빈자리가 아니다).
+            spaced = i + 1 == len(labels) or blank >= 2 or "\t" in between or closing or stamp
+            if (SEPARATOR.fullmatch(between) or closing or stamp) and spaced:
+                parts.append(Part(names[i], label.end(), label.end() + blank))
     return parts if len({p.name for p in parts}) == len(parts) else []
 
 
