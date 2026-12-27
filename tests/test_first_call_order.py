@@ -59,7 +59,9 @@ def test_tools_point_to_the_guide_before_their_parameters(first_call):
 def test_each_input_has_a_one_line_description(first_call):
     _, tools = first_call
     alias = tools["build_from_structure"]   # 별칭은 build_document 설명을 가리키고 입력이 같다
-    assert "build_document" in alias.description and alias.input_schema == tools["build_document"].input_schema
+    assert "build_document" in alias.description
+    same = ("properties", "required")   # 스키마 제목(…Arguments)은 mcp 판에 따라 도구 이름을 따라가므로 비교하지 않는다
+    assert {k: alias.input_schema.get(k) for k in same} == {k: tools["build_document"].input_schema.get(k) for k in same}
     for tool in tools.values():
         if tool is alias:
             continue
