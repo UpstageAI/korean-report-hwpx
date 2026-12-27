@@ -77,6 +77,16 @@ def current():
     return _load() if forms is None else forms
 
 
+def matches_label(label, key, *, ambiguity_error):
+    """표시 이름만 받은 호출의 소유 서식을 확인한다. 등록 전 이름은 호출자의 기본 서식을 따른다."""
+    owners = {kind for kind, form in current().items() if form["label"] == label}
+    if owners and key not in owners:
+        return False
+    if len(owners) > 1:
+        raise ValueError(ambiguity_error)
+    return True
+
+
 def snapshot(function):
     @wraps(function)
     def wrapped(*args, **kwargs):

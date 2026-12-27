@@ -2,6 +2,7 @@
 import json
 import re
 
+from . import doctypes
 from .doctype import _josa
 from .engine import compose as C
 from .structure_check import _document_blanks, check
@@ -110,8 +111,7 @@ def draft(facts, ministry=""):
 
     # 기관
     m = ministry or facts.get("ministry", "")
-    if m not in C.ministries():
-        raise ValueError(f"보도자료는 기관 지정이 필요합니다(52개 중 하나, list_ministries 참고): {m or '(없음)'}")
+    doctypes.PRESS.check_ministry(m)
 
     # kind
     kind = facts.get("kind") or "보도자료"

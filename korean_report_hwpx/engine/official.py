@@ -892,17 +892,14 @@ def _with_draft_footer(doc):
     }
 
 
-def _review_basis(doc, label):
+def _review_basis(doc, label, review_form_id):
     basis = list(_basis_blocks(doc.get("body") or []))
     if not any("evidence" in block for block in basis):
         return []
-    if label is not None:
-        # 서버가 같은 함수에 다른 공문형 서식의 표시 이름도 전달한다.
-        kinds = {kind for kind, form in letter_forms.current().items() if form["label"] == label}
-        if kinds and "civil_reply" not in kinds:
-            return []
-        if len(kinds) > 1:
-            raise ValueError("민원 회신과 다른 서식의 이름이 같아 내부 근거 확인란을 구분할 수 없습니다.")
+    if label is not None and not letter_forms.matches_label(
+        label, review_form_id, ambiguity_error="민원 회신과 다른 서식의 이름이 같아 내부 근거 확인란을 구분할 수 없습니다."
+    ):
+        return []
     return basis
 
 
@@ -947,8 +944,8 @@ class CivilReplyComposer(OfficialComposer):
     DOCUMENT_LABEL = "민원 회신문"
     CIVIL_REPLY = True
 
-    def __init__(self, org, doc, logo_path=None, *, label=None):
-        self.review_basis = _review_basis(doc, label)
+    def __init__(self, org, doc, logo_path=None, *, label=None, review_form_id="civil_reply"):
+        self.review_basis = _review_basis(doc, label, review_form_id)
         if label is not None:
             self.DOCUMENT_LABEL = label
         super().__init__(org, _with_draft_footer(doc) if self.review_basis else doc, logo_path)
@@ -982,7 +979,7 @@ class CivilReplyComposer(OfficialComposer):
         return closing
 
 
-def compose_civil_reply(org, doc, dst, logo_path=None, label=None):
-    composer = CivilReplyComposer(org, doc, logo_path=logo_path, label=label)
+def compose_civil_reply(org, doc, dst, logo_path=None, label=None, *, review_form_id="civil_reply"):
+    composer = CivilReplyComposer(org, doc, logo_path=logo_path, label=label, review_form_id=review_form_id)
     composer.build(dst)
     return composer
