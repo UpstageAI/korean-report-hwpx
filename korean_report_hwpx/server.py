@@ -140,15 +140,18 @@ def writing_guide_prompt(doc_type: str = "report", ministry: str = "") -> str:
     return guide_text(doc_type, ministry or None) + "\n\n[구조 예시]\n" + json.dumps(ex, ensure_ascii=False, indent=1)
 
 
-def _read_request(structure: dict | str, doc_type: str, style: str, report_kind: str) -> tuple[dict, str]:
-    """도구가 받은 구조(JSON 문자열도 됨)와 문서 종류를 읽고, style·report_kind 값을 확인한다. (구조, 문서 종류)"""
+def _read_request(structure: dict | str, doc_type: str, style: str, report_kind: str) -> tuple[dict, doctypes.DocType, list[str]]:
+    """도구가 받은 구조와 문서 종류를 읽고, 옵션과 최상위 문자열 칸을 확인한다."""
     parsed = _as_structure(structure)
     doc_type = _infer_doc_type(parsed, doc_type)
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     if report_kind not in REPORT_KINDS:
         raise ValueError(f"report_kind은 'standard' 또는 'internal': {report_kind}")
-    return parsed, doc_type
+    spec = doctypes.get(doc_type)
+    if spec.infer:
+        spec = spec.infer(parsed)
+    return parsed, spec, spec.guide.string_field_errors(parsed)
 
 
 @_tool()
@@ -162,8 +165,10 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     report_kind: 'standard'(기본, 일반 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호, 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식).
     돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report일 때)}.
     style: 'standard'(기본) | 'simplified'(간소화 모드 — 번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과 추가 점검)."""
-    structure, doc_type = _read_request(structure, doc_type, style, report_kind)
-    spec, s, w = checked_document(structure, doc_type, style, ministry, report_kind)
+    structure, spec, errors = _read_request(structure, doc_type, style, report_kind)
+    if errors:
+        return {"ok": False, "doc_type": spec.document_key, "warnings": errors, "blanks": []}
+    spec, s, w = checked_document(structure, spec, style, ministry, report_kind)
     t = spec.document_key
     result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, spec)}
     # 보고서일 때 분량 예측
@@ -370,21 +375,23 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         for image in (logo_path, slogan_path):
             if image:
                 http_security.asset_path(image)
-    structure, doc_type = _read_request(structure, doc_type, style, report_kind)
+    structure, spec, errors = _read_request(structure, doc_type, style, report_kind)
+    if errors:
+        raise ValueError("\n".join(errors))
     source = deepcopy(structure) if structure.get("split_by_recipient") is True else None
-    spec, s, w = checked_document(structure, doc_type, style, ministry, report_kind)
+    spec, s, w = checked_document(structure, spec, style, ministry, report_kind)
     t = spec.document_key
     build = spec.build
     selected_options = dict(polish=polish, logo_path=logo_path, slogan_path=slogan_path, export_markdown=export_markdown,
                             style=style != "standard", report_kind=report_kind != "standard", target_pages=target_pages)
     if any(value and name not in build.allowed_options for name, value in selected_options.items()):
         raise ValueError(build.option_error)
+    spec.check_ministry(ministry)
     if build.prepare:
         w.extend(build.prepare(s, ministry))
     result = {"hwpx": "", "doc_type": t, "문서종류": spec.label, "기관": ministry or "공통(미지정)", "warnings": w,
               "blanks": _document_blanks(s, spec), "structure": s}
     org = ministry if ministry and ministry != "공통" else ""
-    spec.check_ministry(org)
     filename_org = org
     if build.filename_org and isinstance(s.get(build.filename_org), str):
         filename_org = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', '_', s[build.filename_org]).strip(" .") or org

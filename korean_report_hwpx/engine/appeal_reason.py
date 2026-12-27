@@ -5,10 +5,12 @@ from copy import deepcopy
 
 from .report import UnnumberedText
 
+PRECEDENT_TYPES = ("판례", "예규", "심판례", "심사례")
+
 SCHEMA = {
     "grounds": [{"law": "법령명", "article": "조문", "summary": "요지"}],
     "arguments": ["청구인 주장 문단"],
-    "precedents": [{"type": "판례 | 예규 | 심판례", "number": "사건·문서 번호", "date": "날짜",
+    "precedents": [{"type": " | ".join(PRECEDENT_TYPES), "number": "사건·문서 번호", "date": "날짜",
                     "summary": "사례 요지", "relation": "우리 사건과의 관계"}],
     "rebuttal": "처분청 의견에 대한 반론(선택)",
     "issues": "쟁점", "conclusion": "결론",
@@ -18,7 +20,9 @@ SCHEMA = {
 def records(value, key, columns):
     if not isinstance(value, list):
         raise ValueError(f"{key}는 객체 배열이어야 합니다.")
-    for item in value:
+    for i, item in enumerate(value):
+        if key == "precedents" and isinstance(item, dict) and item.get("type", "") not in ("", *PRECEDENT_TYPES):
+            raise ValueError(f"precedents[{i}].type은 {', '.join(PRECEDENT_TYPES)} 중에서 선택하세요.")
         if (not isinstance(item, dict) or not item or item.keys() - columns.keys()
                 or not all(isinstance(v, str) for v in item.values())):
             raise ValueError(f"{key} 항목은 {', '.join(columns)} 칸에 문자열을 입력하세요.")
@@ -27,10 +31,7 @@ def records(value, key, columns):
 
 def normalize(key, value):
     if key in ("grounds", "precedents"):
-        items = records(value, key, SCHEMA[key][0])
-        if key == "precedents" and any(p.get("type") and p["type"] not in ("판례", "예규", "심판례") for p in items):
-            raise ValueError("precedents.type은 판례, 예규, 심판례 중에서 선택하세요.")
-        return items
+        return records(value, key, SCHEMA[key][0])
     if key == "arguments":
         if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
             raise ValueError("arguments는 주장 문단의 문자열 배열이어야 합니다.")
@@ -62,7 +63,7 @@ def warnings(doc):
     return [message for key, message in messages.items() if not _has_text(doc.get(key))]
 
 
-def _with_unit(value, unit):
+def with_unit(value, unit):
     """숫자만 주어진 칸에 단위를 붙이고, 뒤따르는 '(예시)' 등 원고의 주석은 보존한다."""
     return re.sub(r"^([+-]?[0-9][0-9,]*(?:\.[0-9]+)?)(?=\s*(?:\(|$))", r"\g<1>" + unit, value)
 
@@ -83,19 +84,19 @@ def _disposition_lines(doc, fields):
     add(authority_label, doc.get("authority"))
     add("통지를 받은 날" if pre_assessment else "처분통지를 받은 날", doc.get("notice_date"))
     period = disposition.get("period", "")
-    amount = _with_unit(disposition.get("amount", ""), "원")
+    amount = with_unit(disposition.get("amount", ""), "원")
     # 국세 과세전적부심사의 세액 칸 자체가 통지세액이다. 지방세 서식에는 두 칸이 따로 있다.
     amount_is_notice = pre_assessment and not separate_notified
-    parts = [_with_unit(disposition.get("year", ""), "년도"), disposition.get("month"),
-             "" if pre_assessment else _with_unit(period, "기분"), disposition.get("tax"),
+    parts = [with_unit(disposition.get("year", ""), "년도"), disposition.get("month"),
+             "" if pre_assessment else with_unit(period, "기분"), disposition.get("tax"),
              "" if amount_is_notice else amount]
     details = " ".join(filter(None, parts))
     add("통지 내용" if pre_assessment else "처분 내용",
         " — ".join(filter(None, (details, disposition.get("text")))))
     if pre_assessment:
         add("과세기간", period)
-        add("통지세액", amount if amount_is_notice else _with_unit(doc.get("notified_amount", ""), "원"))
-        add("청구세액", _with_unit(doc.get("claim_amount", ""), "원"))
+        add("통지세액", amount if amount_is_notice else with_unit(doc.get("notified_amount", ""), "원"))
+        add("청구세액", with_unit(doc.get("claim_amount", ""), "원"))
     return lines
 
 
@@ -123,8 +124,10 @@ def blocks(doc, fields, display_date):
     def items(lines):
         return [{"type": "l3", "text": UnnumberedText(line)} for line in lines if line and line.strip()]
 
-    grounds = (" ".join(g[key] for key in ("law", "article", "summary") if g.get(key, "").strip())
-               for g in doc.get("grounds", []))
+    grounds = []
+    for ground in doc.get("grounds", []):
+        citation = " ".join(filter(None, (ground.get("law", "").strip(), ground.get("article", "").strip())))
+        grounds.append(" — ".join(filter(None, (citation, ground.get("summary", "").strip()))))
     reasons = [
         *section("l2", "관련 법령", items(grounds)),
         *section("l2", "청구인 주장", items(doc.get("arguments", []))),

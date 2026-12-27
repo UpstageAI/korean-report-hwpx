@@ -10,7 +10,7 @@
   "reason_title": "불복이유서",
   "reason_width": 465,
   "reason_lines": 3,
-  "required": ["claimant.name", "authority", "notice_date", "disposition", "reason"],
+  "required": ["claimant.name", "claimant.address", "authority", "notice_date", "disposition", "disposition.amount", "reason"],
   "fields": {
     "claimant.name": {"label": "성 명"},
     "claimant.id": {"label": "주민등록번호 (사업자등록번호)"},
@@ -839,8 +839,17 @@
       ]
     }
   ],
-  "example": {
+  "auto_example": {
     "claimant": {"name": "예시 법인"},
+    "authority": "예시세무서장",
+    "notice_date": "2026-05-07",
+    "disposition": {"tax": "법인세", "amount": "120,000", "year": "2025"},
+    "date": "2026-05-20",
+    "reason": "중복 반영된 금액에 대한 부과처분의 취소를 구합니다.",
+    "recipient": "세무서장"
+  },
+  "example": {
+    "claimant": {"name": "예시 법인", "address": "서울특별시 ○○구"},
     "authority": "예시세무서장",
     "notice_date": "2026-05-07",
     "disposition": {"tax": "법인세", "amount": "120,000", "year": "2025"},

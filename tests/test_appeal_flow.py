@@ -310,8 +310,10 @@ def test_reason_dates_and_warnings(tmp_path, raw, display, valid):
 def test_freeform_reason_and_body_keep_output_and_warnings(tmp_path, doc, lines):
     made, section, _, md = build(tmp_path, "objection", doc)
     assert made["warnings"] == server.check_structure(doc, "objection")["warnings"] == [
-        "청구인 성명(claimant.name) 칸을 채워 주세요.", "처분청(authority) 칸을 채워 주세요.",
+        "청구인 성명(claimant.name) 칸을 채워 주세요.", "주소(거소) 또는 사업장 소재지(claimant.address) 칸을 채워 주세요.",
+        "처분청(authority) 칸을 채워 주세요.",
         "처분통지일(notice_date) 칸을 채워 주세요.", "처분 내용(disposition) 칸을 채워 주세요.",
+        "처분 세액(disposition.amount) 칸을 채워 주세요.",
     ]
     title = server.get_rules(doc_type="objection")["reason_title"]
     paragraphs = [text(p) for p in section.findall("{*}p")]
@@ -387,7 +389,7 @@ def test_partial_disposition_satisfies_one_required_group():
     empty = server.check_structure({}, "objection")["blanks"]
     assert {"위치": "disposition", "필수": True, "자리표시": ""} in empty
     partial = server.check_structure({"disposition": {"tax": "법인세"}}, "objection")["blanks"]
-    assert not any(b["필수"] for b in partial if b["위치"].startswith("disposition"))
+    assert [b["위치"] for b in partial if b["필수"] and b["위치"].startswith("disposition")] == ["disposition.amount"]
 
 
 def test_dates_in_evidence_and_submission_header_are_checked(tmp_path):
@@ -420,3 +422,151 @@ def test_new_form_dates_include_units_in_one_text_run(tmp_path, kind, doc):
     _, section, _, md = build(tmp_path, kind, doc)
     assert sum("2026년 12월 31일" in text(t) for t in section.iterfind(".//{*}t")) == 2
     assert md.count("2026년 12월 31일") == 2
+
+
+def test_review_precedents_in_reason_guide_and_schema(tmp_path):
+    kind = "review_request"
+    guide = server.get_writing_guide(kind)
+    choices = ["판례", "예규", "심판례", "심사례"]
+    assert guide["schema"][kind]["precedents"][0]["type"].split(" | ") == choices
+    assert "·".join(choices) in guide["guide"]
+    numbers = ["심사-법인-2016-0035", "감심-1996-0017"]
+    doc = {"precedents": [{"type": "심사례", "number": n} for n in numbers]}
+    _, section, _, md = build(tmp_path, kind, doc)
+    for n in numbers:
+        assert f"심사례 {n}" in text(section) and f"심사례 {n}" in md
+    for invalid in ("결정례", 123):
+        doc["precedents"][1]["type"] = invalid
+        with pytest.raises(ValueError) as error:
+            server.check_structure(doc, kind)
+        assert "precedents[1].type" in str(error.value)
+        assert all(choice in str(error.value) for choice in choices)
+
+
+@pytest.mark.parametrize("kind,amount_path", [
+    ("objection", "disposition.amount"), ("review_request", "disposition.amount"),
+    ("tax_tribunal", "disposition.amount"), ("local_objection", "disposition.amount"),
+    ("local_tribunal", "disposition.amount"), ("pre_assessment_review", "disposition.amount"),
+    ("pre_assessment_review_nts", "disposition.amount"), ("local_pre_assessment_review", "notified_amount"),
+])
+def test_petitions_require_address_and_amount_before_signing(kind, amount_path):
+    doc = server.get_writing_guide(kind)["example_" + kind]
+    doc["claimant"].pop("address")
+    doc["authority"] = "○○ 기관"
+    doc.pop("date")
+    amount_owner = doc if amount_path == "notified_amount" else doc["disposition"]
+    amount_key = amount_path.split(".")[-1]
+    amount_owner.pop(amount_key)
+    checked = server.check_structure(doc, kind)
+    slots = {b["위치"]: b["필수"] for b in checked["blanks"]}
+    assert not checked["ok"] and slots["date"] is False
+    assert {path for path, required in slots.items() if required} == {"claimant.address", "authority", amount_path}
+    assert all(any(f"({path})" in w for w in checked["warnings"]) for path in ("claimant.address", amount_path))
+    amount_owner[amount_key] = 0
+    doc["claimant"]["address"] = "예시 주소"
+    if amount_path == "notified_amount":
+        doc["disposition"].pop("amount")
+    assert server.check_structure(doc, kind)["ok"]
+
+
+@pytest.mark.parametrize("kind", ["objection", "review_request", "tax_tribunal"])
+@pytest.mark.parametrize("tax", ["부가가치세 외 2건", "법인세(예시)", "기타 세목"])
+def test_tax_name_free_text_not_suffixed_in_reason(tmp_path, kind, tax):
+    """한글 세목 이름만 '세'를 보충한다. 설명이 섞인 값은 이유서에 그대로 쓴다."""
+    _, _, _, md = build(tmp_path, kind, {"disposition": {"tax": tax}, "issues": "쟁점 원고"})
+    reason = md.split("## " + server.get_rules(doc_type=kind)["reason_title"])[1]
+    assert tax in reason and tax + "세" not in reason
+
+
+@pytest.mark.parametrize("kind", ["objection", "review_request", "tax_tribunal", "pre_assessment_review"])
+@pytest.mark.parametrize("tax", ["법인", "법인세"])
+def test_tax_name_in_form_and_reason(tmp_path, kind, tax):
+    doc = {"disposition": {"tax": tax}, "issues": "쟁점 원고"}
+    _, section, _, md = build(tmp_path, kind, doc)
+    md_front, md_reason = md.split("## " + server.get_rules(doc_type=kind)["reason_title"])
+    body = "\n".join(text(p) for p in section.findall("{*}p") if p.find(".//{*}tbl") is None)
+    for part in (text(section.find(".//{*}tbl")), body, md_front, md_reason):
+        assert "법인세" in part and "법인세세" not in part
+
+
+@pytest.mark.parametrize("kind", ["local_objection", "local_tribunal"])
+@pytest.mark.parametrize("details,expected", [
+    ({"month": "2026. 10.", "tax": "취득세", "amount": "120,000,000"},
+     "추징(부과연월: 2026. 10., 세목: 취득세, 세액: 120,000,000원)"),
+    ({"amount": "5,000원"}, "추징(세액: 5,000원)"),
+    ({"amount": 0}, "추징(세액: 0원)"),
+    ({}, "추징"),
+    ({"tax": "취득세"}, "추징(세목: 취득세)"),
+])
+def test_local_disposition_labels_only_supplied_values(tmp_path, kind, details, expected):
+    _, section, _, md = build(tmp_path, kind, {"disposition": {"text": "추징", **details}})
+    cell = next(c for c in section.find(".//{*}tbl").iterfind(".//{*}tc") if text(c).startswith("③"))
+    assert text(cell.findall("{*}subList/{*}p")[1]) == expected
+    assert expected in md
+
+
+def test_grounds_separate_only_supplied_summary(tmp_path):
+    doc = {"grounds": [{"law": "법인세법", "article": "제52조제1항", "summary": "부당행위계산 부인"},
+                      {"article": "제2조", "summary": " "}, {"summary": "요지만 기재"}]}
+    _, section, _, md = build(tmp_path, "review_request", doc)
+    entries = ["법인세법 제52조제1항 — 부당행위계산 부인", "제2조", "요지만 기재"]
+    paragraphs = [paragraph_text(p) for p in section.findall("{*}p")]
+    for i, entry in enumerate(entries, 1):
+        assert f"{i})\t{entry}" in paragraphs and f"    {i}) {entry}" in md.splitlines()
+
+
+@pytest.mark.parametrize("kind", ["local_objection", "local_tribunal", "local_pre_assessment_review",
+                                  "local_opinion_statement", "objection", "review_request", "tax_tribunal"])
+def test_first_guide_step_names_applicable_appeal_law(kind):
+    guide = server.get_writing_guide(kind)["guide"]
+    first = next(line for line in guide.splitlines() if line.startswith("1)"))
+    if kind.startswith("local_"):
+        assert "지방세기본법 제90조(이의신청)·제91조(심판청구)" in first and "국세기본법 제62조" not in guide
+    else:
+        assert "국세기본법 제62조·제69조 원문" in first
+
+
+@pytest.mark.parametrize("kind", ["evidence_list", "tax_tribunal", "review_request", "objection",
+                                  "local_objection", "local_tribunal", "local_pre_assessment_review"])
+def test_inventory_guide_explains_when_it_is_required(kind):
+    guide = server.get_writing_guide(kind)["guide"]
+    for literal in ("국세기본법 시행규칙 제27조의2", "조세심판", "심판청구서·답변서·항변서",
+                    "별지 제36호의2서식", "함께 냅니다", "심사청구·이의신청·지방세", "참고용"):
+        assert literal in guide
+
+
+def test_inventory_header_blanks_use_the_standalone_labels(tmp_path):
+    standalone = server.get_writing_guide("evidence_list")["example_evidence_list"]
+    standalone.pop("case_number")
+    assert server.check_structure(standalone, "evidence_list")["ok"]
+    standalone.pop("date")
+    slots = {b["위치"]: b for b in server.check_structure(standalone, "evidence_list")["blanks"]}
+    assert slots["case_number"]["필수"] is False and slots["date"]["필수"] is True
+    labels = {"case_number": "청구번호 또는 접수번호", "date": "제출일"}
+    for path, label in labels.items():
+        assert slots[path]["이름표"] == label
+    for header in ({}, {"date": "2026-12-27"}, {"case_number": "접수 예시"}, {"case_number": "접수 예시", "date": "2026-12-27"}):
+        doc = {"evidence": ["거래명세서"], "evidence_header": header}
+        checked = server.check_structure(doc, "tax_tribunal")
+        made, _, _, _ = build(tmp_path, "tax_tribunal", doc)
+        assert checked["blanks"] == made["blanks"]
+        assert not any("evidence_header" in w for w in checked["warnings"])
+        attached = [b for b in checked["blanks"] if b["위치"].startswith("evidence_header.")]
+        assert attached == [{"위치": f"evidence_header.{p}", "자리표시": "", "필수": False, "이름표": label}
+                            for p, label in labels.items() if p not in header]
+    no_evidence = server.check_structure({"evidence": []}, "tax_tribunal")
+    assert not any(b["위치"].startswith("evidence_header.") for b in no_evidence["blanks"])
+    for kind, doc, path in [("evidence_list", {"case_number": "접수 ○○"}, "case_number"),
+                            ("tax_tribunal", {"evidence": ["명세서"], "evidence_header": {"case_number": "접수 ○○"}},
+                             "evidence_header.case_number")]:
+        blanks = server.check_structure(doc, kind)["blanks"]
+        assert {"위치": path, "자리표시": "○○", "필수": False, "이름표": labels["case_number"]} in blanks
+
+
+def test_review_evidence_heading_stays_with_first_item(tmp_path):
+    _, section, header, _ = build(tmp_path, "review_request", {"evidence": ["거래명세서"]})
+    paragraphs = section.findall("{*}p")
+    i = next(i for i, p in enumerate(paragraphs) if text(p) == "증거 목록")
+    prop = header.find(f".//{{*}}paraPr[@id='{paragraphs[i].get('paraPrIDRef')}']")
+    assert prop.find(".//{*}breakSetting").get("keepWithNext") == "1"
+    assert text(paragraphs[i + 1]) == "1. 거래명세서"

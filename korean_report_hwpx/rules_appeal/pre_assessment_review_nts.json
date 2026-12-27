@@ -47,7 +47,7 @@
     "agent.birth_date": {"label": "생년월일", "type": "date"},
     "agent.phone": {"label": "(휴대)전화번호"}
   },
-  "required": ["claimant.name", "authority", "notice_date", "disposition", "reason", "review_type"],
+  "required": ["claimant.name", "claimant.address", "authority", "notice_date", "disposition", "disposition.amount", "reason", "review_type"],
   "pages": [
     {
       "left": 57.3,
@@ -1031,7 +1031,7 @@
   ],
   "reason_title": "불복이유서",
   "example": {
-    "claimant": {"name": "예시 법인"},
+    "claimant": {"name": "예시 법인", "address": "서울특별시 ○○구"},
     "authority": "예시세무서장",
     "notice_date": "2026-05-07",
     "disposition": {"tax": "법인세", "amount": "120,000원"},

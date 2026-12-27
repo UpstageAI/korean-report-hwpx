@@ -36,7 +36,7 @@
     "date": {"label": "작성일", "type": "date"},
     "agent.principal": {"label": "위임자(납세자)"}
   },
-  "required": ["claimant.name", "authority", "notice_date", "disposition", "reason"],
+  "required": ["claimant.name", "claimant.address", "authority", "notice_date", "disposition", "notified_amount", "reason"],
   "pages": [
     {
       "left": 59.2,
@@ -1096,10 +1096,11 @@
   ],
   "reason_title": "불복이유서",
   "example": {
-    "claimant": {"name": "예시 법인"},
+    "claimant": {"name": "예시 법인", "address": "서울특별시 ○○구"},
     "authority": "예시시장",
     "notice_date": "2026-05-07",
     "disposition": {"tax": "취득세", "amount": "120,000원"},
+    "notified_amount": "120,000원",
     "claim_amount": "60,000원",
     "date": "2026-05-20",
     "reason": "중복된 금액의 감액을 구합니다."

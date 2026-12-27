@@ -59,10 +59,18 @@ def schema(form, *, overview=False):
     return result
 
 
+_INVENTORY_GUIDE = (
+    "국세기본법 시행규칙 제27조의2에 따라 조세심판의 심판청구서·답변서·항변서를 낼 때는 "
+    "별지 제36호의2서식의 증거목록을 함께 냅니다. 심사청구·이의신청·지방세 불복에서는 이 서식을 참고용으로 쓸 수 있습니다."
+)
+
+
 def guidance(form, key, label):
     source = form["source"]
     lines = [f'{label} ({key}) · {source["law"]} {source["form"]} <{source.get("action", "개정")} {source["revision"]}>']
     kind = form.get("kind", "petition")
+    local = source["law"] == "지방세기본법 시행규칙"
+    local_path = "지방세기본법 제90조(이의신청)·제91조(심판청구)에서 해당 절차를 확인하세요."
     if form["recipients"]:
         lines.append(f'받는 곳은 {" / ".join(form["recipients"])} 귀하입니다.')
     elif "recipient" in form["fields"]:
@@ -70,18 +78,20 @@ def guidance(form, key, label):
     lines.append("원고에서 확인한 값만 입력하고, 필수 빈칸부터 사용자에게 물어보세요. "
                  "날짜는 YYYY-MM-DD, YYYY. M. D., YYYY년 M월 D일, YYYYMMDD 중 하나로 적으세요.")
     if kind == "inventory":
-        lines.extend(["1) 청구번호 또는 접수번호, 청구인, 처분청, 제출자와 제출일을 적으세요.",
+        lines.extend([_INVENTORY_GUIDE,
+                      "1) 청구인, 처분청, 제출자와 제출일을 적으세요. 청구번호 또는 접수번호는 부여받은 뒤 적으세요.",
                       "2) evidence에 증거별 명칭·작성일·작성자·입증취지를 적으세요. 번호를 생략하면 제출자에 따라 차례로 붙습니다. "
                       "추가 제출은 첫 행의 number에 이어 쓸 번호를 적으세요.",
                       "3) check_structure로 빈칸과 날짜를 확인한 뒤 build_document로 증거목록을 만드세요."])
     elif kind == "statement":
-        lines.extend(["1) 사건번호와 의견을 진술할 사람, 받을 기관을 확인하세요. 접수번호·접수일은 접수기관이 씁니다.",
+        lines.extend(["1) 사건번호와 의견을 진술할 사람, 받을 기관을 확인하세요. 접수번호·접수일은 접수기관이 씁니다."
+                      + (" " + local_path if local else ""),
                       "2) statement에 진술할 내용과 그 내용을 뒷받침하는 사실을 적으세요. 증빙이 있으면 evidence에 적으세요.",
                       "3) check_structure로 필수 빈칸을 확인한 뒤 build_document로 신청서를 만드세요."])
     else:
         lines.extend(["1) 세법 MCP tax_appeal_path로 불복 경로·청구 기한·접수처를 확인하세요. "
-                      "1.0.1 이상은 국세기본법 제62조·제69조 원문과 접수처를 함께 제공합니다.",
-                      "2) 세법 MCP에서 근거 조문과 사례(판례·예규·심판례)를 찾고 verify_citations로 실제 인용을 확인하세요.",
+                      + (local_path if local else "1.0.1 이상은 국세기본법 제62조·제69조 원문과 접수처를 함께 제공합니다."),
+                      f"2) 세법 MCP에서 근거 조문과 사례({'·'.join(appeal_reason.PRECEDENT_TYPES)})를 찾고 verify_citations로 실제 인용을 확인하세요.",
                       "3) reason에는 청구 취지를 적으세요. 이유서는 기안문 본문 규칙을 따릅니다. 실무 관행 구조는 "
                       "1. 청구 취지(reason) → 2. 처분 개요(disposition) → 3. 쟁점(issues) → 4. 청구 이유"
                       "(가. 관련 법령 grounds, 나. 청구인 주장 arguments, 다. 관련 사례 precedents(선택), 라. 처분청 의견에 대한 반론 rebuttal(선택)) "
@@ -89,7 +99,8 @@ def guidance(form, key, label):
                       "4) 증빙은 evidence에 문자열 또는 증거 객체로 넣거나 evidence_list 서식을 쓰세요. "
                       + ("증거가 있으면 이유서 다음에 별지 제36호의2서식을 붙입니다. 제출일 등은 evidence_header에 적으세요. "
                          "예시의 금액·날짜·사건번호는 작성 방법을 설명하기 위한 가상 값입니다."
-                         if form.get("evidence_attachment") else "증거의 명칭과 입증취지는 이유서 끝에 적습니다."),
+                         if form.get("evidence_attachment") else "증거의 명칭과 입증취지는 이유서 끝에 적습니다.")
+                      + " " + _INVENTORY_GUIDE,
                       "5) check_structure로 점검한 뒤 build_document로 작성하세요. 접수기관 칸은 비워 두고 대리인이 있을 때만 agent를 입력하세요."])
     return "\n".join(lines)
 
@@ -189,6 +200,9 @@ def normalize(structure, *, form):
             text = raw.strip()
             if not text:
                 continue
+            if (path == "disposition.tax" and not text.endswith("세")
+                    and re.fullmatch("[가-힣]+(?:[·ㆍ][가-힣]+)*", text)):
+                text += "세"
             if kind in ("choice", "checks") and text not in rule["choices"]:
                 raise ValueError(f"{path} 선택지: {', '.join(rule['choices'])}")
             _put(doc, path, _normalized_date(raw) if kind == "date" else text)
@@ -207,7 +221,7 @@ def _missing(doc, path):
 
 def warnings(doc, *, form):
     labels = {"claimant.name": "청구인 성명", "authority": "처분청", "notice_date": "처분통지일",
-              "disposition": "처분 내용", "reason": "청구 이유", "evidence": "증거 명칭"}
+              "disposition": "처분 내용", "disposition.amount": "처분 세액", "reason": "청구 이유", "evidence": "증거 명칭"}
     result = []
     for path in form["required"]:
         if _missing(doc, path):
@@ -233,18 +247,34 @@ def warnings(doc, *, form):
     return result
 
 
-def blanks(doc, *, form):
+def _inventory_labels(doc, form):
+    prefix = ""
+    if doc.get("evidence") and form.get("evidence_attachment"):
+        form = load(form["evidence_attachment"])
+        prefix = "evidence_header."
+    if "evidence_grid" not in form:
+        return {}
+    return {prefix + path: form["fields"][path]["label"] for path in ("case_number", "date")}
+
+
+def blanks(doc, placeholders=(), *, form):
     required = form["required"]
-    result = []
-    for path in form["fields"]:
+    labels = _inventory_labels(doc, form)
+    result = [slot.copy() for slot in placeholders]
+    for path in dict.fromkeys((*form["fields"], *labels)):
         if (path.startswith("agent.") and not doc.get("agent") or _get(doc, path) is not None
                 or path == "reason" and doc.get("body")):
             continue
-        result.append({"위치": path, "자리표시": "", "필수": path in required})
-    # 세목·금액·설명 등 어느 한 칸으로도 처분 내용을 제공할 수 있다.
+        result.append({"위치": path, "자리표시": ""})
+    # 처분 내용(disposition)이나 증거 목록처럼 개별 칸 밖의 필수 항목도 검사한다.
     for path in required:
-        if path not in form["fields"] and not _get(doc, path):
-            result.append({"위치": path, "자리표시": "", "필수": True})
+        if path not in form["fields"] and _missing(doc, path):
+            result.append({"위치": path, "자리표시": ""})
+    for slot in result:
+        path = slot["위치"]
+        slot["필수"] = path in required
+        if path in labels:
+            slot["이름표"] = labels[path]
     return result
 
 
@@ -275,7 +305,11 @@ def _visible(run, doc):
         return re.sub(r"\[\s*\]", "[√]", text, count=1) if value == run["check"] else text
     mode = run.get("format")
     if mode == "details":
-        return "  ".join(value[k] for k in ("text", "month", "tax", "amount") if k in value)
+        details = [("부과연월", value.get("month")), ("세목", value.get("tax")),
+                   ("세액", appeal_reason.with_unit(value.get("amount", ""), "원"))]
+        labeled = ", ".join(f"{label}: {v}" for label, v in details if v)
+        body = value.get("text") or ""
+        return f"{body}({labeled})" if body and labeled else body or labeled
     if mode == "date_after":
         return f"{text} {_written_date(value)}"
     if mode in ("date_part", "written_date"):

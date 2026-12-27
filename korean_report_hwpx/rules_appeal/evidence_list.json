@@ -17,7 +17,7 @@
     "submitter": {"label": "제출자", "type": "choice", "choices": ["청구인", "처분청"]},
     "date": {"label": "제출일", "type": "date"}
   },
-  "required": ["case_number", "claimant.name", "authority", "submitter", "date", "evidence"],
+  "required": ["claimant.name", "authority", "submitter", "date", "evidence"],
   "pages": [
     {
       "left": 57.9,
