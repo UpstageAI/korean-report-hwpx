@@ -405,11 +405,13 @@ korean-report-hwpx --http          # http://127.0.0.1:8002/mcp
 </details>
 
 <details>
-<summary><b>작성 주체 (Solar Pro 4·Claude)</b></summary>
+<summary><b>작성 주체(Solar Pro 4·Claude·Codex)와 검토(Antigravity·Claude)</b></summary>
 
-- 0.2.0부터 0.3.x까지: Solar Pro 4 작성, CodeSolar·Claude 검수.
-- 0.4.0부터: 뼈대는 Solar Pro 4, 보완·명세·정답 테스트(한글 실측 자료 포함)는 Claude. 0.5.2·0.5.6은 Claude 작성.
-- 버전별 작성 주체는 [CHANGELOG](CHANGELOG.md) 각 절 머리에 적혀 있습니다.
+- 코드 작성: Upstage Solar Pro 4가 처음 짠 뼈대 위에 Anthropic Claude와 OpenAI Codex가 기능 추가·고침·정리를 씁니다.
+- 코드 검토: 만든 AI와 다른 모델이 검토합니다. Google Antigravity가 맡고, Antigravity를 쓸 수 없을 때는 만든 쪽과 다른 Claude 모델이 새 창에서 맡습니다. 예전 판은 CodeSolar(서비스 종료)가 검토했습니다.
+- 합치는 조건: 검토 통과와 전체 시험 통과. 동작을 바꾸지 않는 정리는 이전 판과 도구 출력·만든 파일을 견줘 다른 곳이 없어야 합칩니다.
+- 정답·근거: 서식 규칙값은 정책브리핑 보도자료 원본 실측과 「행정업무의 운영 및 혁신에 관한 규정」에서, 쪽수 시험 정답은 한컴오피스 한글 실측 문서에서 가져옵니다.
+- 버전별 변경 내용은 [CHANGELOG](CHANGELOG.md)에 있습니다.
 
 </details>
 
