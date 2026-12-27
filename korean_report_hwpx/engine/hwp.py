@@ -5,6 +5,7 @@ import struct
 import zlib
 from xml.dom.minidom import Document
 
+from ..errors import OUT_OF_SCOPE, ClassifiedValueError
 from .cfb import CompoundFile
 from .form import PARAGRAPH_NS, SECTION_NS
 from .zip_limits import MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_TOTAL_BYTES
@@ -220,12 +221,12 @@ def sections(data):
     if len(header) < 256 or header[:32].rstrip(b"\0") != b"HWP Document File":
         raise _damaged("FileHeader 서명 또는 길이")
     if header[35] != 5:
-        raise ValueError(f"HWP {header[35]}.x 문서는 지원하지 않습니다. HWP 5.x 문서를 지정하세요.")
+        raise ClassifiedValueError(f"HWP {header[35]}.x 문서는 지원하지 않습니다. HWP 5.x 문서를 지정하세요.", kind=OUT_OF_SCOPE)
     flags, = struct.unpack_from("<I", header, 36)
     if flags & (2 | 1 << 4 | 1 << 8 | 1 << 10):
-        raise ValueError("암호 또는 DRM으로 보호된 HWP 문서는 읽을 수 없습니다.")
+        raise ClassifiedValueError("암호 또는 DRM으로 보호된 HWP 문서는 읽을 수 없습니다.", kind=OUT_OF_SCOPE)
     if flags & 4:
-        raise ValueError("배포용 HWP 문서는 읽을 수 없습니다.")
+        raise ClassifiedValueError("배포용 HWP 문서는 읽을 수 없습니다.", kind=OUT_OF_SCOPE)
     budget = _Budget()
     docinfo = budget.unpack(compound.read("DocInfo"), flags & 1)
     count = None

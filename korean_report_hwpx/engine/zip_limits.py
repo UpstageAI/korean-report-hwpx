@@ -1,10 +1,20 @@
 """HWPX 판독기가 메모리에 올리는 ZIP 데이터의 상한."""
 
+from ..errors import OUT_OF_SCOPE, ClassifiedValueError
+
 # 본문 XML과 고해상도 첨부 그림을 수용하되, 문서 하나의 메모리 사용을 제한한다.
 MAX_ENTRIES = 2048
 MAX_ENTRY_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
 READ_CHUNK_BYTES = 64 * 1024
+
+
+def read_entry(archive, entry, error_message):
+    """zipfile이 지원하지 않는 암호화·압축 방식에 호출자의 기존 오류 글을 붙인다."""
+    try:
+        return archive.read(entry)
+    except RuntimeError:
+        raise ClassifiedValueError(error_message, kind=OUT_OF_SCOPE) from None
 
 
 def read_entries(archive):
