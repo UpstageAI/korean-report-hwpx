@@ -175,3 +175,140 @@ def test_two_original_rows_extend_one_merge_and_shift_cell_zone(tmp_path):
 def test_single_space_or_instruction_is_not_a_blank(text):
     names = [part.name for part in parts.locate(text)]
     assert "구분" not in names and "작성방법" not in names and "날짜" not in names
+
+
+@pytest.mark.parametrize(("template", "names"), [
+    ("금액:~원", ["금액"]),
+    ("기간：~일", ["기간"]),
+    ("금액:~원 기간:~일", ["금액", "기간"]),
+    ("기간:~일, 금액:~원", ["기간", "금액"]),
+    ("제 출 일 :~년~월~일(제출기한~년~월~일)",
+     ["제출일 년", "제출일 월", "제출일 일", "제출기한 년", "제출기한 월", "제출기한 일"]),
+    ("다음과 같이 서기~년~월~일~시~분부터", ["년", "월", "일", "시", "분"]),
+    ("~년 제~회", ["년", "회"]),
+    ("금~원정 (￦~원정)", ["한글 금액", "숫자 금액"]),
+    ("｢조세범 처벌법｣ 제~조 제~항 제~호", ["조", "항", "호"]),
+    ("조세범 처벌법 제~조 제~항 제~호 위반", ["조", "항", "호"]),
+    ("【접수번호】조사 국(조사  과) 제~호", ["접수번호"]),
+    ("※~연도~기분~세~원 부과처분", ["연도", "기분", "세목", "금액"]),
+    ("팀장~급  성명~(인)", ["직급", "성명"]),
+    ("검토자~급~(인 또는 서명)", ["직급", "성명"]),
+    ("위 신청인 ○○세무서(국, 실)  과  팀  담당~급  성명~(인)", ["직급", "성명"]),
+    ("○ 성명(대표자) :  000 귀하(대리인 :~귀하)", ["대리인"]),
+    ("전화(~)~, 전송(~)~/공무원의 공식 전자우편주소    /공개구분",
+     ["전화 지역번호", "전화 번호", "전송 지역번호", "전송 번호"]),
+])
+def test_printed_anchors_remain_through_partial_fills(tmp_path, template, names):
+    # 서로 다른 사본을 차례로 열어 나머지 이름과 그 범위를 다시 확인한다.
+    text = template.replace("~", "    ")
+    path = form(tmp_path, para(text))
+    for i, name in enumerate(names):
+        remaining = fields(path)["s0.p1"]["parts"]
+        assert [p["name"] for p in remaining] == names[i:]
+        offset = 0
+        for field in remaining:
+            offset = text.index("    ", offset)
+            assert (field["start"], field["end"]) == (offset, offset + 4)
+            offset += 4
+        result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {name: "1234"}}],
+                                  str(tmp_path / f"part-{i}.hwpx"))
+        start, end = remaining[0]["start"], remaining[0]["end"]
+        padding = "  " if name == "대리인" else ""
+        text = text[:start] + "1234" + padding + text[end:]
+        path = result["path"]
+        assert server.read_hwpx(path)["paragraphs"][0]["text"] == text
+    assert not fields(path)
+
+
+@pytest.mark.parametrize("text", [
+    "금액:    원을 기입합니다", "기간: 10일 이내", "제출일 :   년   월   일(접수 확인)",
+    "참고: 다음과 같이 서기    년    월    일    시    분부터", "2026년 제1회",
+    "금    원정 (참고 금액)", "｢조세범 처벌법｣ 제3조 제1항 제2호",
+    "법  제   조    법  제   조", "접수번호 부여 방법은 제    호와 같다",
+    "※ 연도 및 기분에 따라 부과처분", "검토자    직    성명",
+    "기안자(직위/직급)    서명 검토자(직위/직급)   서명", "우   주소    /홈페이지 주소",
+    "○ 성명(대표자) :  000 귀하(대리인 : 선임 필요)", "전화(지역번호) , 전송(옵션) /공개구분",
+])
+def test_printed_text_refuses_fill(tmp_path, text):
+    path = form(tmp_path, para(text))
+    assert not fields(path)
+    with pytest.raises(ValueError, match="빈자리"):
+        server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"금액": "1"}}], str(tmp_path / "unused.hwpx"))
+
+
+@pytest.mark.parametrize(("value", "widths", "warned"), [
+    ("1", ["700", "4000", "4000"], False),       # 첫 탭 앞 (12pt 숫자 한 자)
+    ("가상", ["2900", "4000"], False),           # 첫 탭을 넘어감
+    ("가나다라마", ["3300"], False),             # 두 탭을 넘어감
+    ("가상" * 10, ["1300", "4000", "4000"], True),
+])
+def test_tab_only_fill_retains_original_stops_and_style(tmp_path, value, widths, warned):
+    tabs = "".join(f'<hp:tab width="{n}"/>' for n in (1300, 4000, 4000))
+    content = ('<hp:p><hp:run charPrIDRef="3"><hp:t>성명:</hp:t></hp:run>'
+               f'<hp:run charPrIDRef="4"><hp:t>{tabs}전화:  </hp:t></hp:run></hp:p>')
+    path = form(tmp_path, content)
+    replace_header(path, '<h:charProperties><h:charPr id="3" height="1200"/>'
+                   '<h:charPr id="4" height="800"/></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value}}], str(tmp_path / "filled.hwpx"))
+    node = decoded(result["path"])
+    assert node.find(".//{*}run[@charPrIDRef='3']/{*}t").text == "성명:" + value
+    assert [tab.get("width") for tab in node.findall(".//{*}tab")] == widths
+    assert [f["name"] for f in fields(result["path"])["s0.p1"]["parts"]] == ["전화"]
+    assert bool(result.get("warnings")) == warned
+    if warned:
+        assert "s0.p1: 성명" in result["warnings"][0]
+
+
+def replace_header(path, styles):
+    with ZipFile(path) as package:
+        files = {name: package.read(name) for name in package.namelist()}
+    header = f'<h:head xmlns:h="{HEAD_NS}" xmlns:hp="{PARAGRAPH_NS}"><h:refList>{styles}</h:refList></h:head>'
+    with ZipFile(path, "w") as package:
+        files["Contents/header.xml"] = header.encode()
+        for name, content in files.items():
+            package.writestr(name, content)
+
+
+@pytest.mark.parametrize(("stops", "value", "remaining", "warning"), [
+    ("", "1", 2, False),            # 구역의 3000 간격. '성명:'은 2300.
+    ("", "12", 1, False),
+    ('<h:tabItem pos="2450" type="LEFT"/><h:tabItem pos="6000" type="LEFT"/>', "1", 1, False),
+    ('<hp:switch><hp:case><h:tabItem pos="2450" type="LEFT" unit="HWPUNIT"/>'
+     '<h:tabItem pos="6200" type="LEFT" unit="HWPUNIT"/></hp:case>'
+     '<hp:default><h:tabItem pos="4900" type="LEFT"/><h:tabItem pos="12400" type="LEFT"/></hp:default></hp:switch>', "123456", 1, False),
+    ('<h:tabItem pos="2450" type="RIGHT"/>', "1", 2, True),
+])
+def test_uses_custom_or_section_tab_stops_without_saved_width(tmp_path, stops, value, remaining, warning):
+    path = form(tmp_path, '<hp:p paraPrIDRef="1"><hp:run><hp:secPr tabStopVal="3000"/>'
+                '<hp:t>성명:<hp:tab/><hp:tab/>전화:  </hp:t></hp:run></hp:p>')
+    replace_header(path, f'<h:paraProperties><h:paraPr id="1" tabPrIDRef="2"/></h:paraProperties>'
+                   f'<h:tabProperties><h:tabPr id="2">{stops}</h:tabPr></h:tabProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value}}], str(tmp_path / "tabs.hwpx"))
+    assert len(decoded(result["path"]).findall(".//{*}tab")) == remaining
+    assert bool(result.get("warnings")) == warning
+
+
+def test_partial_amount_with_internal_spaces(tmp_path):
+    path = form(tmp_path, para("금    원정 (￦    원정)"))
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"한글 금액": "일백 이십만"}}],
+                              str(tmp_path / "money.hwpx"))
+    assert [p["name"] for p in fields(result["path"])["s0.p1"]["parts"]] == ["숫자 금액"]
+
+
+def test_fill_two_tab_fields_in_reverse_order(tmp_path):
+    tabs = '<hp:tab width="400"/><hp:tab width="4000"/>'
+    path = form(tmp_path, para("성명:" + tabs + "전화:" + tabs + "주소:  "))
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"전화": "123", "성명": "가"}}],
+                              str(tmp_path / "three.hwpx"))
+    node = decoded(result["path"])
+    assert result["changes"][0]["after"] == "성명:가\t전화:123\t주소:  "
+    assert [t.get("width") for t in node.findall(".//{*}tab")] == ["3400", "2900"]
+    assert [p["name"] for p in fields(result["path"])["s0.p1"]["parts"]] == ["주소"]
+
+
+def test_fill_at_last_stop_keeps_adjacent_label_readable(tmp_path):
+    path = form(tmp_path, para('성명:<hp:tab width="1000"/>전화:   '))
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": "가"}}], str(tmp_path / "edge.hwpx"))
+    assert result["changes"][0]["after"] == "성명:가\t전화:   "
+    assert "성명" in result["warnings"][0]
+    assert fields(result["path"])["s0.p1"]["parts"][0]["name"] == "전화"

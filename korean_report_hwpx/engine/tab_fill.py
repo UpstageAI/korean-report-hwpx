@@ -1,0 +1,107 @@
+"""받은 서식에서 이름표 뒤의 왼쪽 탭을 원래 정렬 위치에 맞춘다."""
+
+from bisect import bisect_right
+from functools import cached_property
+
+from .form import HEAD_NS, PARAGRAPH_NS, _glyph_width, _number
+
+
+class TabLayout:
+    def __init__(self, document):
+        self.document = document
+        self.widths = {}
+
+    @cached_property
+    def styles(self):
+        return (self.document._styles("paraProperties", "paraPr"),
+                self.document._styles("tabProperties", "tabPr"))
+
+    def stops(self, paragraph):
+        paragraphs, tabs = self.styles
+        style = paragraphs.get(paragraph.element.getAttribute("paraPrIDRef"))
+        tab = tabs.get(style.getAttribute("tabPrIDRef")) if style is not None else None
+        items = tab.getElementsByTagNameNS(HEAD_NS, "tabItem") if tab is not None else []
+        # HwpUnitChar의 case와 이전 판의 default가 함께 있으면 현대 단위의 위치만 쓴다.
+        items = [item for item in items if item.hasAttribute("unit")] or items
+        section = paragraph.element.ownerDocument.getElementsByTagNameNS(PARAGRAPH_NS, "secPr")
+        props = next(iter(section), None)
+        interval = _number(props, "tabStopVal") or _number(props, "tabStop") or 4000
+        positions = sorted({_number(item, "pos") for item in items if _number(item, "pos") > 0})
+        supported = all(item.getAttribute("type") in ("", "LEFT") and
+                        item.getAttribute("unit") in ("", "HWPUNIT") for item in items)
+        if props is not None and props.getAttribute("tabStopUnit") not in ("", "HWPUNIT"):
+            supported = False
+        return positions, interval if interval > 0 else 4000, supported
+
+    def glyph(self, home):
+        key = home.parentNode.getAttribute("charPrIDRef")
+        if key not in self.widths:
+            self.widths[key] = _glyph_width(self.document._char_styles.get(key))
+        return self.widths[key]
+
+
+def _next_stop(x, stops, interval):
+    index = bisect_right(stops, x)
+    return stops[index] if index < len(stops) else (int(x // interval) + 1) * interval
+
+
+def balance(layout, paragraph, changes):
+    """원문 좌표로 편집을 따라가며 넘은 탭을 뺀다. 보관된 탭 폭도 남은 거리로 갱신한다."""
+    text = paragraph.text
+    places = [place for _, place in changes]
+    if "\t" not in text:
+        return places, []
+    last_letter = next((i for i in range(len(text) - 1, -1, -1) if text[i].isalnum()), -1)
+    targets = {part.end: part.name for part, _ in changes if part.end < last_letter
+               and text[part.end] == "\t" and not part.before_unit}
+    if not targets:
+        return places, []
+    stops, interval, supported = layout.stops(paragraph)
+    visible = [slot for slot in paragraph.slots if slot.char]
+    insertions = {start: (end, value) for start, end, value in places}
+    old_x = new_x = 0.0
+    i = skip = 0
+    warnings = []
+    while i < len(visible):
+        if i in insertions:
+            skip, value = insertions[i]
+            # 바꾸는 공백이 여러 글자 모양에 걸치면 Paragraph.replace와 같은 모양을 쓴다.
+            home = paragraph.insertion_home(visible, i, skip)
+            new_x += sum(map(layout.glyph(home), value))
+        slot = visible[i]
+        if slot.char != "\t":
+            width = layout.glyph(slot.home)(slot.char)
+            old_x += width
+            if i >= skip:
+                new_x += width
+            i += 1
+            continue
+        start = i
+        aligned = new_x == old_x
+        ends = []
+        while i < len(visible) and visible[i].char == "\t":
+            cached = _number(visible[i].node, "width")
+            old_x = old_x + cached if cached > 0 else _next_stop(old_x, stops, interval)
+            ends.append(old_x)
+            i += 1
+        if start in targets:
+            # 실제 탭 요소의 width가 있으면 원본 글꼴로 저장된 거리다.
+            passed = bisect_right(ends, new_x)
+            # 글자가 바로 이어지면 다음번에 뒤 이름표의 이름을 복원할 수 없다.
+            joins_label = passed == len(ends) and i < len(text) and text[i].isalnum()
+            if supported and new_x <= ends[-1] and not joins_label:
+                if passed:
+                    places.append((start, start + passed, ""))
+                if passed < len(ends):
+                    node = visible[start + passed].node
+                    if node is not None and node.hasAttribute("width"):
+                        node.setAttribute("width", str(max(1, round(ends[passed] - new_x))))
+                new_x = old_x
+                continue
+            warnings.append(f"{paragraph.key}: {targets[start]} — 뒤 이름표의 탭 위치를 맞출 수 없어 원래 탭을 유지했습니다.")
+        if aligned:
+            new_x = old_x
+        else:
+            for _ in ends:
+                new_x = _next_stop(new_x, stops, interval)
+    return places, warnings
