@@ -405,11 +405,13 @@ Every document type (report, press release, draft approval document) uses A4 (21
 </details>
 
 <details>
-<summary><b>Authorship (Solar Pro 4, Claude)</b></summary>
+<summary><b>Authorship (Solar Pro 4, Claude, Codex) and review (Antigravity, Claude)</b></summary>
 
-- 0.2.0 through 0.3.x: written by Solar Pro 4, reviewed by CodeSolar and Claude.
-- From 0.4.0: the skeleton is Solar Pro 4; additions, specs and answer-key tests (including Hangul measurements) are by Claude. 0.5.2 and 0.5.6 were written by Claude.
-- Per-version authorship is stated at the top of each section in the [CHANGELOG](CHANGELOG.md).
+- Code: Anthropic Claude and OpenAI Codex write new features, fixes and cleanups on top of the original skeleton written by Upstage Solar Pro 4.
+- Code review: a model other than the one that wrote the change reviews it. Google Antigravity does this; when Antigravity is unavailable, a different Claude model than the author reviews it in a fresh session. Earlier versions were reviewed by CodeSolar (service since discontinued).
+- Merge conditions: the review passes and the full test suite passes. Changes that should not alter behavior are merged only when tool output and generated files match the previous version.
+- Answer keys and sources: format values come from measurements of original Korea.kr policy-briefing press releases and the Regulation on the Operation and Innovation of Administrative Affairs; page-count test answers come from documents measured in Hancom Office Hangul.
+- Per-version changes are in the [CHANGELOG](CHANGELOG.md).
 
 </details>
 
