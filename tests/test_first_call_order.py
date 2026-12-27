@@ -43,6 +43,12 @@ def test_received_file_order(first_call):
     assert re.search(r"read_form\s*→\s*fill_form", instructions)
 
 
+def test_file_tools_keep_http_limit_visible(first_call):
+    _, tools = first_call   # HTTP에서 받는 파일 위치 제한은 설명만 보고도 알 수 있어야 한다
+    for name in ("check_official_format", "read_form", "fill_form", "read_hwpx", "edit_hwpx"):
+        assert "HTTP에서는 기본 저장 폴더" in tools[name].description, name
+
+
 def test_tools_point_to_the_guide_before_their_parameters(first_call):
     _, tools = first_call
     for name in ("build_document", "check_structure"):

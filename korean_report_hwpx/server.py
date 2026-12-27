@@ -184,7 +184,7 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
 @_tool()
 def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", edition: str = "") -> dict:
     """저장한 HWPX의 서식을 점검한다. 판본별 추가 점검 조합은 get_writing_guide('auto')에서 확인한다.
-    hwpx_path: 점검할 HWPX 경로.
+    hwpx_path: 점검할 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
     agency: 판본의 발행 기관.
     doc_type: 판본의 문서 종류.
     edition: 판본 식별 번호.
@@ -205,7 +205,7 @@ def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", 
 @_tool()
 def read_form(file: str) -> dict:
     """빈 서식에서 fill_form으로 채울 표 칸을 찾는다.
-    file: 원본 HWPX 경로.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
     결과는 fields(칸 ID·이름·현재 값), remaining_fields(비었거나 ○○○인 칸)."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.read(file, root)
@@ -214,9 +214,9 @@ def read_form(file: str) -> dict:
 @_tool()
 def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> dict:
     """read_form에서 찾은 표 칸을 채워 새 HWPX로 저장한다.
-    file: 원본 HWPX 경로.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
     values: 칸 이름이나 ID별 한 줄 문자열(체크 칸은 true/false). 이름이 겹치면 ID를 쓴다.
-    out_path: 새 파일 경로. 생략하면 기본 저장 폴더에 새 이름을 쓴다.
+    out_path: 새 파일 경로. 생략하면 기본 저장 폴더에 새 이름을 쓴다. HTTP에서는 기본 저장 폴더 바로 아래만.
     결과는 path, filled, not_found, ambiguous, warnings(넘칠 수 있는 칸), remaining_fields."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.fill(file, values, out_path, root, out_dir)
@@ -225,7 +225,7 @@ def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> d
 @_tool()
 def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200, blanks: bool = False) -> dict:
     """받은 HWPX에서 edit_hwpx에 쓸 문단 ID를 찾는다.
-    file: 원본 HWPX 경로.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
     query: 문단에 포함할 검색어.
     include_empty: 빈 문단도 표시한다.
     start: 시작 위치. 이어 읽을 때 next_start를 넣는다.
@@ -239,7 +239,7 @@ def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: in
 @_tool()
 def edit_hwpx(file: str, edits: list[dict], out_path: str = "", list_blanks: bool = False) -> dict:
     """read_hwpx로 찾은 문단을 고쳐 새 HWPX로 저장한다. 고침 예시는 get_writing_guide('auto')에 있다.
-    file: 원본 HWPX 경로.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
     edits: 원본 ID 기준 고침 배열. id/text로 교체, after/texts로 문단 추가, row_after/rows로 행 추가, id/delete로 삭제, find/replace로 찾아 바꾼다.
     out_path: 새 파일 경로. 생략하면 자동으로 이름을 짓는다.
     list_blanks: 새 파일의 남은 빈칸도 확인한다.
