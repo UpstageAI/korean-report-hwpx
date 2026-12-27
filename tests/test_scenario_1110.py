@@ -101,9 +101,16 @@ def test_official_errors_reach_mcp_client_as_text():
 def test_tool_descriptions_name_official_and_subfields():
     tools = {t.name: t for t in asyncio.run(SV.mcp.list_tools())}
     assert "'official'" in tools["get_writing_guide"].description
-    bd = tools["build_document"].description
-    for k in ("drafter", "reviewers", "approver", "coordinators", "issue_date", "disclosure", "문자열 목록 아님"):
-        assert k in bd, k
+    assert "get_writing_guide(doc_type)" in tools["build_document"].description
+    guide = SV.get_writing_guide("official")
+    example = guide["example_official"]
+    for field, parts in (("approval", ("drafter", "reviewers", "approver", "coordinators")),
+                         ("doc_no", ("issue_date",)), ("contact", ("disclosure",))):
+        for part in parts:
+            assert part in guide["schema"][field]
+            assert part in example[field]
+    assert "type:" in guide["schema"]["body"]
+    assert example["body"] and all(isinstance(block, dict) and "type" in block for block in example["body"])
     dp = tools["draft_press_structure"]
     assert "facts_template" in dp.description and '"headline"' in dp.description
     facts_schema = dp.input_schema["properties"]["facts"]

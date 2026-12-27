@@ -5,7 +5,8 @@ from . import doctypes, letter_forms
 from .doctypes import SCHEMA as SCHEMA
 from .engine import compose as C
 from .guide_content import (  # noqa: F401 — 기존 안내 원문의 import 경로
-    ANNEX4_EXAMPLE, ANNEX4_GUIDE, ANNEX4_SCHEMA, BLANKS_GUIDANCE, CHOOSE, COMMON_RULES, EXAMPLE_REPORT,
+    ANNEX4_EXAMPLE, ANNEX4_GUIDE, ANNEX4_SCHEMA, BLANKS_GUIDANCE, BUILD_FILES, CHOOSE, COMMON_RULES, EXAMPLE_REPORT,
+    FILE_TOOLS, MARKDOWN_OUTPUT, POLISH_OPTION,
     OFFICIAL_COMMON, OFFICIAL_EXAMPLE, OFFICIAL_RULES, OFFICIAL_SCHEMA, ONE_PAGE_RULES, PRESS_GUIDE,
     PRESS_RULES, REPORT_RULES, SIMPLIFIED_RULES, _style,
 )
@@ -13,18 +14,25 @@ from .guide_content import (  # noqa: F401 — 기존 안내 원문의 import �
 
 @letter_forms.snapshot
 def guide_text(doc_type="report", ministry=None, style="standard"):
-    guide = doctypes.get(doc_type).guide
+    spec = doctypes.get(doc_type)
+    guide = spec.guide
     parts = [*guide.intro, *guide.sections]
     if guide.aggregate:
         members = sorted(doctypes.BUILTINS.values(), key=lambda spec: spec.guide.auto_text)
-        for spec in members:
-            if spec.guide.auto_text:
-                parts.extend(spec.guide.sections)
+        for member in members:
+            if member.guide.auto_text:
+                parts.extend(member.guide.sections)
         parts.append(doctypes.auto_form_list())
+        parts.append(FILE_TOOLS)
     if guide.common_ending:
         if ministry and ministry in C.ministries(): parts.append(f"[기관] {ministry} — 보도자료 본문 방식: {_style(ministry)}")
+        parts.append(BUILD_FILES)
+        if spec.family == "blocks":
+            parts.append(POLISH_OPTION)
         if style == "simplified":
             parts.append(SIMPLIFIED_RULES)
+        else:
+            parts.append(MARKDOWN_OUTPUT)
         parts.append("[순서] 원고 → 위 규칙으로 구조 JSON 작성 → check_structure(선택) → build_document → warnings가 있으면 고쳐 다시 build_document")
         parts.append(BLANKS_GUIDANCE)
     return "\n\n".join(parts)
