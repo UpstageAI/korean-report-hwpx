@@ -9,7 +9,7 @@ from xml.parsers.expat import ExpatError
 from zipfile import ZipFile
 from io import BytesIO
 
-from . import slots
+from . import parts, slots
 from .form import HEAD_NS, PARAGRAPH_NS, TEXT_NODES, Form, SectionParser, _children, _elements, _number, _source, destination_path
 from .xml import _INVALID_XML
 
@@ -192,6 +192,38 @@ def _region(element):
     return ""
 
 
+def _row_cells(model):
+    """행을 차례로 훑어 겹침·빈자리·범위 밖 주소를 확인하고 본뜰 행을 덮는 칸을 열 순서로 돌려준다."""
+    table = model.parentNode
+    rows = list(_children(table, "tr"))
+    width = _number(table, "colCnt")
+    error = "표 격자의 행·열 주소 또는 합친 범위가 맞지 않아 행을 넣을 수 없음"
+    if len(rows) != _number(table, "rowCnt") or width < 1:
+        raise ValueError(error)
+    active, found = [], []
+    for index, row in enumerate(rows):
+        active = [entry for entry in active if entry[2] > index]
+        for cell in _children(row, "tc"):
+            address = next(_children(cell, "cellAddr"), None)
+            span = next(_children(cell, "cellSpan"), None)
+            col = _number(address, "colAddr", -1)
+            across, down = _number(span, "colSpan"), _number(span, "rowSpan")
+            if _number(address, "rowAddr", -1) != index or min(across, down) < 1 or index + down > len(rows):
+                raise ValueError(error)
+            active.append((col, across, index + down, cell))
+        active.sort(key=lambda entry: entry[0])
+        end = 0
+        for col, across, _, cell in active:
+            if col != end:
+                raise ValueError(error)
+            end += across
+        if end != width:
+            raise ValueError(error)
+        if row is model:
+            found = [entry[3] for entry in active]
+    return found
+
+
 class Document(Form):
     def __init__(self, data):
         super().__init__(data)
@@ -253,9 +285,9 @@ class Document(Form):
             if not isinstance(edit, dict):
                 raise ValueError(f"edits[{index}]는 객체여야 함")
             kinds = [key for key in ("id", "after", "row_after", "find") if key in edit]
-            allowed = {"id": {"id", "text", "delete"}, "after": {"after", "texts"}, "row_after": {"row_after", "rows"}, "find": {"find", "replace"}}
+            allowed = {"id": {"id", "text", "delete", "fill"}, "after": {"after", "texts"}, "row_after": {"row_after", "rows"}, "find": {"find", "replace"}}
             if len(kinds) != 1 or set(edit) - allowed[kinds[0]]:
-                raise ValueError(f"edits[{index}]는 {{id, text}}·{{id, delete: true}}·{{after, texts}}·{{row_after, rows}}·{{find, replace}} 중 한 모양이어야 함")
+                raise ValueError(f"edits[{index}]는 {{id, text}}·{{id, fill}}·{{id, delete: true}}·{{after, texts}}·{{row_after, rows}}·{{find, replace}} 중 한 모양이어야 함")
             if kinds[0] == "find":
                 find, new = _line(edit["find"], index, "find"), _line(edit.get("replace"), index, "replace")
                 if not find:
@@ -291,6 +323,15 @@ class Document(Form):
                 raise ValueError(f"{paragraph.key}: 같은 문단을 두 번 고칠 수 없음")
             touched.add(paragraph.key)
             before = paragraph.text
+            if "fill" in edit:
+                if set(edit) != {"id", "fill"} or not isinstance(edit["fill"], dict) or not edit["fill"]:
+                    raise ValueError(f"edits[{index}]: 이름표를 채우려면 {{id, fill: {{이름: 값}}}}으로 적으세요")
+                text, places = _fill_parts(paragraph, edit["fill"], index)
+                if text != before:
+                    written = _budget(written, sum(len(value) for value in edit["fill"].values()))
+                    paragraph.replace(text, places)
+                    note(paragraph, before, paragraph.text, "바꿈")
+                continue
             if "delete" in edit:
                 if edit["delete"] is not True or "text" in edit:
                     raise ValueError(f"edits[{index}]: 지우려면 {{id, delete: true}}만 적으세요")
@@ -330,56 +371,85 @@ class Document(Form):
                 note(paragraph, before, paragraph.text, "바꿈")
         # 행은 마지막에 넣는다 — 먼저 넣으면 아래 행의 위치(where)가 고치기 전과 달라진다.
         last = {}
-        for index, paragraph, row, rows in new_rows:
+        for index, paragraph, row, cells, rows in new_rows:
             if paragraph.element.parentNode is None:
                 raise ValueError(f"{paragraph.key}: 앞에서 지운 문단임")
             where = _region(paragraph.element)
-            last[id(row)] = self._insert_rows(row, last.get(id(row), row), rows)
+            last[id(row)] = self._insert_rows(row, last.get(id(row), row), cells, rows)
             paragraph.forget_layout()
             changed_sections.add(paragraph.section)
             changes += [{"id": paragraph.key, "action": "행 넣음", "before": "", "after": " | ".join(values), "where": where} for values in rows]
         return changes, changed_sections
 
     def _row(self, paragraph, rows, index):
-        """본뜰 행과 넣을 글을 확인한다. 세로로 합친 칸이 걸리거나 글이 아닌 것이 든 행은 넣지 않고 까닭을 알린다."""
+        """논리적인 칸마다 값을 하나씩 받는다. 여러 행이 함께 쓰는 칸의 값은 원본에만 있다."""
         cell = slots._parent(paragraph.element, "tc")
         if cell is None:
             raise ValueError(f"{paragraph.key}: 표 안의 문단이 아니라 행을 넣을 수 없음 — 본뜰 행의 칸에 있는 문단 ID를 적으세요")
         row = cell.parentNode
-        cells = list(_children(row, "tc"))
-        table = row.parentNode
-        if any(slots.place(item)[2] > 1 for item in cells) or sum(slots.place(item)[3] for item in cells) != _number(table, "colCnt"):
-            raise ValueError(f"{paragraph.key}: 세로로 합친 칸이 걸린 행이라 행을 넣지 않음 — 합친 칸이 없는 행의 문단 ID를 적거나 한글에서 행을 추가하세요")
-        for item in cells:
-            inside = [Paragraph(paragraph.key, p) for p in item.getElementsByTagNameNS(PARAGRAPH_NS, "p")]
-            if not inside or any(p.has_objects for p in inside):
+        cells = _row_cells(row)
+        shared = [slots.place(item)[2] > 1 for item in cells]
+        if all(shared):
+            raise ValueError("모든 칸이 세로로 합쳐져 새 행에 글을 넣을 칸이 없음")
+        for item, merged in zip(cells, shared):
+            if merged:
+                continue
+            holder = next(_children(item, "subList"), None)
+            inside = list(_children(holder, "p")) if holder is not None else []
+            if not inside or any(Paragraph(paragraph.key, p).has_objects for p in inside):
                 raise ValueError(f"{paragraph.key}: 표·그림·누름틀이 든 행은 본떠 넣을 수 없음 — 글만 든 행의 문단 ID를 적으세요")
         if not isinstance(rows, list) or not rows or not all(isinstance(values, list) and len(values) == len(cells) for values in rows):
-            raise ValueError(f"edits[{index}].rows는 행마다 칸 {len(cells)}개의 글을 담은 배열이어야 함(비울 칸은 \"\")")
+            if any(shared):
+                # 새 행의 모든 칸 자리를 지정하지 않은 호출에는 기존 거절 응답을 유지한다.
+                raise ValueError(f"{paragraph.key}: 세로로 합친 칸이 걸린 행이라 행을 넣지 않음 — 합친 칸이 없는 행의 문단 ID를 적거나 한글에서 행을 추가하세요")
+            raise ValueError(f'edits[{index}].rows는 행마다 칸 {len(cells)}개의 글을 담은 배열이어야 함(비울 칸은 "")')
+        if any(value != "" for values in rows for value, merged in zip(values, shared) if merged):
+            raise ValueError(f'edits[{index}].rows에서 세로로 합친 칸의 글은 유지되므로 그 자리에는 ""를 적으세요')
         for values in rows:
             for value in values:
                 _line(value, index, "rows")
-        return row, rows
+        return row, cells, rows
 
-    def _insert_rows(self, model, after, rows):
+    def _insert_rows(self, model, after, cells, rows):
         """model과 모양이 같은 행을 after 바로 뒤에 넣고 아래 행 번호·행 수·표 높이를 맞춘다. 마지막에 넣은 행을 돌려준다."""
         table = model.parentNode
-        cells = list(_children(model, "tc"))
-        closing = None
-        if after is list(_children(table, "tr"))[-1]:
-            # 표의 마지막 행 뒤에 넣으면 굵은 아래 선은 새 마지막 행만 갖고, 그 위 행은 안쪽 선으로 바꾼다.
-            closing = [cell.getAttribute("borderFillIDRef") for cell in _children(after, "tc")]
+        copied = [cell for cell in cells if slots.place(cell)[2] == 1]
+        height = max(_number(next(_children(cell, "cellSz"), None), "height") for cell in copied)
+        table_rows = list(_children(table, "tr"))
+        start = table_rows.index(after) + 1
+        closing = {}
+        if start == len(table_rows):
+            # 합친 칸의 아래 선은 늘어난 칸의 맨 아래에 이미 있다.
             for cell in _children(after, "tc"):
-                cell.setAttribute("borderFillIDRef", self._inner_border(cell.getAttribute("borderFillIDRef")))
-        start = slots.place(next(_children(after, "tc")))[0] + 1
+                _, col, down, _ = slots.place(cell)
+                if down == 1:
+                    border = cell.getAttribute("borderFillIDRef")
+                    closing[col] = border
+                    cell.setAttribute("borderFillIDRef", self._inner_border(border))
+        for cell in cells:
+            _, _, down, _ = slots.place(cell)
+            if down > 1:
+                next(_children(cell, "cellSpan")).setAttribute("rowSpan", str(down + len(rows)))
+                size = next(_children(cell, "cellSz"), None)
+                if size is not None:
+                    size.setAttribute("height", str(_number(size, "height") + height * len(rows)))
+        for zones in _children(table, "cellzoneList"):
+            for zone in _children(zones, "cellzone"):
+                for attr in ("startRowAddr", "endRowAddr"):
+                    n = _number(zone, attr)
+                    if n >= start or (attr == "endRowAddr" and n == start - 1):
+                        zone.setAttribute(attr, str(n + len(rows)))
         for row in _children(table, "tr"):
             for cell in _children(row, "tc"):
                 address = next(_children(cell, "cellAddr"))
                 if _number(address, "rowAddr") >= start:
                     address.setAttribute("rowAddr", str(_number(address, "rowAddr") + len(rows)))
         for offset, values in enumerate(rows):
-            clone = model.cloneNode(True)
-            for cell, value in zip(_children(clone, "tc"), values):
+            clone = model.cloneNode(False)
+            for source, value in zip(cells, values):
+                if slots.place(source)[2] > 1:
+                    continue
+                cell = clone.appendChild(source.cloneNode(True))
                 next(_children(cell, "cellAddr")).setAttribute("rowAddr", str(start + offset))
                 if cell.getAttribute("name"):
                     cell.setAttribute("name", "")   # 같은 이름의 칸이 둘이 되지 않게
@@ -391,11 +461,10 @@ class Document(Form):
             table.insertBefore(clone, after.nextSibling)
             after = clone
         if closing:
-            for cell, border in zip(_children(after, "tc"), closing):
-                cell.setAttribute("borderFillIDRef", border)
+            for cell in _children(after, "tc"):
+                cell.setAttribute("borderFillIDRef", closing[slots.place(cell)[1]])
         table.setAttribute("rowCnt", str(_number(table, "rowCnt") + len(rows)))
         size = next(_children(table, "sz"), None)
-        height = max((_number(next(_children(cell, "cellSz"), None), "height") for cell in cells), default=0)
         if size is not None and height > 0:
             total = _number(size, "height") + height * len(rows)
             size.setAttribute("height", str(total))
@@ -502,6 +571,32 @@ def _line(value, index, name):
     if not isinstance(value, str) or len(value) > MAX_TEXT or _INVALID_XML.search(value) or any(char in value for char in "\r\n\t"):
         raise ValueError(f"edits[{index}].{name}는 줄바꿈·탭·제어문자 없는 문자열이어야 함")
     return value
+
+
+def _fill_parts(paragraph, values, index):
+    """문단 원문 좌표로 고칠 범위를 먼저 모두 확인한다. 다른 이름표의 모양과 위치는 건드리지 않는다."""
+    fields = {part.name: part for part in slots.paragraph_parts(paragraph)}
+    if not fields:
+        raise ValueError(f"{paragraph.key}: 이름표별 빈자리를 구분할 수 없거나 이미 채운 문단임")
+    before = paragraph.text
+    places = []
+    for name, value in values.items():
+        if name not in fields:
+            raise ValueError(f"{paragraph.key}: 빈 이름표를 찾을 수 없음: {str(name)[:40]} — blanks=True로 확인하세요")
+        _line(value, index, "fill")
+        if any(ch in value for ch in "\x85\u2028\u2029"):
+            raise ValueError(f"edits[{index}].fill 값에는 줄바꿈을 넣을 수 없음")
+        if value:
+            places.append(parts.replacement(before, fields[name], value))
+    places.sort()
+    pieces, offset = [], 0
+    for start, end, value in places:
+        pieces.extend((before[offset:start], value))
+        offset = end
+    pieces.append(before[offset:])
+    if sum(map(len, pieces)) > max(MAX_TEXT, len(before)):
+        raise ValueError(f"{paragraph.key}: 채운 문단이 {MAX_TEXT:,}자를 넘음")
+    return "".join(pieces), places
 
 
 def read(file, root, query, include_empty, start, limit, blanks=False):

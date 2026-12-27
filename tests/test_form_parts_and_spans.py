@@ -1,0 +1,177 @@
+"""받은 서식에서 행과 이름표를 고친 뒤 저장된 HWPX를 다시 연다."""
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import pytest
+
+from korean_report_hwpx import server
+from korean_report_hwpx.engine import parts
+from korean_report_hwpx.engine.form import HEAD_NS, PARAGRAPH_NS, SECTION_NS
+
+
+def form(tmp_path, content):
+    path = tmp_path / "form.hwpx"
+    section = f'<s:sec xmlns:s="{SECTION_NS}" xmlns:hp="{PARAGRAPH_NS}">{content}</s:sec>'
+    header = (f'<h:head xmlns:h="{HEAD_NS}"><h:borderFills itemCnt="1"><h:borderFill id="1">'
+              '<h:topBorder type="SOLID" width="0.1 mm"/><h:bottomBorder type="SOLID" width="0.5 mm"/>'
+              '</h:borderFill></h:borderFills></h:head>')
+    with ZipFile(path, "w") as package:
+        package.writestr("mimetype", "application/hwp+zip")
+        package.writestr("Contents/section0.xml", section)
+        package.writestr("Contents/header.xml", header)
+    return str(path)
+
+
+def para(text):
+    return f'<hp:p><hp:run charPrIDRef="0"><hp:t>{text}</hp:t></hp:run></hp:p>'
+
+
+def cell(row, col, text, down=1, across=1):
+    return (f'<hp:tc borderFillIDRef="1"><hp:subList>{para(text)}</hp:subList>'
+            f'<hp:cellAddr rowAddr="{row}" colAddr="{col}"/><hp:cellSpan rowSpan="{down}" colSpan="{across}"/>'
+            f'<hp:cellSz height="{10 * down}"/></hp:tc>')
+
+
+def table(rows, cols):
+    body = "".join("<hp:tr>" + row + "</hp:tr>" for row in rows)
+    return f'<hp:p><hp:run><hp:tbl rowCnt="{len(rows)}" colCnt="{cols}"><hp:sz height="{10*len(rows)}"/>{body}</hp:tbl></hp:run></hp:p>'
+
+
+def decoded(path):
+    with ZipFile(path) as package:
+        return ET.fromstring(package.read("Contents/section0.xml"))
+
+
+@pytest.mark.parametrize("row", [0, 1, 2])
+def test_merge_starts_crosses_or_ends_on_model(tmp_path, row):
+    # 왼쪽 두 열은 세 행을 함께 쓴다. 가운데 칸은 둘째 행부터 합쳐진다.
+    rows = [cell(0, 0, "구분", 3, 2) + cell(0, 2, "갑") + cell(0, 3, "열0"),
+            cell(1, 2, "을", 2) + cell(1, 3, "열1"), cell(2, 3, "열2")]
+    path = form(tmp_path, table(rows, 4))
+    key = server.read_hwpx(path, query=f"열{row}")["paragraphs"][0]["id"]
+    values = ["", "가" if row == 0 else "", "추가"]
+    result = server.edit_hwpx(path, [{"row_after": key, "rows": [values, values]}, {"row_after": key, "rows": [values]}],
+                              out_path=str(tmp_path / "edited.hwpx"))
+    target = decoded(result["path"]).find(".//{*}tbl")
+    assert target.get("rowCnt") == "6" and target.find("{*}sz").get("height") == "60"
+    grid = {}
+    for y, tr in enumerate(target.findall("{*}tr")):
+        for tc in tr.findall("{*}tc"):
+            address, span = tc.find("{*}cellAddr"), tc.find("{*}cellSpan")
+            x, down, across = int(address.get("colAddr")), int(span.get("rowSpan")), int(span.get("colSpan"))
+            assert int(address.get("rowAddr")) == y
+            assert int(tc.find("{*}cellSz").get("height")) == 10 * down
+            for yy in range(y, y + down):
+                for xx in range(x, x + across):
+                    assert (yy, xx) not in grid
+                    grid[yy, xx] = (tc.findtext(".//{*}t"), tc.get("borderFillIDRef"))
+    assert set(grid) == {(y, x) for y in range(6) for x in range(4)}
+    assert all(grid[y, 0] == grid[y, 1] == ("구분", "1") for y in range(6))
+    assert [grid[y, 3][0] for y in range(6)] == [f"열{i}" for i in range(row + 1)] + ["추가"] * 3 + [f"열{i}" for i in range(row + 1, 3)]
+    assert [grid[y, 2][0] for y in range(6)] == ["갑"] + (["가"] * 3 + ["을"] * 2 if row == 0 else ["을"] * 5)
+    if row == 2:
+        assert [grid[y, 3][1] for y in range(2, 6)] == ["2", "2", "2", "1"]
+
+
+@pytest.mark.parametrize(("rows", "values", "reason"), [
+    ([cell(0, 0, "기준", 2) + cell(0, 1, "옆"), cell(1, 1, "")], ["덮어씀", ""], "세로로 합친 칸"),
+    ([cell(0, 0, "기준", 2, 2), ""], [""], "모든 칸"),
+    ([cell(0, 0, "기준", 2) + cell(0, 1, ""), cell(1, 0, "")], ["", ""], "격자"),
+    ([cell(0, 0, "기준")], ["기록"], "격자"),
+    ([cell(0, 0, "기준", 2) + cell(0, 1, "")], ["", ""], "격자"),
+])
+def test_row_refuses_ambiguous_or_invalid_grid(tmp_path, rows, values, reason):
+    path = form(tmp_path, table(rows, 2))
+    key = server.read_hwpx(path, query="기준")["paragraphs"][0]["id"]
+    dest = tmp_path / "edited.hwpx"
+    with pytest.raises(ValueError, match=reason):
+        server.edit_hwpx(path, [{"row_after": key, "rows": [values]}], out_path=str(dest))
+    assert not dest.exists()
+
+
+def fields(path):
+    seen = server.read_hwpx(path, blanks=True)
+    return {slot["id"]: slot for slot in [*seen["slots"], *seen.get("part_slots", [])] if "parts" in slot}
+
+
+def test_fill_preserves_runs_tab_and_unselected_text(tmp_path):
+    content = ('<hp:p><hp:run charPrIDRef="0"><hp:t>성 명：</hp:t></hp:run>'
+               '<hp:run charPrIDRef="1"><hp:t>      <hp:tab/>전화:  (서명)</hp:t></hp:run></hp:p>')
+    path = form(tmp_path, content + para("생년월일   년   월   일   (서명)") + para("안내:    근거: 제3조"))
+    labels = fields(path)
+    assert {k: [p["name"] for p in v["parts"]] for k, v in labels.items()} == {"s0.p1": ["성명", "전화"], "s0.p2": ["년", "월", "일"]}
+    done = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": "가상"}}, {"id": "s0.p2", "fill": {"일": "7", "년": "2026"}}],
+                            out_path=str(tmp_path / "first.hwpx"), list_blanks=True)
+    assert [p["text"] for p in server.read_hwpx(done["path"])["paragraphs"]] == [
+        "성 명：가상  \t전화:  (서명)", "생년월일2026년   월  7일   (서명)", "안내:    근거: 제3조"]
+    node = decoded(done["path"]).find("{*}p")
+    assert node.findall("{*}run")[1].find("{*}t").text == "가상  "
+    assert node.find(".//{*}tab") is not None
+    remaining = fields(done["path"])
+    assert [p["name"] for p in remaining["s0.p1"]["parts"]] == ["전화"]
+    assert [p["name"] for p in remaining["s0.p2"]["parts"]] == ["월"]
+    again = server.edit_hwpx(done["path"], [{"id": "s0.p1", "fill": {"전화": "000-1234"}}], out_path=str(tmp_path / "second.hwpx"))
+    assert server.read_hwpx(again["path"], query="전화")["paragraphs"][0]["text"] == "성 명：가상  \t전화:000-1234(서명)"
+
+
+@pytest.mark.parametrize(("edit", "message"), [
+    ({"fill": {"주소": "가상"}}, "빈 이름표"),
+    ({"fill": {"성명": "가\n상"}}, "줄바꿈"),
+    ({"fill": {"성명": "가\u2028상"}}, "줄바꿈"),
+    ({"fill": {}, "text": "전체"}, "이름표를 채우려면"),
+    ({"fill": {"성명": 10}}, "문자열"),
+])
+def test_fill_rejects_invalid_request(tmp_path, edit, message):
+    path = form(tmp_path, para("성명:    전화:  "))
+    with pytest.raises(ValueError, match=message):
+        server.edit_hwpx(path, [{"id": "s0.p1", **edit}], out_path=str(tmp_path / "edited.hwpx"))
+
+
+def test_discovery_handles_date_range_and_plain_labels(tmp_path):
+    path = form(tmp_path, para("   년   월   일 ~   년   월   일") + para("직급    성명    (인)") +
+                para("전화:    전화:    ") + para("이 서식은 법 제1조(근거:    적용:    )를 따른다."))
+    labels = fields(path)
+    assert [[p["name"] for p in slot["parts"]] for slot in labels.values()] == [
+        ["시작 년", "시작 월", "시작 일", "종료 년", "종료 월", "종료 일"], ["직급", "성명"]]
+
+
+def test_partial_fill_after_a_long_value_and_full_width_spaces(tmp_path):
+    path = form(tmp_path, para("성명:　　전화:  "))
+    long_value = "가나다" * 200
+    first = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": long_value}}], str(tmp_path / "long.hwpx"))
+    assert [f["name"] for f in fields(first["path"])["s0.p1"]["parts"]] == ["전화"]
+    assert first["changes"][0]["after"] == "성명:" + long_value + "  전화:  "
+    result = server.edit_hwpx(first["path"], [{"id": "s0.p1", "fill": {"전화": "1"}}], str(tmp_path / "last.hwpx"))
+    assert not fields(result["path"])
+
+
+def test_protected_cell_and_fields_with_controls(tmp_path):
+    content = table([cell(0, 0, "성명:  전화:  ")], 1).replace("<hp:tc ", '<hp:tc protect="1" ')
+    content += '<hp:p><hp:run><hp:ctrl><hp:fieldBegin/></hp:ctrl><hp:t>직위:  성명:  </hp:t></hp:run></hp:p>'
+    path = form(tmp_path, content)
+    assert not fields(path)
+    for par in server.read_hwpx(path, query="성명")["paragraphs"]:
+        with pytest.raises(ValueError, match="빈자리"):
+            server.edit_hwpx(path, [{"id": par["id"], "fill": {"성명": "신청인"}}], str(tmp_path / "unused.hwpx"))
+
+
+def test_two_original_rows_extend_one_merge_and_shift_cell_zone(tmp_path):
+    content = table([cell(0, 0, "유형", 2) + cell(0, 1, "첫째"), cell(1, 1, "둘째"), cell(2, 0, "끝", across=2)], 2)
+    zones = ('<hp:cellzoneList><hp:cellzone startRowAddr="0" endRowAddr="1"/>'
+             '<hp:cellzone startRowAddr="2" endRowAddr="2"/></hp:cellzoneList>')
+    path = form(tmp_path, content.replace("<hp:tr>", zones + "<hp:tr>", 1))
+    ids = {p["text"]: p["id"] for p in server.read_hwpx(path)["paragraphs"]}
+    edits = [{"row_after": ids[name], "rows": [["", name + " 뒤"]]} for name in ("둘째", "첫째")]
+    root = decoded(server.edit_hwpx(path, edits, str(tmp_path / "zones.hwpx"))["path"])
+    assert [p.text for p in root.findall(".//{*}tc/{*}subList/{*}p/{*}run/{*}t")] == ["유형", "첫째", "첫째 뒤", "둘째", "둘째 뒤", "끝"]
+    assert root.find(".//{*}cellSpan").get("rowSpan") == "4"
+    assert [(z.get("startRowAddr"), z.get("endRowAddr")) for z in root.findall(".//{*}cellzone")] == [("0", "3"), ("4", "4")]
+
+
+@pytest.mark.parametrize("text", [
+    "구분: 대표 성명:     ",                      # 한 칸 띄운 '구분:'은 빈자리가 아니다
+    "작성방법: 날짜:   과 성명:  을 적습니다",       # 작성 안내 문장
+])
+def test_single_space_or_instruction_is_not_a_blank(text):
+    names = [part.name for part in parts.locate(text)]
+    assert "구분" not in names and "작성방법" not in names and "날짜" not in names

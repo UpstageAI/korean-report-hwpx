@@ -2,7 +2,8 @@
 
 import re
 
-from .form import PARAGRAPH_NS, _children, _number
+from . import parts
+from .form import PARAGRAPH_NS, _children, _elements, _number
 
 OUTSIDE = ("header", "footer", "hiddenComment")   # 머리말·꼬리말·숨은 설명은 채울 곳으로 보지 않는다
 MAX_SLOTS = 300
@@ -192,4 +193,33 @@ def describe(document):
     more = max(0, len(slots) - MAX_SLOTS) + sum(max(0, len(item["rows"]) - MAX_LIST_ROWS) for item in lists)
     if more:
         result["not_shown"] = more
+    # 목록 길이·순서·잘린 개수도 기존 호출자가 쓰므로 새로 발견한 문단은 새 열쇠에 싣는다.
+    by_id = {slot["id"]: slot for slot in result["slots"]}
+    extra = []
+    for paragraph in document.order:
+        fields = paragraph_parts(paragraph)
+        if fields:
+            item = by_id.get(paragraph.key)
+            if item is None:
+                item = {"id": paragraph.key, "text": paragraph.text}
+                extra.append(item)
+            item["parts"] = [{"name": field.name, "start": field.start, "end": field.end} for field in fields]
+    if extra:
+        result["part_slots"] = extra[:MAX_SLOTS]
+        if len(extra) > MAX_SLOTS:
+            result["part_slots_not_shown"] = len(extra) - MAX_SLOTS
     return result
+
+
+def paragraph_parts(paragraph):
+    fields = parts.locate(paragraph.text)
+    if not fields or any(_parent(paragraph.element, region) is not None for region in OUTSIDE):
+        return []
+    if paragraph.has_objects:
+        for run in _children(paragraph.element, "run"):
+            for node in _elements(run):
+                column_setup = node.localName == "ctrl" and all(ch.localName == "colPr" for ch in _elements(node))
+                if node.namespaceURI != PARAGRAPH_NS or not (node.localName in ("t", "secPr") or column_setup):
+                    return []
+    cell = _parent(paragraph.element, "tc")
+    return [] if cell is not None and cell.getAttribute("protect") == "1" else fields

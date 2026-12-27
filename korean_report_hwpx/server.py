@@ -231,7 +231,7 @@ def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: in
     start: 시작 위치. 이어 읽을 때 next_start를 넣는다.
     limit: 한 번에 읽을 최대 문단 수.
     blanks: 채울 곳만 찾는다.
-    결과는 paragraphs(id·text·where), total, 다음 위치 next_start. blanks 모드에서는 slots(빈칸), lists(명단), 생략분 not_shown."""
+    결과는 paragraphs(id·text·where), total, 다음 위치 next_start. blanks 모드에서는 slots(빈칸, 이름표가 여럿이면 parts), part_slots, lists(명단), 생략분 not_shown."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return E.read(file, root, query, include_empty, start, limit, blanks)
 
@@ -240,7 +240,7 @@ def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: in
 def edit_hwpx(file: str, edits: list[dict], out_path: str = "", list_blanks: bool = False) -> dict:
     """read_hwpx로 찾은 문단을 고쳐 새 HWPX로 저장한다. 고침 예시는 get_writing_guide('auto')에 있다.
     file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
-    edits: 원본 ID 기준 고침 배열. id/text로 교체, after/texts로 문단 추가, row_after/rows로 행 추가, id/delete로 삭제, find/replace로 찾아 바꾼다.
+    edits: 원본 ID 기준 고침 배열. id/text로 교체, id/fill로 이름표별 채우기, after/texts로 문단 추가, row_after/rows로 행 추가, id/delete로 삭제, find/replace로 찾아 바꾼다.
     out_path: 새 파일 경로. 생략하면 자동으로 이름을 짓는다.
     list_blanks: 새 파일의 남은 빈칸도 확인한다.
     결과는 path, changed, changes(전·후). 해당하면 warnings, old_values_left(남은 옛 날짜·수량), blanks_left."""
