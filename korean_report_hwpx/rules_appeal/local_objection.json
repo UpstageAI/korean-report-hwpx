@@ -1,0 +1,935 @@
+{
+  "source": {
+    "law": "지방세기본법 시행규칙",
+    "form": "별지 제56호서식",
+    "revision": "2026. 2. 5.",
+    "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169924329"
+  },
+  "title": "이의신청서",
+  "recipients": ["지방자치단체의 장"],
+  "reason_title": "불복사유서",
+  "reason_width": 465,
+  "reason_lines": 1,
+  "fields": {
+    "claimant.name": {"label": "성명(법인명)"},
+    "claimant.id": {"label": "주민(법인, 외국인)등록번호"},
+    "claimant.business": {"label": "상호(법인인 경우 대표자)"},
+    "claimant.business_id": {"label": "사업자등록번호"},
+    "claimant.address": {"label": "주소(영업소)"},
+    "claimant.phone": {"label": "전화번호"},
+    "claimant.mobile": {"label": "휴대전화"},
+    "claimant.email": {"label": "전자우편주소"},
+    "agent.business": {"label": "상호"},
+    "agent.business_id": {"label": "사업자등록번호"},
+    "agent.address": {"label": "주소"},
+    "agent.role": {"label": "수행자", "type": "choice", "choices": ["변호사", "세무사", "공인회계사", "배우자등"]},
+    "agent.name": {"label": "성명"},
+    "agent.id": {"label": "주민등록번호"},
+    "agent.phone": {"label": "전화번호(휴대전화)"},
+    "agent.email": {"label": "전자우편주소"},
+    "authority": {"label": "①처분청"},
+    "notice_date": {"label": "②처분통지를 받은 연월일", "type": "date"},
+    "disposition.text": {"label": "③통지된 사항 또는 처분의 내용"},
+    "disposition.month": {"label": "부과연월"},
+    "disposition.tax": {"label": "세목"},
+    "disposition.amount": {"label": "세액", "type": "quantity"},
+    "reason": {"label": "④불복 사유"},
+    "checks.electronic": {"label": "⑤결정서 전자송달 신청 여부", "type": "boolean"},
+    "date": {"label": "년 월 일", "type": "date"},
+    "agent.principal": {"label": "위임자"}
+  },
+  "pages": [
+    {
+      "left": 56.0,
+      "top": 56.0,
+      "columns": [40.2, 14.1, 17.7, 3.7, 84.3, 7.0, 8.5, 28.2, 34.4, 22.5, 14.2, 44.7, 49.9, 40.5, 72.1],
+      "rows": [
+        {
+          "height": 51.0,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"bottom": 0.36},
+              "lines": [
+                {
+                  "y": 5.4,
+                  "pt": 9,
+                  "runs": [{"x": 3.5, "text": "■ 지방세기본법 시행규칙[별지 제56호서식]"}, {"x": 171.4, "text": "<개정 2026. 2. 5.>", "color": "#0000FF"}]
+                },
+                {"y": 16.0, "pt": 19, "runs": [{"x": 197.7, "text": "이의신청서", "bold": true}]},
+                {
+                  "y": 39.5,
+                  "pt": 8,
+                  "runs": [{"x": 3.5, "text": "※ 색상이 어두운 난은 신청인이 작성하지 않으며, 뒤쪽의 작성방법을 읽고 작성하기 바랍니다."}, {"x": 453.8, "text": "(앞쪽)"}]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 17.4,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 5,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 3.5, "text": "접수번호"}]}]
+            },
+            {
+              "col": 5,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.24, "right": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 3.0, "text": "접수일"}]}]
+            },
+            {
+              "col": 12,
+              "colspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 3.0, "text": "처리기간    90일"}]}]
+            }
+          ]
+        },
+        {"height": 3.9, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 0.36, "bottom": 0.36}}]},
+        {
+          "height": 26.9,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "rowspan": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 49.9, "pt": 11, "runs": [{"x": 3.8, "text": "납세자 등"}]}]
+            },
+            {
+              "col": 2,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 3.0, "text": "성명(법인명)"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "claimant.name"}]}
+              ]
+            },
+            {
+              "col": 9,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 3.5, "text": "주민(법인, 외국인)등록번호"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "claimant.id"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 27.0,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 2.1, "pt": 9, "runs": [{"x": 3.0, "text": "상호(법인인 경우 대표자)"}]},
+                {"y": 12.1, "pt": 9, "runs": [{"x": 3, "field": "claimant.business"}]}
+              ]
+            },
+            {
+              "col": 9,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.6, "pt": 10, "runs": [{"x": 3.5, "text": "사업자등록번호"}]},
+                {"y": 12.6, "pt": 9, "runs": [{"x": 3, "field": "claimant.business_id"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 29.7,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 3.0, "text": "주소(영업소)"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "claimant.address"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 27.1,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.6, "pt": 10, "runs": [{"x": 3.0, "text": "전화번호", "field": "claimant.phone", "format": "after"}]},
+                {
+                  "y": 12.6,
+                  "pt": 9,
+                  "runs": [{"x": 3.0, "text": "(휴대전화:"}, {"x": 50, "field": "claimant.mobile"}, {"x": 172.3, "text": ")"}]
+                }
+              ]
+            },
+            {
+              "col": 9,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.6, "pt": 10, "runs": [{"x": 2.5, "text": "전자우편주소"}]},
+                {"y": 12.6, "pt": 9, "runs": [{"x": 3, "field": "claimant.email"}]}
+              ]
+            }
+          ]
+        },
+        {"height": 3.9, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 0.36, "bottom": 0.36}}]},
+        {
+          "height": 45.3,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "rowspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 31.0, "pt": 11, "runs": [{"x": 20.9, "text": "대"}]},
+                {"y": 48.6, "pt": 11, "runs": [{"x": 20.9, "text": "리"}]},
+                {"y": 66.1, "pt": 11, "runs": [{"x": 20.9, "text": "인"}]}
+              ]
+            },
+            {
+              "col": 2,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 5.2, "pt": 11, "runs": [{"x": 4.7, "text": "사"}]},
+                {"y": 17.3, "pt": 11, "runs": [{"x": 4.7, "text": "업"}]},
+                {"y": 29.4, "pt": 11, "runs": [{"x": 4.7, "text": "장"}]}
+              ]
+            },
+            {
+              "col": 4,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 2.8, "text": "상호"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "agent.business"}]}
+              ]
+            },
+            {
+              "col": 6,
+              "colspan": 5,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 2.8, "text": "사업자등록번호"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "agent.business_id"}]}
+              ]
+            },
+            {
+              "col": 11,
+              "colspan": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.5, "pt": 10, "runs": [{"x": 3.0, "text": "주소"}]},
+                {"y": 12.5, "pt": 9, "runs": [{"x": 3, "field": "agent.address"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 32.6,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 13.9, "pt": 11, "runs": [{"x": 4.7, "text": "수"}]},
+                {"y": 26.0, "pt": 11, "runs": [{"x": 4.7, "text": "행"}]},
+                {"y": 38.1, "pt": 11, "runs": [{"x": 4.7, "text": "자"}]}
+              ]
+            },
+            {
+              "col": 4,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {
+                  "y": 9.9,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 2.8, "text": "변 호 사", "width": 43.7},
+                    {"x": 54.9, "text": "[    ]", "field": "agent.role", "check": "변호사", "width": 30.4}
+                  ],
+                  "font": "돋움체"
+                },
+                {
+                  "y": 21.0,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 2.8, "text": "세 무 사", "width": 43.7},
+                    {"x": 54.9, "text": "[    ]", "field": "agent.role", "check": "세무사", "width": 30.4}
+                  ],
+                  "font": "돋움체"
+                },
+                {
+                  "y": 32.0,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 2.8, "text": "공인회계사", "width": 43.6},
+                    {"x": 54.9, "text": "[    ]", "field": "agent.role", "check": "공인회계사", "width": 30.4}
+                  ],
+                  "font": "돋움체"
+                },
+                {
+                  "y": 42.9,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 2.8, "text": "배우자등", "width": 44.2},
+                    {"x": 54.9, "text": "[    ]", "field": "agent.role", "check": "배우자등", "width": 30.4}
+                  ],
+                  "font": "돋움체"
+                }
+              ]
+            },
+            {
+              "col": 6,
+              "colspan": 5,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.7, "pt": 10, "runs": [{"x": 2.8, "text": "성명"}]},
+                {"y": 12.7, "pt": 9, "runs": [{"x": 3, "field": "agent.name"}]}
+              ]
+            },
+            {
+              "col": 11,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 1.7, "pt": 10, "runs": [{"x": 3.0, "text": "주민등록번호"}]},
+                {"y": 12.7, "pt": 9, "runs": [{"x": 3, "field": "agent.id"}]}
+              ]
+            },
+            {
+              "col": 13,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.7, "pt": 10, "runs": [{"x": 3.0, "text": "전화번호(휴대전화)"}]},
+                {"y": 12.7, "pt": 9, "runs": [{"x": 3, "field": "agent.phone"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 30.4,
+          "cells": [
+            {
+              "col": 13,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 1.7, "pt": 10, "runs": [{"x": 3.0, "text": "전자우편주소"}]},
+                {"y": 12.7, "pt": 9, "runs": [{"x": 3, "field": "agent.email"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 14.3,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "fill": "#CCCCCC",
+              "lines": [{"y": 2.1, "pt": 11, "runs": [{"x": 216.8, "text": "신청내용"}]}]
+            }
+          ]
+        },
+        {
+          "height": 28.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 8,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 3.1, "pt": 10, "runs": [{"x": 5.8, "text": "①처분청"}]},
+                {"y": 14.1, "pt": 9, "runs": [{"x": 3, "field": "authority"}]}
+              ]
+            },
+            {
+              "col": 8,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 3.6, "pt": 9, "runs": [{"x": 5.3, "text": "②처분통지를 받은 연월일(또는 처분이 있었음을 안 연월일)"}]},
+                {"y": 13.6, "pt": 9, "runs": [{"x": 3, "field": "notice_date"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 30.2,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 3.2, "pt": 10,
+                  "runs": [
+                    {"x": 5.8, "text": "③통지된 사항 또는 처분의 내용", "width": 150.0},
+                    {"x": 155.8, "text": "(부과연월, 세목 및 세액 등을 기재)", "pt": 9, "width": 152.9, "join": ""}
+                  ]
+                },
+                {"y": 16.3, "pt": 9, "value_pitch": 10.5, "runs": [{"x": 5.8, "field": "disposition", "format": "details"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 30.2,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 3.2, "pt": 10,
+                  "runs": [
+                    {"x": 5.8, "text": "④불복 사유", "width": 55.0},
+                    {"x": 60.8, "text": "(내용이 많은 경우 별지 기재)", "pt": 9, "width": 125.9, "join": ""}
+                  ]
+                },
+                {"y": 16.3, "pt": 9, "value_pitch": 10.5, "runs": [{"x": 5.8, "field": "reason"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 21.7,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 3.2,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 5.8, "text": "⑤결정서 전자송달 신청 여부"},
+                    {"x": 285.8, "text": "신청", "font": "돋움체", "width": 20.0},
+                    {
+                      "x": 305.8,
+                      "text": "[    ]",
+                      "field": "checks.electronic",
+                      "check": true,
+                      "font": "돋움체",
+                      "width": 24.9,
+                      "join": ""
+                    },
+                    {"x": 375.8, "text": "신청하지 않음", "font": "돋움체", "width": 65.0},
+                    {
+                      "x": 440.8,
+                      "text": "[            ]",
+                      "field": "checks.electronic",
+                      "check": false,
+                      "font": "돋움체",
+                      "width": 24.9,
+                      "join": ""
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 69.4,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 2.04},
+              "lines": [
+                {"y": 7.0, "pt": 10, "runs": [{"x": 3.5, "text": "「지방세기본법」 제90조 및 같은 법 시행령 제59조제1항에 따라 이의신청합니다."}]},
+                {
+                  "y": 27.6,
+                  "pt": 9,
+                  "runs": [{"x": 383.1, "text": "년       월      일", "field": "date", "format": "written_date", "font": "돋움체", "width": 75.5}],
+                  "align": "RIGHT"
+                },
+                {
+                  "y": 42.2,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 248.3, "text": "신청인"},
+                    {"x": 300, "field": "claimant.name"},
+                    {"x": 420.2, "text": "(서명 또는 인)", "color": "#808080", "font": "돋움체", "width": 56.0}
+                  ]
+                },
+                {
+                  "y": 55.5,
+                  "pt": 13,
+                  "runs": [{"x": 3.5, "text": "지방자치단체의 장", "bold": true, "width": 110.4}, {"x": 120.4, "text": "귀하", "pt": 10, "width": 20.0}],
+                  "font": "돋움체"
+                }
+              ]
+            }
+          ]
+        },
+        {"height": 4.8, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 2.04, "bottom": 0.36}}]},
+        {
+          "height": 23.7,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 8.9, "pt": 8, "runs": [{"x": 4.6, "text": "첨부서류"}]}]
+            },
+            {
+              "col": 1,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 2.0, "pt": 8, "runs": [{"x": 2.9, "text": "1. 불복사유서(불복의 사유를 별지로 기재한 경우)"}]},
+                {"y": 14.8, "pt": 8, "runs": [{"x": 2.9, "text": "2. 불복사유에 대한 증거서류(첨부서류가 많을 경우 목록 별도 첨부)"}]}
+              ]
+            },
+            {
+              "col": 14,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 4.1, "pt": 8, "runs": [{"x": 23.6, "text": "수수료"}]},
+                {"y": 13.7, "pt": 8, "runs": [{"x": 27.2, "text": "없음"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 29.9,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": -1},
+              "lines": [
+                {"y": 6.9, "pt": 10, "runs": [{"x": 3.5, "text": "위 이의신청에 관한 모든 권한을 위의 대리인에게 위임합니다."}]},
+                {
+                  "y": 21.0,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 311.8, "text": "위임자", "field": "agent.principal", "format": "after"},
+                    {"x": 416.8, "text": "(서명 또는 인)", "color": "#808080", "font": "돋움체", "width": 56.0}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 37.2,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": -1, "bottom": 0.36},
+              "lines": [
+                {"y": 5.5, "pt": 13, "runs": [{"x": 184.6, "text": "이의신청서 접수증", "bold": true}]},
+                {"y": 26.7, "pt": 9, "runs": [{"x": 381.8, "text": "(접수번호"}, {"x": 462.6, "text": "호)"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 16.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 4.0, "pt": 10, "runs": [{"x": 7.2, "text": "성명(법인명)"}]}]
+            },
+            {"col": 3, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {
+              "col": 7,
+              "colspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 4.0, "pt": 10, "runs": [{"x": 13.5, "text": "주소(영업소)"}]}]
+            },
+            {"col": 10, "colspan": 5, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 16.7,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 4.0, "pt": 10, "runs": [{"x": 20.2, "text": "접수자"}]}]
+            },
+            {"col": 3, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {
+              "col": 7,
+              "colspan": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.6},
+              "lines": [{"y": 4.0, "pt": 10, "runs": [{"x": 21.6, "text": "접수일자"}]}]
+            },
+            {"col": 10, "colspan": 5, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.6}}
+          ]
+        },
+        {
+          "height": 111.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 3.6,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 8.6, "text": "1. 이의신청인은 「지방세기본법」 제88조 및 제92조에 따라 지방자치단체의 장에게 그 신청 또는"},
+                    {"text": "청구에 관계되는 서류의 열람을 요구할 수 있으며, 의견을 진술할 수 있습니다."}
+                  ],
+                  "flow": {"next_x": 25.1, "pitch": 16.0, "ratio": 100},
+                  "font": "돋움체"
+                },
+                {
+                  "y": 35.5,
+                  "pt": 10,
+                  "runs": [{"x": 13.4, "text": "※ 열람가능 자료: 지방세심의위원회에 상정되는 심의자료 중 청구인의 주장, 처분청의 의견, 관련"}, {"text": "법령 및 사실관계 등"}],
+                  "flow": {"next_x": 29.0, "pitch": 16.1, "ratio": 100},
+                  "font": "돋움체"
+                },
+                {"y": 67.6, "pt": 10, "runs": [{"x": 13.4, "text": "※ 의견진술 신청서: 「지방세기본법 시행규칙」 별지 제60호서식"}]},
+                {
+                  "y": 83.5,
+                  "pt": 10,
+                  "runs": [{"x": 8.4, "text": "2. 「지방세기본법」 제93조의2에 따른 요건을 갖춘 이의신청인은 지방자치단체 선정 대리인을 신청"}, {"text": "할 수 있습니다.", "join": ""}],
+                  "flow": {"next_x": 24.4, "pitch": 16.1, "ratio": 100},
+                  "font": "돋움체"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 16.4,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36},
+              "lines": [
+                {
+                  "y": 7.3,
+                  "pt": 8,
+                  "runs": [{"x": 304.8, "text": "210mm×297mm[백상지(80g/㎡) 또는 중질지(80g/㎡)]", "font": "돋움체", "width": 171.3}],
+                  "align": "RIGHT"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "left": 57.0,
+      "top": 56.0,
+      "columns": [8.1, 54.4, 22.0, 54.4, 24.8, 68.6, 21.9, 65.8, 19.1, 54.4, 17.0, 61.4, 9.1],
+      "rows": [
+        {
+          "height": 24.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"bottom": 2.04},
+              "lines": [{"y": 13.3, "pt": 8, "runs": [{"x": 452.4, "text": "(뒤쪽)"}]}]
+            }
+          ]
+        },
+        {
+          "height": 21.3,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 2.04, "bottom": 0.36},
+              "fill": "#CCCCCC",
+              "lines": [{"y": 5.6, "pt": 10, "runs": [{"x": 155.2, "text": "지방자치단체 선정 대리인 제도 안내"}]}]
+            }
+          ]
+        },
+        {
+          "height": 255.5,
+          "cells": [
+            {
+              "source_spacing": true,
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 2.04},
+              "lines": [
+                {"y": 11.8, "pt": 10, "runs": [{"x": 6.8, "text": "1. 개요"}]},
+                {
+                  "y": 29.8,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 16.9, "text": "「지방세기본법」 제93조의2에 따른 요건을 갖춘 이의신청인이 지방자치단체의 장이 위촉한 변호사,"},
+                    {"text": "세무사 또는 공인회계사을 대리인으로 선정해 줄 것을 신청할 수 있는 제도로, 무료로 서비스를 받을 수"},
+                    {"text": "있습니다."}
+                  ],
+                  "flow": {"next_x": 16.9, "pitch": 16.0, "ratio": 96},
+                  "font": "돋움체"
+                },
+                {"y": 79.9, "pt": 10, "runs": [{"x": 6.8, "text": "2. 신청자격"}]},
+                {"y": 97.9, "pt": 10, "runs": [{"x": 11.5, "text": "가. 2천만원 이하의 이의신청을 하는 자가 대리인이 없을 것"}]},
+                {
+                  "y": 115.9,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 11.4, "text": "나. 종합소득금액이 5천만원 이하이고 소유 재산 가액이 5억원 이하인 개인이거나, 매출액이 3억원 이하이고"},
+                    {"text": "자산가액이 5억원 이하인 법인일 것"}
+                  ],
+                  "flow": {"next_x": 30.1, "pitch": 15.9, "ratio": 92},
+                  "font": "돋움체"
+                },
+                {
+                  "y": 149.8,
+                  "pt": 10,
+                  "runs": [{"x": 11.4, "text": "다. 고액ㆍ상습 체납자 등(「지방세징수법」 제8조에 따른 출국금지 대상자 또는 같은 법 제11조에 따른"}, {"text": "명단공개 대상자)이 아닐 것"}],
+                  "flow": {"next_x": 27.2, "pitch": 16.1, "ratio": 96},
+                  "font": "돋움체"
+                },
+                {"y": 183.9, "pt": 10, "runs": [{"x": 11.4, "text": "라. 이의신청의 대상이 되는 세목이 담배소비세, 지방소비세 및 레저세가 아닐 것"}]},
+                {"y": 201.9, "pt": 10, "runs": [{"x": 6.8, "text": "3. 신청절차"}]},
+                {
+                  "y": 219.9,
+                  "pt": 10,
+                  "runs": [{"x": 16.7, "text": "신청하려는 지방자치단체의 조례 및 조례 시행규칙을 참고해 지방자치단체 선정 대리인 신청서를"}, {"text": "이의신청서 제출기관에 제출해야 합니다."}],
+                  "flow": {"next_x": 16.7, "pitch": 16.0, "ratio": 100},
+                  "font": "돋움체"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 22.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 2.04, "bottom": 0.36},
+              "fill": "#CCCCCC",
+              "lines": [{"y": 6.5, "pt": 10, "runs": [{"x": 219.1, "text": "작성방법"}]}]
+            }
+          ]
+        },
+        {
+          "height": 283.0,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 2.04},
+              "lines": [
+                {"y": 8.1, "pt": 11, "runs": [{"x": 8.9, "text": "1. 신청내용"}]},
+                {"y": 25.7, "pt": 10, "runs": [{"x": 13.9, "text": "① 처분청: 처분을 한 행정기관을 적습니다."}]},
+                {"y": 41.8, "pt": 10, "runs": [{"x": 13.9, "text": "② 처분통지를 받은 연월일: 통지받은 연월일을 적습니다.", "font": "돋움체", "width": 269.9}]},
+                {
+                  "y": 57.7,
+                  "pt": 10,
+                  "runs": [{"x": 13.9, "text": "③ 통지된 사항 또는 처분의 내용: 통지 또는 처분의 내용을 적습니다.", "font": "돋움체", "width": 329.9}]
+                },
+                {"y": 73.7, "pt": 10, "runs": [{"x": 13.9, "text": "④ 불복 사유: 불복하는 사유를 적습니다."}]},
+                {
+                  "y": 89.8,
+                  "pt": 10,
+                  "runs": [{"x": 13.9, "text": "⑤ 결정서 전자송달 신청 여부: 신청여부에 따라 해당하는 곳에 체크[√] 합니다.", "font": "돋움체", "width": 380.0}]
+                },
+                {"y": 105.7, "pt": 11, "runs": [{"x": 8.9, "text": "2. 제출기관"}]},
+                {
+                  "y": 123.4,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 13.9, "text": "① 특별시세ㆍ광역시세ㆍ도세[도세 중 특정 부동산에 대한 지역자원시설세 및 시ㆍ군세에 부가하"},
+                    {"text": "여 징수하는 지방교육세와 특별시세ㆍ광역시세 중 특별시분 재산세, 특정 부동산에 대한 지역", "join": ""},
+                    {"text": "자원시설세 및 구세(군세 및 특별시분 재산세를 포함한다)에 부가하여 징수하는 지방교육세는", "join": ""},
+                    {"text": "제외한다]의 경우 시ㆍ도지사"}
+                  ],
+                  "flow": {"next_x": 28.9, "pitch": 16.0, "ratio": 100},
+                  "font": "돋움체"
+                },
+                {"y": 187.3, "pt": 10, "runs": [{"x": 13.9, "text": "② 특별자치시세의 경우 특별자치시장"}]},
+                {"y": 203.3, "pt": 10, "runs": [{"x": 13.9, "text": "③ 특별자치도세의 경우 특별자치도지사"}]},
+                {
+                  "y": 219.4,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 13.9, "text": "④ 시ㆍ군ㆍ구세[도세 중 특정 부동산에 대한 지역자원시설세 및 시ㆍ군세에 부가하여 징수하는"},
+                    {"text": "지방교육세와 특별시세ㆍ광역시세 중 특별시분 재산세, 특정 부동산에 대한 지역자원시설세 및"},
+                    {"text": "구세(군세 및 특별시분 재산세를 포함한다)에 부가하여 징수하는 지방교육세를 포함한다]의 경"},
+                    {"text": "우시장ㆍ군수ㆍ구청장", "join": ""}
+                  ],
+                  "flow": {"next_x": 28.9, "pitch": 16.0, "ratio": 100},
+                  "font": "돋움체"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 19.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 2.04, "bottom": 0.36},
+              "fill": "#BBBBBB",
+              "lines": [{"y": 6.3, "pt": 10, "runs": [{"x": 219.1, "text": "처리절차"}]}]
+            }
+          ]
+        },
+        {"height": 11.1, "cells": [{"col": 0, "colspan": 13, "edges": {"top": 0.36}}]},
+        {
+          "height": 29.3,
+          "cells": [
+            {"col": 0, "edges": {"right": 0.36}},
+            {
+              "col": 1,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 11.3, "pt": 8, "runs": [{"x": 5.2, "text": "신청서 제출", "font": "돋움체", "width": 44.0}], "align": "CENTER"}]
+            },
+            {
+              "col": 2,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 9.4, "pt": 14, "runs": [{"x": 3.5, "text": "è", "symbol": "➜"}]}]
+            },
+            {
+              "col": 3,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 11.3, "pt": 8, "runs": [{"x": 17.3, "text": "접 수", "font": "돋움체", "width": 20.0}], "align": "CENTER"}]
+            },
+            {
+              "col": 4,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 9.4, "pt": 14, "runs": [{"x": 5.0, "text": "è", "symbol": "➜"}]}]
+            },
+            {
+              "col": 5,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 6.2, "pt": 8, "runs": [{"x": 8.4, "text": "첨부서류 확인", "font": "돋움체", "width": 52.1}], "align": "CENTER"},
+                {"y": 16.5, "pt": 8, "runs": [{"x": 20.4, "text": "및 검토", "font": "돋움체", "width": 28.1}], "align": "CENTER"}
+              ]
+            },
+            {
+              "col": 6,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 9.4, "pt": 14, "runs": [{"x": 3.6, "text": "è", "symbol": "➜"}]}]
+            },
+            {
+              "col": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 11.3, "pt": 8, "runs": [{"x": 13.0, "text": "심의ㆍ의결", "font": "돋움체", "width": 40.1}], "align": "CENTER"}]
+            },
+            {
+              "col": 8,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 9.4, "pt": 14, "runs": [{"x": 3.0, "text": "è", "symbol": "➜"}]}]
+            },
+            {
+              "col": 9,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 11.3, "pt": 8, "runs": [{"x": 17.4, "text": "결 정", "font": "돋움체", "width": 20.0}], "align": "CENTER"}]
+            },
+            {
+              "col": 10,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 9.4, "pt": 14, "runs": [{"x": 1.3, "text": "è", "symbol": "➜"}]}]
+            },
+            {
+              "col": 11,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 5.0, "pt": 8, "runs": [{"x": 19.0, "text": "결정서", "font": "돋움체", "width": 24.0}], "align": "CENTER"},
+                {"y": 17.7, "pt": 8, "runs": [{"x": 22.9, "text": "송달", "font": "돋움체", "width": 16.1}], "align": "CENTER"}
+              ]
+            },
+            {"col": 12, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 29.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"bottom": 0.36},
+              "lines": [
+                {
+                  "y": 6.1,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 23.3, "text": "신청인"},
+                    {"x": 87.7, "text": "지방자치단체"},
+                    {"x": 174.1, "text": "지방자치단체"},
+                    {"x": 257.5, "text": "지방세심의위원회"},
+                    {"x": 342.6, "text": "지방자치단체"},
+                    {"x": 417.5, "text": "지방자치단체"}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 18.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 13,
+              "edges": {"top": 0.36},
+              "lines": [
+                {
+                  "y": 9.1,
+                  "pt": 8,
+                  "runs": [{"x": 305.2, "text": "210mm×297mm[백상지(80g/㎡) 또는 중질지(80g/㎡)]", "font": "돋움체", "width": 171.3}],
+                  "align": "RIGHT"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "example": {
+    "claimant": {"name": "예시 법인"},
+    "authority": "예시시장",
+    "notice_date": "2026-05-07",
+    "disposition": {"tax": "취득세", "amount": "120,000원", "month": "2026. 5."},
+    "date": "2026-05-20",
+    "reason": "중복 반영된 금액에 대한 부과처분의 취소를 구합니다.",
+    "checks": {"electronic": true}
+  }
+}

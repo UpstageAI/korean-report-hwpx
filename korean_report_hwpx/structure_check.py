@@ -204,7 +204,10 @@ def _placeholder_blanks(value, path=""):
 
 def _document_blanks(s, doc_type):
     blanks = list(_placeholder_blanks(s))
-    if doctypes.get(doc_type).disposition:
+    spec = doctypes.get(doc_type)
+    if spec.checks.blanks:
+        blanks.extend(spec.checks.blanks(s))
+    if spec.disposition:
         approval = s.get("approval") or {}
         contact = s.get("contact") or {}
         fields = {
@@ -237,7 +240,8 @@ def checked_document(structure, doc_type, style, ministry, report_kind):
         spec = spec.infer(structure or {})
     checks = spec.checks
     if checks.normalize_document:
-        return spec, checks.normalize_document(structure), []
+        doc = checks.normalize_document(structure)
+        return spec, doc, checks.fields(doc) if checks.fields else []
     used, extra = set(), []
     if checks.expand_blocks:
         structure, extra, used = checks.expand_blocks(structure)

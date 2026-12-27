@@ -10,9 +10,15 @@ from . import settings
 
 BUILTIN_DIR = Path(__file__).resolve().parent / "rules_letters"
 LETTERS_DIR_ENV = settings.ENV_NAMES["letters_dir"][0]
-_RESERVED = {"auto", "report", "press_release", "official", "press", "minutes", "annex4"}
 _LOG = logging.getLogger(__name__)
 _current = ContextVar("letter_forms", default=None)
+
+
+def reserved() -> set[str]:
+    """사용자 공문형 서식에서 쓸 수 없는 기본 종류 ID와 예약 별칭."""
+    from .doctypes import BUILTINS
+
+    return set(BUILTINS) | {"press"}
 
 
 def normalize_name(name):
@@ -30,7 +36,7 @@ def _read(path, _revision):
     if not isinstance(form, dict):
         raise ValueError("서식은 JSON 객체여야 합니다.")
     kind = form.get("doc_type")
-    if not isinstance(kind, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", kind) or kind in _RESERVED:
+    if not isinstance(kind, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", kind) or kind in reserved():
         raise ValueError("doc_type은 예약어가 아닌 영문 소문자 ID여야 합니다.")
     for key in ("label", "when", "basis"):
         if not _nonempty_text(form.get(key)):

@@ -89,11 +89,13 @@ _MINISTRY_ALIAS = {"과기정통부": "과학기술정보통신부", "과기부"
                    "원안위": "원자력안전위원회", "기후부": "기후에너지환경부", "재경부": "재정경제부", "기재부": "재정경제부", "국조실": "국무조정실"}
 
 
-def _tool():
+def _tool(*, list_choices=False):
     """mcp.tool() + 예상한 입력 오류(ValueError 등)를 ToolError로 바꿔 메시지가 모델에게 그대로 가게 한다
     (그대로 두면 MCP SDK가 'Error executing tool <이름>'만 돌려줘 모델이 원인을 모른 채 같은 호출을 반복함).
     ministry 인자는 약칭(과기정통부·행안부 등)을 정식 이름으로 바꾼다."""
     def deco(fn):
+        if list_choices:
+            fn.__doc__ = (fn.__doc__ or "") + "\n    " + doctypes.additional_choices()
         @functools.wraps(fn)
         def inner(*a, **kw):
             if isinstance(kw.get("ministry"), str):
@@ -113,7 +115,7 @@ def out_dir():
     d.mkdir(parents=True, exist_ok=True); return d
 
 
-@_tool()
+@_tool(list_choices=True)
 @letter_forms.snapshot
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard", include_examples: bool = False) -> dict:
     """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
@@ -327,7 +329,7 @@ def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
     return doctypes.get(doc_type).rules(ministry)
 
 
-@_tool()
+@_tool(list_choices=True)
 @letter_forms.snapshot
 def build_document(structure: dict | str, doc_type: str = "", ministry: str = "", out_path: str = "",
                    logo_path: str = "", slogan_path: str = "", placeholder_contact: bool = True, polish: bool = False,

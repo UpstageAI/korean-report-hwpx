@@ -11,7 +11,7 @@ from . import document_checks as checks
 from . import guide_content as G
 from . import letter_forms, markdown_lines
 from .document_dates import _normalize_official_dates, _today
-from .engine import annex4, compose, minutes, official, pages, plans, report
+from .engine import annex4, appeal, compose, minutes, official, pages, plans, report
 from .structure_limits import validate_structure
 
 
@@ -40,6 +40,7 @@ class Checks:
     nominal_endings: bool = False
     table_grid: Callable[[list], object] | None = None
     fields: Callable[[dict], list[str]] | None = None
+    blanks: Callable[[dict], list[dict]] | None = None
     approval: Callable[[dict, dict, str], list[str]] | None = None
     style_checks: bool = True
     writing: Callable[[dict, str], list[str]] | None = None
@@ -362,6 +363,32 @@ ANNEX = DocType(
 )
 
 
+def _appeal(key: str, label: str, *aliases: str) -> DocType:
+    form = appeal.load(key)
+    return DocType(
+        key=key, label=label, aliases=(label, *aliases), family="pages",
+        build=Build(compose=partial(appeal.compose, form=form), compose_options=(), table_titles=False,
+                    allowed_options=frozenset({"export_markdown"}),
+                    option_error="불복 청구서에는 법정 서식과 export_markdown 옵션을 사용하세요."),
+        checks=Checks(normalize_document=partial(appeal.normalize, form=form), fields=appeal.warnings,
+                      blanks=partial(appeal.blanks, form=form)),
+        markdown=Markdown(lines=partial(appeal.markdown, form=form), number_body=True, omit_single_top=True),
+        load_rules=lambda ministry: deepcopy(form),
+        guide=Guide(intro=(), sections=(appeal.guidance(form, key, label),), common_ending=False,
+                    schema=appeal.schema(form), copy_schema=True, example=lambda ministry: deepcopy(form["example"]),
+                    auto_example=5),
+    )
+
+
+APPEALS = (
+    _appeal("objection", "이의신청서(국세)", "이의신청서", "국세 이의신청서"),
+    _appeal("review_request", "심사청구서", "심사청구서(국세)", "국세 심사청구서"),
+    _appeal("tax_tribunal", "조세심판청구서", "국세 심판청구서"),
+    _appeal("local_objection", "이의신청서(지방세)", "지방세 이의신청서"),
+    _appeal("local_tribunal", "심판청구서(지방세)", "심판청구서", "지방세 심판청구서"),
+)
+
+
 def _auto_document(structure: dict) -> DocType:
     return next((spec for spec in BUILTINS.values() if any(k in structure for k in spec.auto_fields)), REPORT)
 
@@ -381,7 +408,7 @@ AUTO = replace(
     ministry_status=None,
     guide=replace(REPORT.guide, sections=(), schema=SCHEMA, aggregate=True, auto_text=0, auto_example=0),
 )
-BUILTINS = {spec.key: spec for spec in (AUTO, REPORT, PRESS, OFFICIAL, MINUTES, ANNEX)}
+BUILTINS = {spec.key: spec for spec in (AUTO, REPORT, PRESS, OFFICIAL, MINUTES, ANNEX, *APPEALS)}
 
 
 def _plan_sections(s: dict, used: set[str], *, key: str) -> list[str]:
@@ -478,12 +505,16 @@ def check_ministry(ministry: str, key: str) -> None:
         _common_ministry(ministry)
 
 
+def additional_choices() -> str:
+    return "[세금 불복 서식] " + " · ".join(f"{spec.key}({spec.label})" for spec in APPEALS)
+
+
 def auto_form_list() -> str:
     return "[공문형 서식] doc_type을 명시하여 작성 안내와 예시를 확인하세요.\n" + "\n".join(
         f"- {key}({form['label']}): {form['when']}"
         for key, form in letter_forms.current().items()
         if key != "civil_reply"
-    )
+    ) + "\n" + additional_choices()
 
 
 def get(name: str | DocType) -> DocType:

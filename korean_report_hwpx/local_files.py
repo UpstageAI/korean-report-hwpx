@@ -20,6 +20,7 @@ def _inside(path, root):
 
 
 def output_path(root, value, fallback):
+    message = "저장 폴더 안의 .hwpx 파일을 지정해 주세요. 경로에 '..'을 넣을 수 없습니다."
     try:
         path = Path(value or fallback).expanduser()
         if ".." in path.parts or "\x00" in str(path) or (os.sep != "\\" and "\\" in str(path)):
@@ -27,6 +28,8 @@ def output_path(root, value, fallback):
         if not path.is_absolute():
             path = root / path
         if not _inside(path, root):
+            if value and Path(value).expanduser().is_absolute():
+                message += f" 저장 폴더는 {root.absolute()}입니다. KOREAN_REPORT_HWPX_OUT_DIR로 바꿀 수 있습니다."
             raise ValueError
         if value and (path == root or path.is_dir() or str(value).endswith(("/", os.sep))):
             path = path / fallback
@@ -36,7 +39,7 @@ def output_path(root, value, fallback):
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
     except (OSError, RuntimeError, ValueError):
-        raise ValueError("저장 폴더 안의 .hwpx 파일을 지정해 주세요. 경로에 '..'을 넣을 수 없습니다.") from None
+        raise ValueError(message) from None
 
 
 def check_output(path, root, extensions):
