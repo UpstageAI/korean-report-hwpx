@@ -62,19 +62,21 @@ from .markdown_export import (  # noqa: F401 — 옮긴 이름을 예전처럼 s
 
 mcp = MCPServer(
     "korean-report-hwpx", title="Korean Government Documents (공문서 HWPX — 보고서·보도자료·기안문·민원 회신문)", version=__version__,
-    instructions="사용자가 '보도자료', '보도참고자료', '설명자료', '해명자료', '보고서', '기안문', '민원 회신문', 'HWPX', '한글' 파일을 원할 때 쓴다. "
-                 "파이썬 등으로 HWPX를 직접 만들지 말고 이 도구를 쓴다. 외부 API 없이 로컬에서 동작한다. "
-                 "보도자료 순서: get_writing_guide(doc_type='press_release', ministry=기관) → draft_press_structure(사실 메모 → 구조 초안) → 문장 다듬기 → check_structure → build_document. "
-                 "일반 순서: get_writing_guide로 작성 규칙과 구조 스키마 확인 → 원고를 구조 JSON으로 정리 → (선택) check_structure → build_document. "
-                 "결과의 warnings가 있으면 구조·서식을 고쳐 다시 build_document. "
-                 f"{BLANKS_GUIDANCE} "
-                 "받은 HWPX에서 일부만 고쳐 달라고 하면 새로 만들지 말고 read_hwpx → edit_hwpx, 빈 서식의 표 칸을 채울 때는 read_form → fill_form을 쓴다. "
-                 "기관을 말하지 않으면 ministry를 비워 공통 서식(보고서)으로 만든다. 원고에 없는 사실·숫자·담당자는 지어내지 않는다. "
-                 "보고서 분량을 말하면(예: 1쪽) check_structure·build_document에 target_pages로 넘겨 돌려받은 분량과 경고대로 고친다.")
+    instructions=(
+        "보고서·기안문·민원 회신문·보도자료(보도참고자료·설명자료·해명자료) 등 한글 HWPX는 직접 만들지 말고 이 로컬 도구를 쓴다.\n"
+        "보도자료: get_writing_guide(doc_type='press_release', ministry=기관) → draft_press_structure → 문장 다듬기 → check_structure → build_document.\n"
+        "일반: get_writing_guide → 원고를 구조 JSON으로 정리 → check_structure → build_document.\n"
+        "세금 불복은 get_writing_guide(doc_type=서식 키)를 먼저 불러 세법 MCP와 이어 쓰는 순서를 확인한다.\n"
+        "받은 파일 수정: read_hwpx → edit_hwpx. 빈 서식 채우기: read_form → fill_form.\n"
+        "보고서는 기관을 생략하면 공통 서식이다. 목표 쪽수는 점검·생성 때 target_pages로 준다. "
+        "warnings를 고쳐 다시 만들고 blanks는 사용자에게 묻는다. 원고에 없는 사실·숫자·담당자를 지어내지 않는다."
+    ),
+)
 
 
 from mcp.server.mcpserver.exceptions import ToolError
 import functools
+import inspect
 
 
 class _InputError(ToolError, ValueError):
@@ -89,13 +91,11 @@ _MINISTRY_ALIAS = {"과기정통부": "과학기술정보통신부", "과기부"
                    "원안위": "원자력안전위원회", "기후부": "기후에너지환경부", "재경부": "재정경제부", "기재부": "재정경제부", "국조실": "국무조정실"}
 
 
-def _tool(*, list_choices=False):
+def _tool(*, details=""):
     """mcp.tool() + 예상한 입력 오류(ValueError 등)를 ToolError로 바꿔 메시지가 모델에게 그대로 가게 한다
     (그대로 두면 MCP SDK가 'Error executing tool <이름>'만 돌려줘 모델이 원인을 모른 채 같은 호출을 반복함).
     ministry 인자는 약칭(과기정통부·행안부 등)을 정식 이름으로 바꾼다."""
     def deco(fn):
-        if list_choices:
-            fn.__doc__ = (fn.__doc__ or "") + "\n    " + doctypes.additional_choices()
         @functools.wraps(fn)
         def inner(*a, **kw):
             if isinstance(kw.get("ministry"), str):
@@ -106,7 +106,10 @@ def _tool(*, list_choices=False):
                 raise _InputError(str(e)) from e
             except AttributeError as e:   # 구조의 한 조각이 기대한 객체가 아닐 때(문자열·목록) — 스택 추적 대신 스키마 안내
                 raise _InputError(f"입력 형식 오류({e}) — 구조 JSON의 각 조각이 get_writing_guide(doc_type=...)의 schema·example과 같은 형태(객체/배열)인지 확인") from e
-        return mcp.tool()(inner)
+        description = inspect.getdoc(fn) or ""
+        if details:
+            description += "\n" + details
+        return mcp.tool(description=description)(inner)
     return deco
 
 
@@ -115,17 +118,15 @@ def out_dir():
     d.mkdir(parents=True, exist_ok=True); return d
 
 
-@_tool(list_choices=True)
+@_tool()
 @letter_forms.snapshot
 def get_writing_guide(doc_type: str = "report", ministry: str = "", style: str = "standard", include_examples: bool = False) -> dict:
-    """원고를 공문서 구조 JSON으로 바꿀 때 지켜야 할 작성 규칙과 스키마·예시. build_document 전에 먼저 확인한다.
-    보도자료를 쓸 때는 doc_type='press_release'와 ministry를 주면 작성 방법(리드·제목·인용·숫자·쉬운 말)과 사실 메모 양식, 구조 예시 하나를 함께 준다.
-    include_examples=True면 사실 메모와 구조가 짝을 이룬 가상 예시 묶음(examples_press_release)도 준다(doc_type='press_release'일 때만).
-    doc_type: 'report'(보고서) | 'plan'(계획서 — 일정표·예산표) | 'result'(결과보고 — 정산표·사진) | 'press_release'(보도자료) | 'official'(기안문·시행문, 별지 제1호서식 — 결재란·문서번호·연락처 스키마와 예시 포함) | 'civil_reply'(민원 회신문) | 'auto'(보고서·보도자료 둘 다 + 판단 기준). ministry: 기관 이름(선택).
-    회의록은 doc_type='minutes' 또는 '회의록'을 지정한다.
-    법정 서식(별표 4)은 doc_type='annex4'로 선택한다.
-    추가 공문형 서식은 doc_type으로 이름 또는 ID를 지정한다. 목록은 get_writing_guide(doc_type='auto')에서 확인한다.
-    style: 'standard'(기본, 기존 동작) | 'simplified'(간소화 모드 — 항목 번호 자동 부여, 제목 상자 없음, 표 머리 음영 없음, 표 제목 자동 번호, 서술식 허용)."""
+    """구조를 쓰기 전에 문서별 작성 규칙과 예시를 확인한다. 보도자료는 이어서 draft_press_structure를 부른다.
+    doc_type: report(보고서), plan(계획서), result(결과보고), press_release(보도자료), 'official'(기안문), civil_reply(민원 회신), minutes(회의록), annex4(별표 4) 또는 서식 키. auto는 종류 판단과 서식 목록.
+    ministry: 기관 이름.
+    style: standard(표준) 또는 simplified(간소화).
+    include_examples: 보도자료 사실 메모와 초안의 짝 예시를 추가한다.
+    결과는 guide, schema, style, example_<종류>. 보도자료는 press_writing, 추가 예시는 examples_press_release, 기관별 본문 방식은 ministry_style."""
     if style not in STYLES:
         raise ValueError(f"style은 'standard' 또는 'simplified': {style}")
     return guide_response(doctypes.get(doc_type), ministry, style, include_examples)
@@ -158,13 +159,14 @@ def _read_request(structure: dict | str, doc_type: str, style: str, report_kind:
 @letter_forms.snapshot
 def check_structure(structure: dict | str, doc_type: str = "", style: str = "standard", ministry: str = "",
                     target_pages: int = 0, report_kind: str = "standard") -> dict:
-    """구조 JSON을 만들기 전에 점검만 한다(파일 생성 없음): 필수 필드, 알 수 없는 블록, text 속 기호, 계층 건너뜀,
-    □ 두 문장 이상, 보고서 명사형 종결이 아닌 문장, 긴 제목 등. structure는 JSON 문자열로 줘도 된다.
-    보도자료를 ministry와 함께 점검하면 작성 점검(E1~E18: 리드·제목·인용·숫자·쉬운 말 등)을 추가로 수행한다.
-    target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
-    report_kind: 'standard'(기본, 일반 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호, 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식).
-    돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report 또는 불복 서식일 때)}.
-    style: 'standard'(기본) | 'simplified'(간소화 모드 — 번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과 추가 점검)."""
+    """get_writing_guide(doc_type)대로 쓴 구조를 점검한다. warnings를 고친 뒤 build_document를 부른다.
+    structure: 구조 JSON 객체 또는 문자열.
+    doc_type: 문서 종류나 서식 키. 생략하면 구조에서 판단한다.
+    style: standard(표준) 또는 simplified(간소화).
+    ministry: 기관 이름. 보도자료는 해당 기관의 작성 규칙도 점검한다.
+    target_pages: 보고서 목표 본문 쪽수.
+    report_kind: standard(일반) 또는 internal(내부결재).
+    결과는 ok, doc_type, warnings, blanks와 보고서·불복 서식의 분량."""
     structure, spec, errors = _read_request(structure, doc_type, style, report_kind)
     if errors:
         return {"ok": False, "doc_type": spec.document_key, "warnings": errors, "blanks": []}
@@ -181,15 +183,12 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
 
 @_tool()
 def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", edition: str = "") -> dict:
-    """저장된 HWPX의 공통 공문서 형식을 점검한다.
-
-    hwpx_path: 로컬 HWPX 경로. HTTP에서는 기본 저장 폴더의 파일 이름 또는 경로.
-    agency, doc_type, edition이 다음 조합과 모두 일치하면 해당 판본의 글자 크기와 행간도 점검한다.
-    - 화학물질안전원 / 연구과제 보고서 / 140076265 (요약문·서론의 쪽번호 설정 포함)
-    - 국민권익위원회 / 표준 의결서 / 11-1140100-000055-01 (관련법령란)
-    규칙별 측정값·기준값·판정·위치와 틀린 규칙 수를 반환한다.
-    출력 좌표나 적용 정보를 확인할 수 없는 항목은 '잴 수 없음'으로 표시한다.
-    """
+    """저장한 HWPX의 서식을 점검한다. 판본별 추가 점검 조합은 get_writing_guide('auto')에서 확인한다.
+    hwpx_path: 점검할 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    agency: 판본의 발행 기관.
+    doc_type: 판본의 문서 종류.
+    edition: 판본 식별 번호.
+    결과는 규칙별 결과(잰 값·기준값·판정·위치)와 틀린 규칙 수."""
     path = Path(hwpx_path).expanduser()
     if path.suffix.lower() != ".hwpx":
         raise ValueError("hwpx_path에는 .hwpx 파일을 지정해야 함")
@@ -205,56 +204,46 @@ def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", 
 
 @_tool()
 def read_form(file: str) -> dict:
-    """HWPX의 채울 수 있는 표 칸 목록(fields)을 ID, 이름, 현재 값으로 반환한다.
-    remaining_fields에는 앞뒤 공백을 제외한 값이 비어 있거나 ○○○인 칸을 같은 형식으로 담는다.
-    HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다.
-    """
+    """빈 서식에서 fill_form으로 채울 표 칸을 찾는다.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    결과는 fields(칸 ID·이름·현재 값), remaining_fields(비었거나 ○○○인 칸)."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.read(file, root)
 
 
 @_tool()
 def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> dict:
-    """read_form에서 찾은 칸 이름 또는 ID에 한 줄 문자열(체크 칸은 true/false)을 입력해 새 HWPX로 저장한다.
-    같은 이름의 칸이 여럿이면 ID를 사용한다. 못 찾은 이름은 not_found로 반환한다.
-    글자 폭과 칸 크기로 볼 때 입력이 넘칠 수 있는 칸은 warnings에 ID와 이름을 표시한다. 입력값은 그대로 저장한다.
-    remaining_fields에는 입력을 반영한 뒤에도 비어 있거나 ○○○만 적힌 칸의 ID, 이름, 현재 값을 담는다.
-    out_path를 생략하면 기본 저장 폴더에 새 이름으로 저장한다. 확장자 없는 파일 이름에는 .hwpx를 붙인다.
-    로컬에서는 폴더를 지정할 수 있고, 필요한 상위 폴더는 저장할 때 만든다.
-    HTTP에서는 입력·출력 모두 기본 저장 폴더 바로 아래의 파일이어야 한다.
-    """
+    """read_form에서 찾은 표 칸을 채워 새 HWPX로 저장한다.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    values: 칸 이름이나 ID별 한 줄 문자열(체크 칸은 true/false). 이름이 겹치면 ID를 쓴다.
+    out_path: 새 파일 경로. 생략하면 기본 저장 폴더에 새 이름을 쓴다. HTTP에서는 기본 저장 폴더 바로 아래만.
+    결과는 path, filled, not_found, ambiguous, warnings(넘칠 수 있는 칸), remaining_fields."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.fill(file, values, out_path, root, out_dir)
 
 
 @_tool()
 def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200, blanks: bool = False) -> dict:
-    """받은 HWPX의 문단을 차례로 보여 준다: ID, 글, 표·머리말 등에 있으면 위치(where).
-    일부만 고치려면 여기서 ID를 확인하고 edit_hwpx를 부른다. 빈 서식의 빈칸은 include_empty=True로 본다(표 칸은 왼쪽 칸 이름도 표시).
-    query를 주면 그 말이 든 문단만. 길면 next_start를 start에 넣어 이어 읽는다.
-    원고 내용을 받은 서식에 옮겨 적을 때는 blanks=True로 채울 칸만 본다: slots(이름 있는 빈칸, ○○·날짜 빈자리·□가 든 글)와
-    lists(명단처럼 줄마다 채우는 표의 열 이름과 행별 칸 ID). 원고에 값이 있는 칸을 짝지어 edit_hwpx에 한 번에 넘긴다.
-    원고에 없는 값은 짐작해 적지 말고 비워 둔다.
-    HTTP에서는 기본 저장 폴더의 .hwpx 파일만 읽을 수 있다."""
+    """받은 HWPX에서 edit_hwpx에 쓸 문단 ID를 찾는다.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    query: 문단에 포함할 검색어.
+    include_empty: 빈 문단도 표시한다.
+    start: 시작 위치. 이어 읽을 때 next_start를 넣는다.
+    limit: 한 번에 읽을 최대 문단 수.
+    blanks: 채울 곳만 찾는다.
+    결과는 paragraphs(id·text·where), total, 다음 위치 next_start. blanks 모드에서는 slots(빈칸), lists(명단), 생략분 not_shown."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return E.read(file, root, query, include_empty, start, limit, blanks)
 
 
 @_tool()
 def edit_hwpx(file: str, edits: list[dict], out_path: str = "", list_blanks: bool = False) -> dict:
-    """받은 HWPX에서 지정한 글만 고쳐 새 파일로 저장한다. 글자 모양·표·그림과 고치지 않은 문단은 원본 그대로이고 원본 파일은 바꾸지 않는다.
-    edits는 다음 모양의 객체 배열이다. ID는 read_hwpx가 준 값(모두 고치기 전 문서 기준).
-    - {"id": "s0.p3", "text": "새 글"}: 그 문단의 글 전체를 새 글로. 달라진 글자만 갈아 끼우므로 굵게 등 부분 모양이 남는다. 비우려면 "".
-    - {"after": "s0.p3", "texts": ["새 문단", ...]}: 그 문단과 같은 모양의 문단을 바로 뒤에 넣는다.
-    - {"row_after": "s0.p12", "rows": [["1", "홍길동", ""], ...]}: 그 문단이 든 표 행과 같은 모양의 행을 바로 뒤에 넣는다. 행마다 칸 수만큼 적는다.
-      빈 행이 있으면 그 행을 먼저 채우고 모자랄 때만 쓴다.
-      세로로 합친 칸이나 표·그림이 든 행이면 넣지 않고 까닭을 알린다.
-    - {"id": "s0.p3", "delete": true}: 그 문단을 지운다.
-    - {"find": "2026년", "replace": "2027년"}: 문서 전체에서 바꾼다(다른 고침을 마친 뒤, id로 고치거나 새로 넣은 문단은 빼고).
-    표의 한 줄짜리 빈칸은 read_form·fill_form이 더 간단하다. 사용자가 고치라고 한 곳만 고치고, changes(바꾼 곳의 전·후)를 사용자에게 보여 준다.
-    old_values_left는 고친 문단에서 없앤 날짜·수량이 다른 문단에 남은 곳이다. 함께 고칠지 사용자에게 묻는다.
-    서식을 채울 때는 list_blanks=True로 아직 빈 칸(blanks_left, ID는 새 파일 기준)을 받아 사용자에게 알린다.
-    out_path를 생략하면 기본 저장 폴더에 새 이름으로 저장한다. 이미 있는 파일에는 저장하지 않는다."""
+    """read_hwpx로 찾은 문단을 고쳐 새 HWPX로 저장한다. 고침 예시는 get_writing_guide('auto')에 있다.
+    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    edits: 원본 ID 기준 고침 배열. id/text로 교체, after/texts로 문단 추가, row_after/rows로 행 추가, id/delete로 삭제, find/replace로 찾아 바꾼다.
+    out_path: 새 파일 경로. 생략하면 자동으로 이름을 짓는다.
+    list_blanks: 새 파일의 남은 빈칸도 확인한다.
+    결과는 path, changed, changes(전·후). 해당하면 warnings, old_values_left(남은 옛 날짜·수량), blanks_left."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return E.edit(file, edits, out_path, root, out_dir, list_blanks)
 
@@ -280,11 +269,10 @@ from .engine.report import _strip_existing_number, _simplify_numbers, _add_table
 
 @_tool()
 def draft_press_structure(facts: dict | str, ministry: str = "") -> dict:
-    """사실 메모를 보도자료 구조 JSON 초안으로 옮긴다. facts는 산문이 아니라 JSON 객체(또는 그 문자열)이며,
-    필드는 get_writing_guide(doc_type='press_release')의 press_writing.facts_template을 따른다
-    (headline, release, who, when, what 또는 lead, background, points, numbers, plan, quote, appendix, contact; 설명·해명자료는 kind, issue, position, grounds).
-    예: {"headline": "○○ 시행", "release": "2026. 11. 3.(화) 조간", "who": "○○부(장관 ○○○)", "when": "11월 3일(화)", "what": "○○를 시행한다", "points": ["..."], "contact": {"dept": "○○과", "people": [["담당자", "사무관", "김○○", "044-000-0000"]]}}
-    메모에 없는 문장·숫자·이름을 만들지 않는다. 붙이는 고정 말은 조사(은/는), “ ”라고, ”라며, “, 인용 동사, 표 머리 구분·수치·기준·비교, 주요 수치, 참고 N뿐이다."""
+    """get_writing_guide('press_release')의 사실 메모를 보도자료 초안으로 바꾼다. 문장을 다듬고 check_structure를 부른다.
+    facts: press_writing.facts_template에 맞춘 JSON 객체 또는 그 문자열("headline"은 제목).
+    ministry: 기관 이름. 생략하면 facts.ministry를 쓴다.
+    결과는 structure, doc_type, ministry, missing, warnings, blanks, next."""
     return press_draft.draft(facts, ministry)
 
 
@@ -306,9 +294,7 @@ def _build(doc_type, ministry, doc, dst, logo_path="", slogan_path="", placehold
 
 @_tool()
 def list_ministries() -> str:
-    """지원 기관과 문서 종류별 지원 여부를 JSON 배열 하나(문자열)로 돌려준다: [{기관, 보고서, 보도자료, 기안문, 보도자료_본문방식}, ...].
-    보고서: 기관 규칙(42곳) 또는 공통 규칙, 보도자료: 52개 기관, 기안문: rules_official/_공통.json.
-    보고서는 기관을 비우거나 '공통'으로 하면 기관 간 공통 서식으로 만든다. 기안문은 기관 지정 없이 공통 서식으로만 지원."""
+    """기관을 고를 때 지원 여부를 확인한다. 결과는 기관, 보고서, 보도자료, 기안문, 보도자료_본문방식을 담은 JSON 배열 문자열."""
     report_agencies = set(RP.ministries())
     out = []
     for agency in [*C.ministries(), ""]:
@@ -327,46 +313,36 @@ def list_ministries() -> str:
 @_tool()
 @letter_forms.snapshot
 def get_rules(ministry: str = "", doc_type: str = "report") -> dict:
-    """기관·문서 종류별 서식 규칙값: 계층별 기호·기호 앞 공백·글꼴·크기·줄 간격, 계층 사이 빈 줄 크기,
-    보고서는 제목 상자·표 머리 규칙 포함. ministry를 비우면 보고서 공통 규칙.
-    기안문(doc_type='official')은 rules_official/_공통.json 값만 반환(기관 지정 없음)."""
+    """기관과 문서 종류에 적용할 서식 규칙을 조회한다.
+    ministry: 기관 이름. 기안문과 기관을 생략한 보고서는 공통 서식.
+    doc_type: 문서 종류 또는 서식 키.
+    결과는 종류별 규칙 객체. 보고서는 levels(계층), gaps(간격), title_box(제목 상자), table_head(표 머리), 적용 등을 담는다."""
     return doctypes.get(doc_type).rules(ministry)
 
 
-@_tool(list_choices=True)
+_BUILD_ARGUMENTS = """structure: 구조 JSON 객체 또는 문자열.
+doc_type: 문서 종류나 서식 키. 생략하면 구조에서 판단한다.
+ministry: 기관 이름. 보도자료는 필수.
+out_path: HWPX 저장 경로.
+logo_path: 기관 로고 그림 경로.
+slogan_path: 보도자료 슬로건 그림 경로.
+placeholder_contact: 보도자료의 빈 담당자 칸에 자리표시를 넣는다.
+polish: 맥 한글에서 문단 자간을 다듬는다.
+style: standard(표준) 또는 simplified(간소화).
+export_markdown: HWPX 옆에 .md도 저장한다.
+report_kind: standard(일반) 또는 internal(내부결재).
+target_pages: 보고서 목표 본문 쪽수.
+결과는 hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure. 조건에 따라 분량, ok, md, files, download_url, 안내."""
+
+
+@_tool(details=_BUILD_ARGUMENTS)
 @letter_forms.snapshot
 def build_document(structure: dict | str, doc_type: str = "", ministry: str = "", out_path: str = "",
                    logo_path: str = "", slogan_path: str = "", placeholder_contact: bool = True, polish: bool = False,
                    style: str = "standard", export_markdown: bool = False, report_kind: str = "standard",
                    target_pages: int = 0) -> dict:
     """보고서·보도자료(보도참고·설명·해명자료 포함)·기안문을 기관 서식 HWPX(한글 파일)로 만든다.
-    구조 JSON은 get_writing_guide 규칙대로 작성한다(외부 전송 없음, 모두 로컬).
-    structure는 JSON 문자열로 줘도 된다.
-    doc_type='report': {title, date, dept, body, appendix} — ministry를 비우면 공통 서식(기관명 칸 비움).
-    doc_type='plan'(계획서)·'result'(결과보고): 보고서와 같은 구조에 일정표·예산표·정산표·사진 블록과 구성 점검을 더한다.
-    doc_type='press_release': {release, distribute, title, subtitles, body, appendix, contact} — ministry 필수.
-    doc_type='minutes': 회의록. meeting_name, held_at, location, author, attendees, agenda를 입력한다.
-    doc_type='annex4': 법정 서식(별표 4). {title, pages:[{body:[{type:p, text}|{type:table, rows, head?}]}]}. 쪽 번호는 pages 배열 기준.
-    doc_type='civil_reply': 기안문 필드(원고에 없으면 비움)와 is_disposition, is_refusal, body[].role, end_mark.
-    doc_type='official': {org, to, via, title, body, attachments, recipients, sender, approval, doc_no, contact} — 기안문·시행문(별지 제1호서식).
-      body: [{type: l1~l6|table|lines, text|rows|lines}] (문자열 목록 아님, 번호는 서버가 붙임), attachments: [str],
-      approval: {drafter: {title, name, mark:'★'|'⊙'|''}, reviewers: [{title, name, opinion:bool}], approver: {title, name}, coordinators: [{title}]},
-      doc_no: {issue, issue_date, receive, receive_date}, contact: {zip, address, homepage, phone, fax, email, disclosure:'공개'|'부분공개'|'비공개'}. 예시는 get_writing_guide(doc_type='official').example_official.
-    text 앞 기호·대시·공백은 서버가 지운다. warnings가 있으면 구조를 고쳐 다시 호출한다.
-    ministry 인자로 check_structure에 기관을 넘겨 보도자료 작성 점검(E1~E18)을 수행한다.
-    out_path: 저장 폴더 안의 경로(선택). 폴더면 기본 파일 이름으로 저장, 확장자가 없으면 .hwpx를 붙인다.
-    logo_path: 기관 로고 그림(선택). slogan_path: 보도자료 슬로건 그림(선택).
-    placeholder_contact: 보도자료 담당자가 없으면 '○○과 / 김○○ / 044-000-0000' 자리표시로 채움.
-    polish: True면 맥 한컴오피스 한글로 실제 줄 배치를 받아 문단별 자간을 다듬음(맥+한글 필요, 수 분 소요).
-    style: 'standard'(기본) | 'simplified'(간소화 — 항목·표 제목 자동 번호, 제목 상자·표 머리 음영 없음, 서술식 허용).
-    structure.outline_numbering: true이면 보고서·기안문 본문 l1~l6에 편집 가능한 한글 개요 번호 적용(1., 가., 1), 가), (1), (가)).
-    export_markdown: True이면 같은 구조의 .md를 HWPX 옆에 저장(GFM 표, 병합 없음).
-    report_kind: 'standard'(기본) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호 "- n -", 작성일·부서 "'26. 10. 8.(목) / 과·팀명").
-    내부결재 보고서의 선택 입력 structure.approval은 {drafter: {title, name}, reviewers: [{title, name}], approver: {title, name}}.
-    기안자·결재권자는 필수, 검토자는 0명 이상. name을 생략하면 서명 칸을 비운다.
-    결재란 배치는 기관 서식에 따라 다를 수 있음 — 원문 확인 전 기본 배치.
-    target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
-    돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report 또는 불복 서식일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
+    구조는 get_writing_guide(doc_type)대로 쓰고 check_structure로 점검한다."""
     remote = http_security.current_http.get()
     if remote is not None:
         if polish:
@@ -485,7 +461,7 @@ def _http_app(host, allow_hosts, token, public_url=""):
 def build_from_structure(structure: dict | str, doc_type: str = "", ministry: str = "", out_path: str = "",
                          logo_path: str = "", slogan_path: str = "", placeholder_contact: bool = True, polish: bool = False,
                          style: str = "standard", export_markdown: bool = False, report_kind: str = "standard", target_pages: int = 0) -> dict:
-    """build_document와 같다(별칭). structure는 JSON 문자열로 줘도 된다."""
+    """build_document와 같다(별칭). 인자와 결과는 build_document 설명을 따른다."""
     return build_document(structure, doc_type, ministry, out_path, logo_path, slogan_path, placeholder_contact, polish, style, export_markdown, report_kind, target_pages)
 
 

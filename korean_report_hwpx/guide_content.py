@@ -11,6 +11,42 @@ PRESS_GUIDE = json.loads((ROOT / "guides" / "press_writing.json").read_text("utf
 BLANKS_GUIDANCE = "blanks는 사용자가 채울 칸입니다. 무엇을 채울지 사용자에게 물어보고, 원고에 없는 내용은 지어내지 마세요."
 
 
+BUILD_FILES = """[만들 때 고를 수 있는 것]
+- out_path는 저장 폴더 안의 경로다. 로컬에서 폴더를 주면 기본 이름으로 저장하고 확장자가 없는 파일명에는 .hwpx를 붙인다. 같은 이름의 .json에 구조도 저장한다.
+- logo_path에는 문서에 넣을 기관 로고 그림의 경로를 준다."""
+
+POLISH_OPTION = "- polish=True이면 맥 한글의 실제 줄 배치에 맞춰 문단별 자간을 다듬는다. 수 분 걸릴 수 있으며 HTTP에서는 쓸 수 없다."
+MARKDOWN_OUTPUT = "- export_markdown=True이면 HWPX 옆에 같은 구조의 .md를 저장한다. 표는 병합 없는 GFM 표로 옮긴다."
+
+OUTLINE_GUIDANCE = "- structure.outline_numbering을 true로 두면 본문 l1~l6에 한글에서 편집할 수 있는 개요 번호(1., 가., 1), 가), (1), (가))를 붙인다."
+
+INTERNAL_REPORT = """[내부결재 보고서]
+- report_kind='internal'을 점검과 생성에 함께 준다. 제목 상자의 라벨을 빼고 쪽 번호는 '- n -', 작성일·부서는 "'26. 10. 8.(목) / 과·팀명"으로 표시한다.
+- 결재란을 넣으려면 structure.approval에 기안자 drafter와 결재권자 approver를 넣고, 검토자가 있으면 reviewers 배열에 결재 순서대로 넣는다.
+  각 사람은 {"title": "직위", "name": "성명"}으로 적는다. name을 생략하면 서명 칸이 빈다. 결재란은 기본 배치이므로 기관 원본과 위치를 대조한다."""
+
+PRESS_BUILD = """[보도자료를 만들 때]
+- slogan_path에는 담당자 표 아래에 넣을 슬로건 그림 경로를 준다.
+- 초안은 메모의 사실을 그대로 쓰고 조사, 인용 표현, 수치 표의 머리와 제목, 참고 번호를 붙인다. 문장을 다듬은 뒤 check_structure에 ministry를 주어 리드·제목·인용·숫자·쉬운 말을 점검한다."""
+
+FILE_TOOLS = """[받은 HWPX의 문단 고치기]
+read_hwpx에서 원본 문단 ID를 확인한 뒤 edit_hwpx의 edits 배열에 필요한 고침만 넣는다. 각 고침의 예는 다음과 같다.
+- {"id": "s0.p3", "text": "새 글"}은 문단 글을 바꾼다. 빈 문자열은 글만 비운다. 달라진 글자만 바꾸므로 부분 서식이 남는다.
+- {"after": "s0.p3", "texts": ["새 문단"]}은 같은 모양의 문단을 바로 뒤에 넣는다.
+- {"row_after": "s0.p12", "rows": [["1", "담당 부서", ""]]}는 표 행을 복사해 뒤에 넣는다. 행마다 칸 수를 맞춘다. 빈 행부터 채우고 모자랄 때 추가한다. 세로 병합이나 표·그림이 있는 행은 복사할 수 없다.
+- {"id": "s0.p4", "delete": true}는 문단을 지운다.
+- {"find": "2026년", "replace": "2027년"}은 다른 고침을 마친 뒤 ID로 바꾼 문단과 새로 넣은 문단을 제외하고 찾아 바꾼다.
+서식을 채울 때는 read_hwpx(blanks=True)의 slots(이름 있는 빈칸·날짜 빈자리·선택 칸 등)와 lists(명단의 열 이름과 행별 문단 ID)를 원고와 짝짓는다. 표의 한 줄 입력은 read_form과 fill_form으로 채울 수 있다.
+고친 곳의 전후(changes)를 보여 주고 old_values_left에 남은 날짜·수량도 고칠지 묻는다. list_blanks=True이면 blanks_left에 남은 빈칸과 새 문서 기준 ID를 준다.
+fill_form·edit_hwpx는 새 이름으로 저장한다. 로컬 out_path는 폴더도 가능하고 확장자를 생략하면 .hwpx를 붙인다. HTTP에서 읽거나 쓸 때는 기본 저장 폴더 바로 아래의 HWPX를 지정한다.
+
+[저장한 HWPX의 판본별 서식 점검]
+check_official_format의 agency, doc_type, edition이 모두 일치하면 글자 크기와 행간 등 판본별 규칙도 점검한다.
+- 화학물질안전원 / 연구과제 보고서 / 140076265 (요약문·서론의 쪽 번호 설정 포함)
+- 국민권익위원회 / 표준 의결서 / 11-1140100-000055-01 (관련법령란)
+좌표나 적용 정보를 확인할 수 없는 규칙은 '잴 수 없음'으로 표시한다."""
+
+
 CHOOSE = """[문서 종류 판단]
 - press_release(보도자료): 언론·국민에게 대외 발표·배포하려는 글(기사체, '~했다고 밝혔다', 보도시점·담당자, 인용문 등). 기관(ministry) 지정 필수.
 - report(보고서): 내부 보고·계획·검토·현황 정리용 글(추진계획, 검토안, 현황 보고, 회의 결과, 메모·요점 정리 등). 기관 선택(비우면 공통 서식).

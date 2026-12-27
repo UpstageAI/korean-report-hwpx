@@ -289,7 +289,7 @@ REPORT = DocType(
         approval=checks.internal_approval,
     ),
     guide=Guide(
-        sections=(G.REPORT_RULES, G.ONE_PAGE_RULES),
+        sections=(G.REPORT_RULES, G.ONE_PAGE_RULES, G.INTERNAL_REPORT, G.OUTLINE_GUIDANCE),
         schema=G.REPORT_SCHEMA,
         blocks=G.BLOCK_SCHEMA,
         example=lambda ministry: G.EXAMPLE_REPORT,
@@ -321,7 +321,7 @@ PRESS = DocType(
         writing=_press_writing,
     ),
     guide=Guide(
-        sections=(G.PRESS_RULES, "\n".join(G.PRESS_GUIDE["guide"])),
+        sections=(G.PRESS_RULES, "\n".join(G.PRESS_GUIDE["guide"]), G.PRESS_BUILD),
         schema=G.PRESS_SCHEMA,
         blocks=G.BLOCK_SCHEMA,
         example=press_example,
@@ -351,7 +351,7 @@ OFFICIAL = DocType(
     ),
     guide=Guide(
         intro=(G.OFFICIAL_COMMON,),
-        sections=(G.OFFICIAL_RULES,),
+        sections=(G.OFFICIAL_RULES, G.OUTLINE_GUIDANCE),
         schema=G.OFFICIAL_SCHEMA,
         bare_schema=True,
         example=lambda ministry: G.OFFICIAL_EXAMPLE,
@@ -474,7 +474,7 @@ def _plan_sections(s: dict, used: set[str], *, key: str) -> list[str]:
 def _variant(key: str, label: str) -> DocType:
     guide = replace(
         REPORT.guide,
-        sections=(G.REPORT_RULES, plans.RULES[key], plans.BLOCK_GUIDE),
+        sections=(G.REPORT_RULES, plans.RULES[key], plans.BLOCK_GUIDE, G.INTERNAL_REPORT, G.OUTLINE_GUIDANCE),
         blocks={**G.BLOCK_SCHEMA, **plans.SCHEMA},
         example=lambda ministry: deepcopy(plans.EXAMPLES[key]),
         prompt_example=REPORT.guide.example,
