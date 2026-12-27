@@ -40,6 +40,10 @@ class TabLayout:
         return self.widths[key]
 
 
+# 글자 폭 추정과 실제 그리기의 차이로 탭 칸이 갈릴 수 있는 거리(HWPUNIT, 1.5pt)
+EDGE = 150
+
+
 def _next_stop(x, stops, interval):
     index = bisect_right(stops, x)
     return stops[index] if index < len(stops) else (int(x // interval) + 1) * interval
@@ -96,6 +100,10 @@ def balance(layout, paragraph, changes):
                     node = visible[start + passed].node
                     if node is not None and node.hasAttribute("width"):
                         node.setAttribute("width", str(max(1, round(ends[passed] - new_x))))
+                # 값 끝이 탭 위치와 거의 같으면 글자 폭을 조금 다르게 재는 프로그램에서 뒤 이름표가 탭 한 칸 옮겨진다.
+                if any(abs(end - new_x) < EDGE for end in ends):
+                    warnings.append(f"{paragraph.key}: {targets[start]} — 채운 값의 끝이 탭 위치와 거의 같아, "
+                                    "보는 프로그램에 따라 뒤 이름표가 탭 한 칸 옮겨 보일 수 있습니다.")
                 new_x = old_x
                 continue
             warnings.append(f"{paragraph.key}: {targets[start]} — 뒤 이름표의 탭 위치를 맞출 수 없어 원래 탭을 유지했습니다.")
