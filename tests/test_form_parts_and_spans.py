@@ -326,3 +326,20 @@ def test_fill_at_last_stop_keeps_adjacent_label_readable(tmp_path):
     assert result["changes"][0]["after"] == "성명:가\t전화:   "
     assert "성명" in result["warnings"][0]
     assert fields(result["path"])["s0.p1"]["parts"][0]["name"] == "전화"
+
+
+def test_later_label_keeps_tabs_after_earlier_label_overflows(tmp_path):
+    # 앞 이름표 값이 탭을 모두 넘으면 뒤 글자 위치를 알 수 없으므로 뒤 이름표의 탭도 건드리지 않는다.
+    tabs = '<hp:tab width="900"/><hp:tab width="9000"/>'
+    wide = '<hp:tab width="900"/><hp:tab width="30000"/>'
+    path = form(tmp_path, para("성명:" + tabs + "전화:" + wide + "주소:  "))
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": "홍길동" * 7, "전화": "010"}}],
+                              str(tmp_path / "overflow.hwpx"))
+    assert [t.get("width") for t in decoded(result["path"]).findall(".//{*}tab")] == ["900", "9000", "900", "30000"]
+    assert [w.split(" — ")[0] for w in result["warnings"]] == ["s0.p1: 성명", "s0.p1: 전화"]
+
+
+def test_refusal_points_to_text_or_find_replace(tmp_path):
+    path = form(tmp_path, para("우    주소                    /홈페이지 주소"))
+    with pytest.raises(ValueError, match=r"\{find, replace\}"):
+        server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"주소": "세종"}}], str(tmp_path / "unused.hwpx"))
