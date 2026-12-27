@@ -1,6 +1,6 @@
 """분량 예측. 작성 Mia(윤승미)
 
-보고서(doc_type=report)만 대상. 본문 쪽수·마지막 쪽 채움·본문 줄 수·전체 쪽 수를 예측한다.
+보고서의 본문 쪽수·마지막 쪽 채움·본문 줄 수·전체 쪽 수와 불복 서식 별지의 쪽 수를 예측한다.
 
 이제는 근사 보정 상수(W_EST, 쪽 높이 73000 등) 대신 실제 생성 HWPX를 임시 파일로 만든 뒤
 header.xml(charPr·paraPr·글꼴)과 section0.xml(문단·표)을 읽어 한글 배치 규칙대로 쌓아 예측한다.
@@ -13,6 +13,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from . import fit as F
+from . import blank
 from . import compose as C
 from . import report as RP
 from . import xml as X
@@ -145,7 +146,7 @@ def _legacy_page_pr(section_xml):
     }
 
 
-def _parse_section(root):
+def _parse_section(root, text_of=lambda node: node.text or ""):
     """section0.xml의 요소 트리에서 문단 목록 반환.
 
     반환: [dict]
@@ -206,12 +207,12 @@ def _parse_section(root):
                             cell_runs = []
                             for cr in cp.findall('hp:run', NS):
                                 cr_ref = int(cr.get('charPrIDRef', 0))
-                                txt = "".join((t.text or "") for t in cr.findall('hp:t', NS))
+                                txt = "".join(text_of(t) for t in cr.findall('hp:t', NS))
                                 cell_runs.append((cr_ref, txt))
                             cell_paras.append({"paraPrIDRef": pp_ref, "runs": cell_runs})
                     if not cell_paras:
                         # subList 없음(본문 외 표 등): 텍스트를 한 문단으로
-                        cell_text = "".join((t.text or "") for t in tc.iter(HP_T))
+                        cell_text = "".join(text_of(t) for t in tc.iter(HP_T))
                         cell_paras = [{"paraPrIDRef": 0, "runs": [(0, cell_text)]}]
                     cells.append({
                         "paras": cell_paras,
@@ -232,12 +233,7 @@ def _parse_section(root):
                 tbl_info["rowCnt"] = rowCnt
                 tbl_info["colCnt"] = colCnt
             # 텍스트 런
-            texts = []
-            for t in run.findall('hp:t', NS):
-                if t.text:
-                    texts.append(t.text)
-            if texts or not tbl_info:
-                runs.append((charPrIDRef, "".join(texts)))
+            runs.append((charPrIDRef, "".join(text_of(t) for t in run.findall('hp:t', NS))))
 
         if tbl_info is not None:
             out.append({
@@ -457,7 +453,7 @@ def _page_body_metrics(page_pr):
     return H, W
 
 
-def estimate(structure, style="standard", report_kind="standard", ministry="", xml=None):
+def estimate(structure, style="standard", report_kind="standard", ministry="", xml=None, *, composed=None):
     """보고서(doc_type report) 분량 예측.
 
     실제 생성 HWPX를 임시 파일로 만든 뒤 header.xml·section0.xml을 읽어 한글 배치 규칙대로
@@ -467,6 +463,8 @@ def estimate(structure, style="standard", report_kind="standard", ministry="", x
     if not structure.get("body"):
         return {"본문_쪽수": 0, "마지막쪽_채움": 0.0, "본문_줄수": 0, "전체_쪽수": 0}
 
+    if composed is not None:
+        xml = (composed.header, composed.section)
     if xml is None:
         tmp_path = _build_temp_hwpx(structure, style, report_kind, ministry)
         try:
@@ -476,9 +474,20 @@ def estimate(structure, style="standard", report_kind="standard", ministry="", x
     return _estimate_xml(*xml)
 
 
+def count_body_pages(header_xml, paragraphs, settings):
+    """새 쪽에서 시작하는 별지의 제목·본문을 실제 용지와 글자 모양으로 잰다."""
+    root = ET.fromstring(blank.section_xml(paragraphs))
+    root[0].set("pageBreak", "0")  # 별지만 세므로 그 앞의 강제 쪽 나눔은 제외한다.
+
+    def inline_text(node):
+        # 번호 뒤 탭의 뒷글(tail)에 항목 본문이 들어 있다.
+        return (node.text or "") + "".join(" " + (child.tail or "") for child in node)
+
+    body = _parse_section(root, text_of=inline_text)
+    return _estimate_paragraphs(header_xml, body, *_page_body_metrics(settings))["전체_쪽수"]
+
+
 def _estimate_xml(header_xml, section_xml):
-    charPrs = _parse_charPr(header_xml)
-    paraPrs = _parse_paraPr(header_xml)
     try:
         root = ET.fromstring(section_xml)
     except ET.ParseError:
@@ -495,7 +504,12 @@ def _estimate_xml(header_xml, section_xml):
     if H <= 0:
         return {"본문_쪽수": 0, "마지막쪽_채움": 0.0, "본문_줄수": 0, "전체_쪽수": 0}
 
-    paragraphs = _parse_section(root)
+    return _estimate_paragraphs(header_xml, _parse_section(root), H, W)
+
+
+def _estimate_paragraphs(header_xml, paragraphs, H, W):
+    charPrs = _parse_charPr(header_xml)
+    paraPrs = _parse_paraPr(header_xml)
 
     # 본문(첫 pageBreak="1" 문단 앞까지)과 전체 구분
     # 첫 pageBreak="1"인 문단(붙임 머리 표 포함)을 찾으면 그 앞까지가 본문

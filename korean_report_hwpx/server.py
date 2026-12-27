@@ -163,7 +163,7 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     보도자료를 ministry와 함께 점검하면 작성 점검(E1~E18: 리드·제목·인용·숫자·쉬운 말 등)을 추가로 수행한다.
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
     report_kind: 'standard'(기본, 일반 보고서 서식) | 'internal'(내부 결재 보고서 — 제목 상자 라벨 없음, 쪽 번호, 작성일·부서 "'26. 10. 8.(목) / 과·팀명" 형식).
-    돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report일 때)}.
+    돌려주는 값: {ok, doc_type, warnings, blanks, 분량(report 또는 불복 서식일 때)}.
     style: 'standard'(기본) | 'simplified'(간소화 모드 — 번호 수준 건너뜀, 표 제목 누락, 병합 사용, 5단계 초과 추가 점검)."""
     structure, spec, errors = _read_request(structure, doc_type, style, report_kind)
     if errors:
@@ -171,11 +171,10 @@ def check_structure(structure: dict | str, doc_type: str = "", style: str = "sta
     spec, s, w = checked_document(structure, spec, style, ministry, report_kind)
     t = spec.document_key
     result = {"ok": not w, "doc_type": t, "warnings": w, "blanks": _document_blanks(s, spec)}
-    # 보고서일 때 분량 예측
     estimate = spec.build.estimate
     if estimate:
         result["분량"] = estimate(s, style=style, report_kind=report_kind, ministry=ministry)
-        if target_pages > 0:
+        if target_pages > 0 and "target_pages" in spec.build.allowed_options:
             _size_warnings(s, w, target_pages, result)
     return result
 
@@ -367,7 +366,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     기안자·결재권자는 필수, 검토자는 0명 이상. name을 생략하면 서명 칸을 비운다.
     결재란 배치는 기관 서식에 따라 다를 수 있음 — 원문 확인 전 기본 배치.
     target_pages: 목표 본문 쪽수(예: 1). 주면 분량을 재서 넘침·덜 참·붙임 없음을 경고.
-    돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
+    돌려주는 값: {hwpx, doc_type, 문서종류, 기관, warnings, blanks, structure(정리된 구조), 분량(report 또는 불복 서식일 때), md(export_markdown=True일 때)}. 같은 이름 .json에 구조도 저장."""
     remote = http_security.current_http.get()
     if remote is not None:
         if polish:
@@ -411,7 +410,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
         if md.number_body or outline:
             s_for_md = _number_official_body_for_md(s_for_md, omit_single_top=md.omit_single_top, include_appendix=outline)
     composed = None
-    # 보고서일 때 분량 예측: 저장할 문서를 한 번만 조립해 그 XML로 잰다(polish·로고가 있으면 예전처럼 따로 잰 뒤 만듦)
+    # 저장할 문서를 한 번만 조립해 분량을 잰다(polish·로고가 있으면 따로 잰 뒤 만듦).
     if build.default_date and not str(s.get("date") or "").strip():
         s["date"] = build.default_date()
     if build.estimate:
@@ -419,7 +418,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
             options = build.options(logo_path, slogan_path, placeholder_contact, style, report_kind)
             composed = build.compose(org, s, None, **options)
         result["분량"] = build.estimate(s, style=style, report_kind=report_kind, ministry=ministry,
-                                      xml=(composed.header, composed.section) if composed else None)
+                                      composed=composed)
         if target_pages > 0:
             _size_warnings(s, w, target_pages, result)
             result["warnings"] = w
