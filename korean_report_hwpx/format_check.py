@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+from .doctypes import OFFICIAL_HWPX_TITLES
+
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 HH = "{http://www.hancom.co.kr/hwpml/2011/head}"
 OPF = "{http://www.idpf.org/2007/opf/}"
@@ -222,7 +224,7 @@ def _official_body(document):
     for index in range(len(paragraphs) - 1, title, -1):
         paragraph = paragraphs[index]
         lines = [_text(node).strip() for table in paragraph.tables for node in table.iter(HP + "p")]
-        if document.title not in {"기안문", "시행문", "민원 회신문"}:
+        if document.title not in OFFICIAL_HWPX_TITLES:
             if not any(re.match(r"(?:전화번호|공개\s*구분)(?:\s|[:：]|$)", line) for line in lines):
                 continue
         if any(re.match(r"시행(?:\s|[:：]|$)", line) for line in lines):

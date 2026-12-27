@@ -88,7 +88,7 @@ def test_form_snapshot_and_variant_precedence(monkeypatch, tmp_path):
         path.write_text(json.dumps(dict(form, label="변경한 계획 통지")), encoding="utf-8")
         assert doctypes.get("계획 통지").label == "기관 계획 통지"
         assert server.get_writing_guide("plan")["example_plan"] == plans.EXAMPLES["plan"]
-        assert server._norm_type("plan") == "report"
+        assert doctypes.get("plan").document_key == "report"
 
     change_during_request()
     assert doctypes.get("계획 통지").label == "변경한 계획 통지"

@@ -80,12 +80,3 @@ def layout(path, tries=3):
         sec = zipfile.ZipFile(path).read("Contents/section0.xml").decode("utf-8")
         if "<hp:lineseg " in sec: return sec
     raise RuntimeError("한글 줄 배치를 얻지 못함: " + str(path))
-
-
-def capture(path, png, settle=3):
-    wait_idle()
-    if not open_front(Path(path).resolve()): close_docs(); raise RuntimeError("캡처용 한글 창이 맨 앞에 오지 않음")
-    time.sleep(settle)
-    if front_name() != APP: close_docs(); raise RuntimeError("캡처 직전 다른 앱이 앞에 옴")
-    subprocess.run(["screencapture", "-x", str(png)])
-    close_docs()

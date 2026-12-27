@@ -71,14 +71,6 @@ class OfficialComposer(Composer):
 
     # ── 규칙값 (공식 문서 전용) ──
 
-    def level(self, lv):
-        """항목 level(l1~l6) → 글꼴·크기·들여쓰기. 규칙은 _공통.json body.*."""
-        base = self._body
-        pt = float(base.get("pt", 15.0))
-        font = base.get("font", "휴먼명조")
-        line = int(base.get("line", 160))
-        return {"mark": "", "lead": 0, "gap": 1, "font": font, "pt": pt, "line": line}
-
     def gap_pt(self, a, b):
         return 6.0
 

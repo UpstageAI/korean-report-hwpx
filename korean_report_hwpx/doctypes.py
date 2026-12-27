@@ -357,6 +357,7 @@ OFFICIAL = DocType(
         example=lambda ministry: G.OFFICIAL_EXAMPLE,
     ),
 )
+OFFICIAL_HWPX_TITLES = frozenset((*OFFICIAL.aliases, official.CivilReplyComposer.DOCUMENT_LABEL))
 MINUTES = DocType(
     key="minutes",
     label=minutes.LABEL,
@@ -548,14 +549,6 @@ def label(key: str | DocType) -> str:
     if key in BUILTINS and BUILTINS[key] is not AUTO:
         return BUILTINS[key].label
     return letter_forms.current()[key]["label"]
-
-
-def check_ministry(ministry: str, key: str) -> None:
-    spec = BUILTINS.get(key)
-    if spec:
-        spec.check_ministry(ministry)
-    elif key not in letter_forms.current():
-        _common_ministry(ministry)
 
 
 def additional_choices() -> str:

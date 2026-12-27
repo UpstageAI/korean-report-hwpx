@@ -465,7 +465,7 @@ class TestSimplifiedCheckWarnings:
     def test_simplified_para_space_before_option(self, tmp_path):
         """간소화 모드: para_space_before 옵션은 더 이상 본문 빈 문단에 사용되지 않음 (14차 Fix).
         대신 항목 문단의 prev 값으로 간격 처리: l1=1000(10pt), l2/l3=500(5pt), note/ref=300(3pt).
-        para_space_before 옵션은 gap() 메서드에서만 사용되나, 본문 blocks()에서는 gap()을 호출하지 않음."""
+        para_space_before 값을 바꿔도 빈 문단 수는 같다."""
         dst_default = tmp_path / "test_default.hwpx"
         dst_custom = tmp_path / "test_custom.hwpx"
         # 기본 para_space_before=5pt (기본값)
