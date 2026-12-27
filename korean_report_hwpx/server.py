@@ -190,6 +190,8 @@ def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", 
     edition: 판본 식별 번호.
     결과는 규칙별 결과(잰 값·기준값·판정·위치)와 틀린 규칙 수."""
     path = Path(hwpx_path).expanduser()
+    if path.suffix.lower() == ".hwp":
+        raise ValueError(form.HWP_READ_ONLY)
     if path.suffix.lower() != ".hwpx":
         raise ValueError("hwpx_path에는 .hwpx 파일을 지정해야 함")
     if http_security.current_http.get() is not None:
@@ -205,7 +207,7 @@ def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", 
 @_tool()
 def read_form(file: str) -> dict:
     """빈 서식에서 fill_form으로 채울 표 칸을 찾는다.
-    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    file: 원본 HWPX 경로. 옛 .hwp(HWP 5.x)도 읽는다(결과에 format, 고치기는 HWPX로 저장 후). HTTP에서는 기본 저장 폴더 파일만.
     결과는 fields(칸 ID·이름·현재 값), remaining_fields(비었거나 ○○○인 칸)."""
     root = out_dir().resolve() if http_security.current_http.get() is not None else None
     return form.read(file, root)
@@ -225,7 +227,7 @@ def fill_form(file: str, values: dict[str, str | bool], out_path: str = "") -> d
 @_tool()
 def read_hwpx(file: str, query: str = "", include_empty: bool = False, start: int = 0, limit: int = 200, blanks: bool = False) -> dict:
     """받은 HWPX에서 edit_hwpx에 쓸 문단 ID를 찾는다.
-    file: 원본 HWPX 경로. HTTP에서는 기본 저장 폴더 파일만.
+    file: 원본 HWPX 경로. 옛 .hwp(HWP 5.x)도 읽는다(결과에 format, 고치기는 HWPX로 저장 후). HTTP에서는 기본 저장 폴더 파일만.
     query: 문단에 포함할 검색어.
     include_empty: 빈 문단도 표시한다.
     start: 시작 위치. 이어 읽을 때 next_start를 넣는다.

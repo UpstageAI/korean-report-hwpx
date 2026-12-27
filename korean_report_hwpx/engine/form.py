@@ -21,6 +21,7 @@ from ..format_check import HP, SECTION
 from . import fit
 from .xml import PT, _INVALID_XML
 
+HWP_READ_ONLY = "이 HWP 파일은 읽기만 됩니다. 고치거나 채우려면 한글에서 HWPX로 저장한 뒤 edit_hwpx·fill_form을 쓰세요."
 MAX_PACKAGE = 64 * 1024 * 1024
 CHECKBOXES = {"□": False, "■": True}
 REVIEW_VALUES = {"", "○○○"}
@@ -176,32 +177,55 @@ def _table_fields(section, table, prefix):
                 left_label = ""
 
 
-def _source(file, root):
+def _source(file, root, *, read_only=False):
     path = Path(file).expanduser()
-    if path.suffix.lower() != ".hwpx":
+    suffix = path.suffix.lower()
+    if suffix == ".hwp" and not read_only:
+        raise ValueError(HWP_READ_ONLY)
+    if suffix not in (".hwp", ".hwpx"):
         raise ValueError("입력은 .hwpx 파일이어야 함")
     if root is not None:
-        path = http_security.output_path(root, file, "")
+        path = http_security.output_path(root, file, "", extension=suffix)
     try:
         stream, info = http_security._open_regular(path)
         with stream:
             if info.st_size > MAX_PACKAGE:
-                raise ValueError("HWPX 파일은 64 MiB 이하여야 함")
+                raise ValueError(f"{suffix[1:].upper()} 파일은 64 MiB 이하여야 함")
             data = stream.read(MAX_PACKAGE + 1)
     except OSError:
-        raise ValueError("읽을 수 있는 일반 .hwpx 파일을 지정해야 함") from None
+        raise ValueError(f"읽을 수 있는 일반 {suffix} 파일을 지정해야 함") from None
     if len(data) > MAX_PACKAGE:
-        raise ValueError("HWPX 파일은 64 MiB 이하여야 함")
+        raise ValueError(f"{suffix[1:].upper()} 파일은 64 MiB 이하여야 함")
     return path, data
 
 
 class Form:
-    def __init__(self, data):
+    def __init__(self, data, *, legacy=False):
         self.data = data
-        self.sections = {}
-        self.fields = {}
+        self.source_info = {"format": "hwp", "notice": HWP_READ_ONLY} if legacy else {}
+        if legacy:
+            from .hwp import sections
+            self.sections = sections(data)
+        else:
+            self.sections = self._package_sections()
+
+    @classmethod
+    def open_for_read(cls, file, root):
+        path, data = _source(file, root, read_only=True)
+        return cls(data, legacy=path.suffix.lower() == ".hwp")
+
+    @cached_property
+    def fields(self):
+        fields = {}
+        for index, (name, section) in enumerate(self.sections.items()):
+            for number, table in enumerate(section.documentElement.getElementsByTagNameNS(PARAGRAPH_NS, "tbl"), 1):
+                fields.update(_table_fields(name, table, f"s{index}.t{number}"))
+        return fields
+
+    def _package_sections(self):
+        sections = {}
         try:
-            with ZipFile(BytesIO(data)) as package:
+            with ZipFile(BytesIO(self.data)) as package:
                 entries = package.infolist()
                 if (len(entries) > 4096 or len(package.namelist()) != len(set(package.namelist()))
                         or sum(entry.file_size for entry in entries) > MAX_PACKAGE):
@@ -212,18 +236,17 @@ class Form:
                     (name for name in package.namelist() if SECTION.fullmatch(name)),
                     key=lambda name: (int(SECTION.fullmatch(name)[1]), name),
                 )
-                for index, name in enumerate(names):
+                for name in names:
                     section = SectionParser().parseString(package.read(name))
                     root = section.documentElement
                     if root.namespaceURI != SECTION_NS or root.localName != "sec":
                         raise ValueError("지원하지 않는 HWPX 본문 XML")
-                    self.sections[name] = section
-                    for number, table in enumerate(root.getElementsByTagNameNS(PARAGRAPH_NS, "tbl"), 1):
-                        self.fields.update(_table_fields(name, table, f"s{index}.t{number}"))
+                    sections[name] = section
         except (BadZipFile, KeyError, ExpatError, OSError, RuntimeError, NotImplementedError):
             raise ValueError("HWPX 파일 또는 본문 XML을 읽을 수 없음") from None
-        if not self.sections:
+        if not sections:
             raise ValueError("HWPX 본문 구역을 찾을 수 없음")
+        return sections
 
     def _remaining_fields(self):
         return [field.describe(key) for key, field in self.fields.items()
@@ -314,8 +337,8 @@ class Form:
 
 
 def read(file, root):
-    _, data = _source(file, root)
-    return Form(data).read()
+    form = Form.open_for_read(file, root)
+    return {**form.read(), **form.source_info}
 
 
 def destination_path(path, out_path, root, default_dir, prefix):

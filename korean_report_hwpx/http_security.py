@@ -96,13 +96,13 @@ def asset_bytes(value):
     return _read_asset(value, full=True)
 
 
-def output_path(root, value, fallback):
+def output_path(root, value, fallback, *, extension=".hwpx"):
     path = Path(value).expanduser() if value else Path(fallback)
     if not path.is_absolute():
         path = root / path
-    if path.parent != root or path.suffix.lower() not in ("", ".hwpx") or "\\" in path.name:
-        raise ValueError("out_path는 기본 저장 폴더의 .hwpx 파일이어야 함")
-    return path.with_suffix(".hwpx") if not path.suffix else path
+    if path.parent != root or path.suffix.lower() not in ("", extension) or "\\" in path.name:
+        raise ValueError(f"out_path는 기본 저장 폴더의 {extension} 파일이어야 함")
+    return path.with_suffix(extension) if not path.suffix else path
 
 
 class Downloads:
