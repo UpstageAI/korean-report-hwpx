@@ -162,9 +162,13 @@ def test_short_long_and_block_reasons(tmp_path, kind):
         assert "별지와 같음" in text(tree.find(".//{*}tbl")) and "별지와 같음" in md
         reason = server.get_rules(doc_type=kind)["reason_title"]
         assert md.index("(뒤쪽)") < md.index("## " + reason)
-        assert len(tree.findall("./{*}p[@pageBreak='1']")) == 2
+        attached = kind == "tax_tribunal" and "evidence" in doc
+        breaks = tree.findall("./{*}p[@pageBreak='1']")
+        assert len(breaks) == (3 if attached else 2)
+        if attached:
+            assert "별지 제36호의2서식" in text(breaks[-1].find(".//{*}tbl"))
         if "body" in doc:
-            for value in ("1.", "가.", "1)", "가)", "부과명세서 사본", "증거 목록", "명세서", "2."):
+            for value in ("1.", "가.", "1)", "가)", "부과명세서 사본", "증거목록" if attached else "증거 목록", "명세서", "2."):
                 assert value in text(tree) and value in md
             assert "| 항목 | 자료 |" in md
         else:

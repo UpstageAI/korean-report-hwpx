@@ -354,10 +354,14 @@ _EXISTING_NUMBER_RE = re.compile(
 )
 
 
+class UnnumberedText(str):
+    """항목 번호가 없는 원고. '1.5%' 같은 본문 첫 글자까지 그대로 쓴다."""
+
+
 def _strip_existing_number(text):
     """텍스트 앞에 이미 붙은 번호 접두사(Ⅰ. 1. 가. 1) 가) 등)를 제거.
     간소화 모드에서 자동 번호 부여 시 중복을 방지하기 위해 사용."""
-    if not text:
+    if not text or isinstance(text, UnnumberedText):
         return text
     return _EXISTING_NUMBER_RE.sub("", text, count=1)
 

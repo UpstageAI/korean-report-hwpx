@@ -10,6 +10,7 @@
   "reason_title": "불복사유서",
   "reason_width": 465,
   "reason_lines": 1,
+  "required": ["claimant.name", "authority", "notice_date", "disposition", "reason"],
   "fields": {
     "claimant.name": {"label": "성명(법인명)"},
     "claimant.id": {"label": "주민(법인, 외국인)등록번호"},

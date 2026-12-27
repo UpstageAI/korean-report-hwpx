@@ -1,4 +1,6 @@
 """등록된 안내 조각과 예시를 도구 응답으로 조립한다."""
+from copy import deepcopy
+
 from . import doctypes, letter_forms
 from .doctypes import SCHEMA as SCHEMA
 from .engine import compose as C
@@ -35,7 +37,8 @@ def guide_response(spec, ministry, style, include_examples):
         examples = sorted((item for item in doctypes.BUILTINS.values() if item.guide.auto_example),
                           key=lambda item: item.guide.auto_example)
         for member in examples:
-            schema.setdefault(member.key, member.guide.schema.copy() if member.guide.copy_schema else member.guide.schema)
+            fields = member.guide.auto_schema or member.guide.schema
+            schema.setdefault(member.key, fields.copy() if member.guide.copy_schema else fields)
     else:
         fields = guide.schema.copy() if guide.copy_schema else guide.schema
         schema = fields if guide.bare_schema else {spec.document_key: fields}
@@ -45,7 +48,8 @@ def guide_response(spec, ministry, style, include_examples):
 
     out = {"guide": guide_text(spec.key, ministry or None, style), "schema": schema, "style": style}
     for member in examples:
-        out[f"example_{member.key}"] = member.guide.example(ministry)
+        manuscript = member.guide.auto_manuscript if guide.aggregate else None
+        out[f"example_{member.key}"] = deepcopy(manuscript) if manuscript is not None else member.guide.example(ministry)
         if member.guide.press_facts:
             if include_examples and not guide.aggregate:
                 out["examples_press_release"] = PRESS_GUIDE["examples"]

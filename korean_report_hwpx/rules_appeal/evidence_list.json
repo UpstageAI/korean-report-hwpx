@@ -1,0 +1,401 @@
+{
+  "source": {
+    "law": "국세기본법 시행규칙",
+    "form": "별지 제36호의2서식",
+    "revision": "2019. 3. 20.",
+    "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162782285",
+    "action": "신설"
+  },
+  "title": "증거목록",
+  "recipients": [],
+  "kind": "inventory",
+  "fields": {
+    "case_number": {"label": "청구번호 또는 접수번호"},
+    "claimant.name": {"label": "청구인 성명"},
+    "claimant.business": {"label": "청구인 상호"},
+    "authority": {"label": "처분청"},
+    "submitter": {"label": "제출자", "type": "choice", "choices": ["청구인", "처분청"]},
+    "date": {"label": "제출일", "type": "date"}
+  },
+  "required": ["case_number", "claimant.name", "authority", "submitter", "date", "evidence"],
+  "pages": [
+    {
+      "left": 57.9,
+      "top": 56.0,
+      "columns": [61.8, 60.3, 49.7, 66.7, 5.4, 71.9, 39.0, 106.4],
+      "rows": [
+        {
+          "height": 70.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 8,
+              "edges": {"bottom": 2.04},
+              "lines": [
+                {
+                  "y": 3.9,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 1.5, "text": "■ 국세기본법 시행규칙 [별지 제36호의2서식]", "width": 173.2},
+                    {"x": 178.7, "text": "<신설 2019. 3. 20.>", "width": 89.5, "pt": 9, "color": "#0000FF"}
+                  ]
+                },
+                {"y": 28.0, "pt": 19, "runs": [{"x": 196.9, "text": "증거목록", "width": 66.4}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 19.4,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 2.04, "bottom": -0.36, "right": -0.36},
+              "lines": [
+                {"y": 7.0, "pt": 11, "runs": [{"x": 9.5, "text": "청구번호 또는 접수번", "width": 106.1}]},
+                {"y": 21.4, "pt": 11, "runs": [{"x": 57.1, "text": "호", "width": 11.0}]}
+              ]
+            },
+            {
+              "col": 2,
+              "colspan": 5,
+              "edges": {"top": 2.04, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 4.2, "pt": 11, "runs": [{"x": 100.4, "text": "청구인", "width": 32.2}]}]
+            },
+            {
+              "col": 7,
+              "rowspan": 2,
+              "edges": {"top": 2.04, "bottom": -0.36, "left": -0.36},
+              "lines": [{"y": 14.2, "pt": 11, "runs": [{"x": 35.3, "text": "처분청", "width": 32.2}]}]
+            }
+          ]
+        },
+        {
+          "height": 19.9,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 2,
+              "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 4.5, "pt": 11, "runs": [{"x": 47.5, "text": "성명", "width": 21.6}]}]
+            },
+            {
+              "col": 4,
+              "colspan": 3,
+              "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 4.5, "pt": 11, "runs": [{"x": 47.5, "text": "상호", "width": 21.6}]}]
+            }
+          ]
+        },
+        {
+          "height": 27.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "edges": {"top": -0.36, "bottom": 0.36, "right": -0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "case_number"}]}]
+            },
+            {
+              "col": 2,
+              "colspan": 2,
+              "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.name"}]}]
+            },
+            {
+              "col": 4,
+              "colspan": 3,
+              "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.business"}]}]
+            },
+            {
+              "col": 7,
+              "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "authority"}]}]
+            }
+          ]
+        },
+        {
+          "height": 56.5,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 8,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 14.9,
+                  "pt": 10,
+                  "runs": [{"x": 6.5, "text": "제출자 :", "width": 38.4, "field": "submitter", "format": "after"}]
+                },
+                {"y": 28.0, "pt": 10, "runs": [{"x": 6.5, "text": "제출일 :", "width": 38.4, "field": "date", "format": "date_after"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.36, "bottom": -0.36, "right": -0.36},
+              "lines": [{"y": 5.9, "pt": 11, "runs": [{"x": 22.4, "text": "번호", "width": 21.6}]}]
+            },
+            {
+              "col": 1,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 5.9, "pt": 11, "runs": [{"x": 44.3, "text": "명칭", "width": 21.6}]}]
+            },
+            {
+              "col": 3,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 5.9, "pt": 11, "runs": [{"x": 20.1, "text": "작성일", "width": 32.2}]}]
+            },
+            {
+              "col": 5,
+              "edges": {"top": 0.36, "bottom": -0.36, "left": -0.36, "right": -0.36},
+              "lines": [{"y": 5.9, "pt": 11, "runs": [{"x": 20.0, "text": "작성자", "width": 32.2}]}]
+            },
+            {
+              "col": 6,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": -0.36, "left": -0.36},
+              "lines": [{"y": 5.9, "pt": 11, "runs": [{"x": 49.9, "text": "입증취지", "width": 42.7}]}]
+            }
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.0,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.1,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.1,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.1,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.1,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.1,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.2,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": -0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": -0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 22.0,
+          "cells": [
+            {"col": 0, "edges": {"top": -0.36, "bottom": 0.36, "right": -0.36}},
+            {"col": 1, "colspan": 2, "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36, "right": -0.36}},
+            {"col": 3, "colspan": 2, "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36, "right": -0.36}},
+            {"col": 5, "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36, "right": -0.36}},
+            {"col": 6, "colspan": 2, "edges": {"top": -0.36, "bottom": 0.36, "left": -0.36}}
+          ]
+        },
+        {
+          "height": 80.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 8,
+              "edges": {"top": 0.36, "bottom": 2.04},
+              "lines": [
+                {
+                  "y": 9.7,
+                  "pt": 10,
+                  "runs": [
+                    {"text": "※ 번호: 청구인이 제출하는 증거자료는 ‘청구인 제1호증’, ‘청구인 제2호증’의 순서로, 처분청이", "x": 1.5},
+                    {"text": "제출하는 증거자료는 ‘처분청 제1호증’, ‘처분청 제2호증’의 순서로 적고, 이후 추가로 증거자료"},
+                    {"text": "를 제출하는 경우에는 이미 제출한 증거자료의 다음 번호부터 순서대로 적습니다.", "join": ""}
+                  ],
+                  "flow": {"next_x": 15.5, "pitch": 14.5, "ratio": 97},
+                  "font": "돋움"
+                },
+                {
+                  "y": 60.4,
+                  "pt": 10,
+                  "runs": [{"x": 1.5, "text": "※ 입증취지 : 제출하는 증거서류 및 증거물을 통해 입증하려는 내용을 간단히 적습니다.", "width": 412.2}]
+                }
+              ],
+              "source_spacing": true
+            }
+          ]
+        },
+        {
+          "height": 16.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 8,
+              "edges": {"top": 2.04},
+              "lines": [
+                {
+                  "y": 7.8,
+                  "pt": 8,
+                  "runs": [{"x": 307.7, "text": "210㎜×297㎜(백상지 80g/㎡(재활용품))", "width": 148.0, "font": "돋움체"}],
+                  "align": "RIGHT"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "reason_title": "증거목록 별지",
+  "evidence_grid": {"first_row": 6, "end_row": 23, "columns": {"number": "번호", "name": "명칭", "date": "작성일", "author": "작성자", "purpose": "입증취지"}},
+  "example": {
+    "case_number": "접수 예시",
+    "claimant": {"name": "예시 법인"},
+    "authority": "예시세무서장",
+    "date": "2026-05-20",
+    "submitter": "청구인",
+    "evidence": [{"name": "거래명세서 사본", "author": "예시 법인", "date": "2026-05-07", "purpose": "거래일과 금액을 대조합니다."}]
+  }
+}

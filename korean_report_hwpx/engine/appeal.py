@@ -3,13 +3,14 @@
 import json
 import re
 from copy import deepcopy
+from datetime import date
 from itertools import accumulate
 from pathlib import Path
 
-from ..document_dates import _normalize_official_dates, _정규화날짜
+from ..document_dates import _normalize_official_dates
 from ..markdown_lines import block_lines
 from ..structure_limits import validate_structure
-from . import blank, fit, xml
+from . import appeal_evidence, appeal_reason, blank, fit, xml
 from .compose import _rid
 from .official import OfficialComposer
 
@@ -32,36 +33,90 @@ def _put(doc, path, value):
         doc[group] = value
 
 
-def schema(form):
+def schema(form, *, overview=False):
     result = {}
     for path, field in form["fields"].items():
         label = field["label"]
         if "choices" in field:
             label += " (" + " | ".join(field["choices"]) + ")"
+        if field.get("type") == "checks":
+            label += " (해당하는 항목 한 개 또는 문자열 배열)"
         if field.get("type") == "boolean":
             label += " (신청 true, 미신청 false, 미정이면 생략)"
         if field.get("type") == "quantity":
             label += " (문자열 또는 정수)"
         _put(result, path, label)
-    result["body"] = "[{type: l1|l2|l3|l4, text: str, body?: 블록 배열} | {type: table, rows: 문자열 행 배열}]"
-    result["evidence"] = "[str] 이유서에 붙일 증거 목록"
+    if form.get("kind", "petition") == "petition":
+        result["body"] = "[{type: l1|l2|l3|l4, text: str, body?: 블록 배열} | {type: table, rows: 문자열 행 배열}]"
+        if not overview:
+            result.update(deepcopy(appeal_reason.SCHEMA))
+    if overview:
+        result["evidence"] = "[str] 이유서에 붙일 증거 목록"
+    else:
+        result["evidence"] = ["증거 이름(문자열)", appeal_evidence.COLUMNS.copy()]
+    if not overview and form.get("evidence_attachment"):
+        result["evidence_header"] = {"case_number": "청구번호 또는 접수번호", "submitter": "청구인 | 처분청", "date": "제출일"}
     return result
 
 
 def guidance(form, key, label):
     source = form["source"]
-    return (
-        f'{label} ({key}) · {source["law"]} {source["form"]} <개정 {source["revision"]}>\n'
-        f'받는 곳은 {" / ".join(form["recipients"])} 귀하입니다. '
-        "‘이의신청서’는 국세, ‘지방세 이의신청서’는 지방세 서식을 선택합니다.\n"
-        "원고에 없는 사실·금액·신청 여부를 지어내지 마세요. 미정인 칸은 비우고 blanks를 사용자에게 알려 주세요. "
-        "접수번호·접수일은 접수기관이 씁니다. 대리인이 있을 때만 agent를 입력하세요.\n"
-        "날짜는 YYYY-MM-DD로 입력할 수 있습니다. 처분 내용은 disposition에 원문 설명이나 세부 금액을 적으세요. "
-        "reason에 취지와 이유를 짧게 쓰면 앞쪽 칸에 들어갑니다. 칸을 넘거나 body에 번호 블록(l1~l4)·표를 주면 "
-        "‘별지와 같음’을 적고 뒤쪽 다음에 이유서를 붙입니다. 이유서와 evidence 증거 목록은 법정 서식에 없는 "
-        "별지이므로 기안문 본문 규칙으로 작성합니다.\n"
-        "청구 기한(처분통지일부터 90일 등)은 세법 MCP tax_appeal_path로 확인"
-    )
+    lines = [f'{label} ({key}) · {source["law"]} {source["form"]} <{source.get("action", "개정")} {source["revision"]}>']
+    kind = form.get("kind", "petition")
+    if form["recipients"]:
+        lines.append(f'받는 곳은 {" / ".join(form["recipients"])} 귀하입니다.')
+    elif "recipient" in form["fields"]:
+        lines.append("귀하 앞의 빈칸에 받을 기관(recipient)을 적으세요.")
+    lines.append("원고에서 확인한 값만 입력하고, 필수 빈칸부터 사용자에게 물어보세요. "
+                 "날짜는 YYYY-MM-DD, YYYY. M. D., YYYY년 M월 D일, YYYYMMDD 중 하나로 적으세요.")
+    if kind == "inventory":
+        lines.extend(["1) 청구번호 또는 접수번호, 청구인, 처분청, 제출자와 제출일을 적으세요.",
+                      "2) evidence에 증거별 명칭·작성일·작성자·입증취지를 적으세요. 번호를 생략하면 제출자에 따라 차례로 붙습니다. "
+                      "추가 제출은 첫 행의 number에 이어 쓸 번호를 적으세요.",
+                      "3) check_structure로 빈칸과 날짜를 확인한 뒤 build_document로 증거목록을 만드세요."])
+    elif kind == "statement":
+        lines.extend(["1) 사건번호와 의견을 진술할 사람, 받을 기관을 확인하세요. 접수번호·접수일은 접수기관이 씁니다.",
+                      "2) statement에 진술할 내용과 그 내용을 뒷받침하는 사실을 적으세요. 증빙이 있으면 evidence에 적으세요.",
+                      "3) check_structure로 필수 빈칸을 확인한 뒤 build_document로 신청서를 만드세요."])
+    else:
+        lines.extend(["1) 세법 MCP tax_appeal_path로 불복 경로·청구 기한·접수처를 확인하세요. "
+                      "1.0.1 이상은 국세기본법 제62조·제69조 원문과 접수처를 함께 제공합니다.",
+                      "2) 세법 MCP에서 근거 조문과 사례(판례·예규·심판례)를 찾고 verify_citations로 실제 인용을 확인하세요.",
+                      "3) reason에는 청구 취지를 적으세요. 이유서는 기안문 본문 규칙을 따릅니다. 실무 관행 구조는 "
+                      "1. 청구 취지(reason) → 2. 처분 개요(disposition) → 3. 쟁점(issues) → 4. 청구 이유"
+                      "(가. 관련 법령 grounds, 나. 청구인 주장 arguments, 다. 관련 사례 precedents(선택), 라. 처분청 의견에 대한 반론 rebuttal(선택)) "
+                      "→ 5. 결론(conclusion) 순입니다. 기존 body의 번호 문단·표도 사용할 수 있습니다.",
+                      "4) 증빙은 evidence에 문자열 또는 증거 객체로 넣거나 evidence_list 서식을 쓰세요. "
+                      + ("증거가 있으면 이유서 다음에 별지 제36호의2서식을 붙입니다. 제출일 등은 evidence_header에 적으세요. "
+                         "예시의 금액·날짜·사건번호는 작성 방법을 설명하기 위한 가상 값입니다."
+                         if form.get("evidence_attachment") else "증거의 명칭과 입증취지는 이유서 끝에 적습니다."),
+                      "5) check_structure로 점검한 뒤 build_document로 작성하세요. 접수기관 칸은 비워 두고 대리인이 있을 때만 agent를 입력하세요."])
+    return "\n".join(lines)
+
+
+_DATE_PATTERNS = (r"(\d{4})-(\d{2})-(\d{2})", r"(\d{4})\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})\.",
+                  r"(\d{4})년[ \t]*(\d{1,2})월[ \t]*(\d{1,2})일", r"(\d{4})(\d{2})(\d{2})")
+
+
+def _calendar(value):
+    for pattern in _DATE_PATTERNS:
+        match = re.fullmatch(pattern, value.strip())
+        if match:
+            try:
+                return date(*map(int, match.groups()))
+            except ValueError:
+                return None
+    return None
+
+
+def _normalized_date(value):
+    day = _calendar(value)
+    return f"{day.year:04d}. {day.month}. {day.day}." if day else value
+
+
+def _written_date(value):
+    day = _calendar(value)
+    return f"{day.year:04d}년 {day.month}월 {day.day}일" if day else value
 
 
 def _validate_blocks(blocks):
@@ -89,7 +144,17 @@ def normalize(structure, *, form):
     fields = form["fields"]
     doc = {}
     for key, value in structure.items():
-        if key in ("body", "evidence"):
+        if key in appeal_reason.SCHEMA and form.get("kind", "petition") == "petition":
+            doc[key] = appeal_reason.normalize(key, value)
+            continue
+        if key == "evidence_header" and form.get("evidence_attachment"):
+            if not isinstance(value, dict) or value.keys() - {"case_number", "submitter", "date"}:
+                raise ValueError("evidence_header에 청구번호, 제출자, 제출일을 입력하세요.")
+            doc[key] = normalize(value, form=load(form["evidence_attachment"]))
+            continue
+        if key == "body" and form.get("kind", "petition") == "petition":
+            continue
+        if key == "evidence":
             continue
         if any(p.startswith(key + ".") for p in fields):
             if value is None:
@@ -111,6 +176,12 @@ def normalize(structure, *, form):
                     raise ValueError(f"{path}는 true 또는 false로 입력하세요.")
                 _put(doc, path, raw)
                 continue
+            if kind == "checks" and isinstance(raw, list):
+                if any(not isinstance(item, str) or item.strip() not in rule["choices"] for item in raw):
+                    raise ValueError(f"{path} 선택지: {', '.join(rule['choices'])}")
+                if raw:
+                    _put(doc, path, list(dict.fromkeys(item.strip() for item in raw)))
+                continue
             if kind == "quantity" and type(raw) is int:
                 raw = str(raw)
             if not isinstance(raw, str):
@@ -118,40 +189,70 @@ def normalize(structure, *, form):
             text = raw.strip()
             if not text:
                 continue
-            if kind == "choice" and text not in rule["choices"]:
+            if kind in ("choice", "checks") and text not in rule["choices"]:
                 raise ValueError(f"{path} 선택지: {', '.join(rule['choices'])}")
-            _put(doc, path, _정규화날짜(text) if kind == "date" else text)
+            _put(doc, path, _normalized_date(raw) if kind == "date" else text)
     if "body" in structure:
         _validate_blocks(structure["body"])
         doc["body"] = deepcopy(structure["body"])
         _normalize_official_dates(doc)
-    if "evidence" in structure:
-        evidence = structure["evidence"]
-        if not isinstance(evidence, list) or not all(isinstance(item, str) and item.strip() for item in evidence):
-            raise ValueError("evidence는 증거 이름의 문자열 배열이어야 합니다.")
-        doc["evidence"] = [item.strip() for item in evidence]
+    if structure.get("evidence") is not None:
+        doc["evidence"] = appeal_evidence.normalize(structure["evidence"])
     return doc
 
 
-def warnings(doc):
-    required = (("claimant.name", "청구인 성명"), ("authority", "처분청"), ("notice_date", "처분통지일"),
-                ("disposition", "처분 내용"), ("reason", "청구 이유"))
-    result = [f"{label}({path}) 칸을 채워 주세요." for path, label in required
-              if not _get(doc, path) and not (path == "reason" and doc.get("body"))]
+def _missing(doc, path):
+    return not _get(doc, path) and not (path == "reason" and doc.get("body"))
+
+
+def warnings(doc, *, form):
+    labels = {"claimant.name": "청구인 성명", "authority": "처분청", "notice_date": "처분통지일",
+              "disposition": "처분 내용", "reason": "청구 이유", "evidence": "증거 명칭"}
+    result = []
+    for path in form["required"]:
+        if _missing(doc, path):
+            label = form["fields"].get(path, {}).get("label", labels.get(path, path))
+            if "kind" not in form:
+                label = labels.get(path, label)
+            result.append(f"{label}({path}) 칸을 채워 주세요.")
+    dates = [(path, rule["label"], _get(doc, path)) for path, rule in form["fields"].items() if rule.get("type") == "date"]
+    dates.extend((f"evidence[{i}].date", "작성일", item.get("date")) for i, item in enumerate(doc.get("evidence", []))
+                 if isinstance(item, dict))
+    if "evidence_header" in doc:
+        dates.append(("evidence_header.date", "제출일", doc["evidence_header"].get("date")))
+    for i, item in enumerate(doc.get("precedents", [])):
+        dates.append((f"precedents[{i}].date", "사례 날짜", item.get("date")))
+        if not item.get("number", "").strip():
+            result.append(f"사례 번호(precedents[{i}].number)를 입력한 뒤 verify_citations로 인용을 확인하세요.")
+    for path, label, value in dates:
+        if value and not _calendar(value):
+            result.append(f"{label}({path})의 날짜를 확인하세요. 실제 날짜를 YYYY-MM-DD, YYYY. M. D., YYYY년 M월 D일 또는 YYYYMMDD로 입력하세요.")
     if bool(doc.get("objection_date")) != bool(doc.get("decision_date")):
         result.append("이의신청을 거쳤다면 이의신청을 한 날(objection_date)과 결정통지를 받은 날(decision_date)을 함께 확인하세요.")
+    result.extend(appeal_reason.warnings(doc))
     return result
 
 
 def blanks(doc, *, form):
-    return [{"위치": path, "자리표시": ""} for path in form["fields"]
-            if _get(doc, path) is None and not (path == "reason" and doc.get("body"))
-            and not (path.startswith("agent.") and not doc.get("agent"))]
+    required = form["required"]
+    result = []
+    for path in form["fields"]:
+        if (path.startswith("agent.") and not doc.get("agent") or _get(doc, path) is not None
+                or path == "reason" and doc.get("body")):
+            continue
+        result.append({"위치": path, "자리표시": "", "필수": path in required})
+    # 세목·금액·설명 등 어느 한 칸으로도 처분 내용을 제공할 수 있다.
+    for path in required:
+        if path not in form["fields"] and not _get(doc, path):
+            result.append({"위치": path, "자리표시": "", "필수": True})
+    return result
 
 
 def _separate_reason(doc, form):
-    if doc.get("body"):
+    if doc.get("body") or appeal_reason.structured(doc):
         return True
+    if not doc.get("reason") or "reason_width" not in form:
+        return False
     width = form["reason_width"] * xml.PT
     lines = sum(max(1, len(fit.wrap(line, 10, 0, width, width))) for line in doc.get("reason", "").splitlines())
     return lines > form["reason_lines"]
@@ -167,18 +268,20 @@ def _visible(run, doc):
         return text
     if run.get("blank_only"):
         return ""
+    if "square" in run:
+        selected = run["square"] in value if isinstance(value, list) else value == run["square"]
+        return text.replace("□", "☑", 1) if selected else text
     if "check" in run:
         return re.sub(r"\[\s*\]", "[√]", text, count=1) if value == run["check"] else text
     mode = run.get("format")
     if mode == "details":
         return "  ".join(value[k] for k in ("text", "month", "tax", "amount") if k in value)
+    if mode == "date_after":
+        return f"{text} {_written_date(value)}"
     if mode in ("date_part", "written_date"):
-        match = re.fullmatch(r"(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.", value)
-        if mode == "written_date":
-            return "{}년 {}월 {}일".format(*match.groups()) if match else value
-        if match:
-            return match.groups()[run["component"]] + text
-        return value if run["component"] == 0 else ""
+        if mode == "date_part" and run["component"] != 0:
+            return ""
+        return _written_date(value)
     if mode == "postal":
         return f"(㉾ {value})"
     if mode == "after":
@@ -195,7 +298,7 @@ _VALUE_WIDTHS = {**fit.W, "upper": 0.5, "narrow": 0.5, "middot": 1, "punct": 1}
 
 def _bounded_values(doc, page):
     """값을 둘째 줄에 쓰는 칸만 좌우 여백과 아래선 위 2pt를 제외하고 잰다."""
-    for row in page["rows"]:
+    for ri, row in enumerate(page["rows"]):
         for cell in row["cells"]:
             lines = cell.get("lines", [])
             if not lines or "value_pitch" not in lines[-1]:
@@ -209,18 +312,52 @@ def _bounded_values(doc, page):
             wrapped = [part for paragraph in value.splitlines()
                        for part in (fit.wrap(paragraph, line["pt"], 0, inner, inner, w=_VALUE_WIDTHS) or [""])]
             occupied = round((line["y"] + len(wrapped) * line["value_pitch"] + 2) * xml.PT)
-            yield run, value, "\n".join(wrapped), occupied > round(row["height"] * xml.PT)
+            height = sum(r["height"] for r in page["rows"][ri:ri + cell.get("rowspan", 1)])
+            yield run, value, "\n".join(wrapped), occupied > round(height * xml.PT)
+
+
+def _single_line_overflows(doc, form):
+    """라벨·서명과 같은 줄을 쓰는 새 서식 입력값에 허용된 가로 폭을 잰다."""
+    for page in form["pages"]:
+        for row in page["rows"]:
+            for cell in row["cells"]:
+                col = cell["col"]
+                width = sum(page["columns"][col:col + cell.get("colspan", 1)])
+                for line in cell.get("lines", []):
+                    if "value_pitch" in line:
+                        continue
+                    runs = line["runs"]
+                    for i, run in enumerate(runs):
+                        field = run.get("field")
+                        if not field or run.get("format") not in (None, "after") or (
+                            "square" in run or "check" in run or run.get("blank_only")
+                        ):
+                            continue
+                        value = _get(doc, field)
+                        if not value:
+                            continue
+                        right = runs[i + 1]["x"] if i + 1 < len(runs) else width
+                        available = (right - run["x"]) * xml.PT - 45
+                        visible = _visible(run, doc)
+                        if "\n" in value or fit.width(visible, run.get("pt", line["pt"]), 0, ratio=78) > available:
+                            yield field
 
 
 def _front_and_blocks(doc, form):
-    front = dict(doc)
+    front = deepcopy(doc)
     blocks = []
+    structured = appeal_reason.structured(doc)
+    if form.get("kind"):
+        for field in dict.fromkeys(_single_line_overflows(doc, form)):
+            blocks.append({"type": "h", "text": form["fields"][field]["label"]})
+            blocks.extend({"type": "p", "text": line} for line in _get(doc, field).splitlines())
+            _put(front, field, "별지와 같음")
     separate_reason = None
     for run, value, wrapped, overflow in _bounded_values(doc, form["pages"][0]):
         field = run["field"]
         details = run.get("format") == "details"
         if field == "reason":
-            separate_reason = overflow or bool(doc.get("body"))
+            separate_reason = overflow or bool(doc.get("body")) or structured
         elif overflow:
             label = form["fields"][field + ".text" if details else field]["label"]
             blocks.append({"type": "h", "text": label})
@@ -230,15 +367,25 @@ def _front_and_blocks(doc, form):
             front[field] = {"text": shown} if details else shown
     if separate_reason is None:
         separate_reason = _separate_reason(doc, form)
-    if separate_reason:
+    if separate_reason or (doc.get("reason") and form.get("evidence_attachment") and doc.get("evidence")):
         front["reason"] = "별지와 같음"
         if blocks:
             blocks.append({"type": "h", "text": form["fields"]["reason"]["label"]})
-        blocks.extend({"type": "p", "text": line} for line in doc.get("reason", "").splitlines())
-        blocks.extend(doc.get("body", []))
-    if doc.get("evidence"):
+        if structured:
+            blocks.extend(appeal_reason.blocks(doc, form["fields"], _normalized_date))
+        else:
+            blocks.extend({"type": "p", "text": line} for line in doc.get("reason", "").splitlines())
+            blocks.extend(doc.get("body", []))
+    if doc.get("evidence") and not form.get("evidence_attachment") and "evidence_grid" not in form:
         blocks.append({"type": "h", "text": "증거 목록"})
-        blocks.extend({"type": "p", "text": f"{i}. {name}"} for i, name in enumerate(doc["evidence"], 1))
+        for i, item in enumerate(doc["evidence"], 1):
+            name = item
+            if isinstance(item, dict):
+                name = item["name"]
+                if structured and item.get("date", "").strip():
+                    name += f'({_normalized_date(item["date"])})'
+                name = " — ".join(filter(None, (name, item.get("purpose"))))
+            blocks.append({"type": "p", "text": f"{i}. {name}"})
     return front, blocks
 
 
@@ -253,7 +400,7 @@ def _line_text(line, doc):
 
 def _measure_run(run, text, pt, available):
     """원문 폭이 있는 문구는 실측 폭에, 입력값은 칸의 남은 폭에 맞춘다."""
-    if "width" in run and text == run.get("text"):
+    if "width" in run and (text == run.get("text") or "square" in run):
         # 전각 한글·반각 영숫자에서 원문 잉크 폭에 해당하는 장평을 구한다.
         measured = pt * xml.PT * sum(0.5 if c.isascii() else 1 for c in text)
         return text, measured, round(100 * run["width"] * xml.PT / measured)
@@ -262,23 +409,39 @@ def _measure_run(run, text, pt, available):
     return text, measured, ratio
 
 
-def markdown(doc, spec, title, *, form):
+def _document_parts(doc, form):
+    """HWPX와 마크다운이 원문 쪽, 이유서, 증거목록을 같은 순서로 사용한다."""
     front, blocks = _front_and_blocks(doc, form)
-    # GFM에 없는 행·열 병합은 HTML 표로 보존한다. 원고의 HTML 특수문자는 그대로 읽히게 한다.
+    pages = appeal_evidence.pages(doc, form, _written_date) if "evidence_grid" in form else form["pages"]
+    for page in pages:
+        yield "page", page, front
+    if blocks:
+        yield "body", blocks, form["reason_title"]
+    if doc.get("evidence") and form.get("evidence_attachment"):
+        header = {k: doc[k] for k in ("claimant", "authority", "evidence") if k in doc}
+        header.update(doc.get("evidence_header", {}))
+        yield from _document_parts(header, load(form["evidence_attachment"]))
+
+
+def markdown(doc, spec, title, *, form):
+    # GFM에 없는 행·열 병합은 HTML 표로 보존한다.
     result = [f'# {form["title"]}', ""]
-    for page in form["pages"]:
+    for kind, part, values in _document_parts(doc, form):
+        if kind == "body":
+            from ..markdown_export import _number_official_body_for_md
+            numbered = _number_official_body_for_md({"body": part}, omit_single_top=True)
+            result.extend([f"## {values}", "", *block_lines(numbered["body"], spec), ""])
+            continue
         result.append("<table>")
-        for row in page["rows"]:
+        for row in part["rows"]:
             result.append("<tr>")
             for cell in row["cells"]:
                 spans = "".join(f' {attr}="{cell[attr]}"' for attr in ("rowspan", "colspan") if attr in cell)
-                lines = [_line_text(line, front) for line in cell.get("lines", [])]
+                lines = [_line_text(line, values) for line in cell.get("lines", [])]
                 content = "<br>".join(xml.escape(line).replace("\n", "<br>") for line in lines if line)
                 result.append(f"<td{spans}>{content}</td>")
             result.append("</tr>")
         result.extend(["</table>", ""])
-    if blocks:
-        result.extend([f'## {form["reason_title"]}', "", *block_lines(blocks, spec)])
     return result
 
 
@@ -366,8 +529,8 @@ class AppealComposer(OfficialComposer):
                 text = underlined + run["text"]
                 x -= length
             elif run.get("format") == "date_part" and _get(doc, run["field"]):
-                extra = fit.width(text, pt, 0) - fit.width(run["text"].strip(), pt, 0)
-                x = max(cursor, x - max(0, round(extra)))
+                # 첫 번째 날짜 칸에 세 부분을 한 run으로 놓는다.
+                x = max(cursor, x - round(fit.width("0000", pt, 0)))
             if "end_x" in run:
                 x = round(run["end_x"] * xml.PT - fit.width(text, pt, 0))
             x = cursor if i and run.get("join") == "" else max(cursor, x)
@@ -387,6 +550,8 @@ class AppealComposer(OfficialComposer):
             text, measured, ratio = _measure_run(run, text, pt, available)
             cp = self.char(run.get("font", line.get("font", "돋움")), pt, ratio=ratio, bold=run.get("bold", pt >= 13),
                            color=run.get("color", "#000000"))
+            if run.get("underline"):
+                cp = self._underline(cp)
             if underlined:
                 segments.append(xml.run_xml(self._underline(cp), f"<hp:t>{gap}{xml.escape(underlined)}</hp:t>"))
                 text = run["text"]
@@ -442,8 +607,9 @@ class AppealComposer(OfficialComposer):
                            "".join(rows), align="LEFT", in_margin=xml.NO_MARGIN)
 
     def build_form(self, doc, form, dst):
-        front, blocks = _front_and_blocks(doc, form)
         pages = form["pages"]
+        if doc.get("evidence") and form.get("evidence_attachment"):
+            pages = [*pages, *load(form["evidence_attachment"])["pages"]]
         left = round(min(page["left"] for page in pages) * xml.PT)
         right_edge = max(page["left"] + sum(page["columns"]) for page in pages)
         settings = dict(width=59528, height=84189, top=round(pages[0]["top"] * xml.PT), bottom=2000,
@@ -451,17 +617,18 @@ class AppealComposer(OfficialComposer):
         self.text_w = settings["width"] - settings["left"] - settings["right"]
         controls = blank.sec_pr(settings)
         out = []
-        for i, page in enumerate(pages):
-            table = self._page_table(page, front)
-            pp = self.para_pr("LEFT", 100, left=round(page["left"] * xml.PT) - left)
-            out.append(self.p_raw(pp, self.char("돋움", 1), controls + table, page_break=i > 0))
-            controls = ""
-        if blocks:
-            cp = self.char("돋움", 16, bold=True)
-            out.append(self.p_raw(self.para_pr("CENTER", 140, nxt=700), cp,
-                                  f'<hp:t>{xml.escape(form["reason_title"])}</hp:t>', page_break=True))
-            self.doc = {"body": blocks}
-            out.extend(self._본문())
+        for i, (kind, part, values) in enumerate(_document_parts(doc, form)):
+            if kind == "body":
+                cp = self.char("돋움", 16, bold=True)
+                out.append(self.p_raw(self.para_pr("CENTER", 140, nxt=700), cp,
+                                      f"<hp:t>{xml.escape(values)}</hp:t>", page_break=True))
+                self.doc = {"body": part}
+                out.extend(self._본문())
+            else:
+                table = self._page_table(part, values)
+                pp = self.para_pr("LEFT", 100, left=round(part["left"] * xml.PT) - left)
+                out.append(self.p_raw(pp, self.char("돋움", 1), controls + table, page_break=i > 0))
+                controls = ""
         blank.save(dst, self.header, blank.section_xml(out), title=form["title"], preview=form["title"])
 
 
