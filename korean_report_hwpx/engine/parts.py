@@ -169,16 +169,24 @@ def locate(text):
 
 
 def replacement(text, part, value):
-    """값 너비만큼의 빈 글자만 교체한다. 단위 앞의 값은 오른쪽에 붙인다."""
+    """값 너비만큼의 빈 글자만 교체한다. 단위 앞의 값은 오른쪽에 붙인다.
+    반각 쌍점(:) 바로 뒤의 값은 한 칸 띄운다('전화번호 : 000'). 전각 쌍점(：)은 글자에 여백이 있어 띄우지 않고,
+    탭으로 자리를 잡는 빈자리도 탭 계산을 바꾸지 않게 띄우지 않는다."""
     start, end = part.start, part.end
+    floor = start
+    if start and text[start - 1] == ":":
+        if start < end and text[start] == " ":
+            floor = start + 1      # 빈칸의 첫 칸은 남긴다.
+        elif start == end and text[end:end + 1] != "\t":
+            value = " " + value    # 빈칸 없이 쌍점에 붙은 자리(줄 끝 '관  계 :')
     width = sum(2 if east_asian_width(ch) in "WF" else 1 for ch in value)
     if part.before_unit:
         start = end
-        while start > part.start and width > 0:
+        while start > floor and width > 0:
             start -= 1
             width -= 2 if text[start] == "\u3000" else 1
     else:
-        end = start
+        start = end = floor
         while end < part.end and width > 0:
             width -= 2 if text[end] == "\u3000" else 1
             end += 1

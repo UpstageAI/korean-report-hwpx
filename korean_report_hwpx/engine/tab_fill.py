@@ -40,7 +40,9 @@ class TabLayout:
         return self.widths[key]
 
 
-# 글자 폭 추정과 실제 그리기의 차이로 탭 칸이 갈릴 수 있는 거리(HWPUNIT, 1.5pt)
+# 글자 폭 추정과 실제 그리기의 차이로 탭 칸이 갈릴 수 있는 거리(HWPUNIT, 1.5pt).
+# 한글(맥)에서 값 끝이 추정으로 탭 위치를 0.04pt 넘은 줄은 다음 탭으로 넘어가지 않았고(별지27 법인명),
+# 6.84pt 넘은 줄은 넘어갔다(별지13 생년월일). 이 거리 안에서 넘은 탭은 넘지 않은 것으로 보고 원래 탭을 둔다.
 EDGE = 150
 
 
@@ -49,17 +51,29 @@ def _next_stop(x, stops, interval):
     return stops[index] if index < len(stops) else (int(x // interval) + 1) * interval
 
 
+def _line_width(paragraph):
+    """저장된 줄 배치가 한 줄뿐이면 그 줄의 너비, 아니면 None."""
+    lines = [line for layout in paragraph.element.childNodes
+             if layout.nodeType == layout.ELEMENT_NODE and layout.localName == "linesegarray"
+             for line in layout.childNodes if line.nodeType == line.ELEMENT_NODE and line.localName == "lineseg"]
+    return _number(lines[0], "horzsize") or None if len(lines) == 1 else None
+
+
 def balance(layout, paragraph, changes):
-    """원문 좌표로 편집을 따라가며 넘은 탭을 뺀다. 보관된 탭 폭도 남은 거리로 갱신한다."""
+    """원문 좌표로 편집을 따라가며 넘은 탭을 뺀다. 보관된 탭 폭도 남은 거리로 갱신한다.
+
+    셋째 값(steady)은 저장된 줄 배치를 그대로 둬도 되는지다. 줄 배치가 있으면 탭의 저장된 폭대로 그리고,
+    지우면 탭 위치를 다시 계산해 뒤 이름표가 원본보다 몇 pt 옮겨진다(별지13 위임장, 한글·렌더러에서 같음).
+    그래서 탭 뒤 글자가 모두 원래 자리에 있고 줄이 한 줄 안에 들 때만 True다."""
     text = paragraph.text
     places = [place for _, place in changes]
     if "\t" not in text:
-        return places, []
+        return places, [], False
     last_letter = next((i for i in range(len(text) - 1, -1, -1) if text[i].isalnum()), -1)
     targets = {part.end: part.name for part, _ in changes if part.end < last_letter
                and text[part.end] == "\t" and not part.before_unit}
-    if not targets:
-        return places, []
+    limit = _line_width(paragraph)
+    steady = limit is not None
     stops, interval, supported = layout.stops(paragraph)
     visible = [slot for slot in paragraph.slots if slot.char]
     insertions = {start: (end, value) for start, end, value in places}
@@ -83,6 +97,8 @@ def balance(layout, paragraph, changes):
             continue
         start = i
         aligned = new_x == old_x
+        if abs(new_x - old_x) >= 1 and start not in targets:
+            steady = False   # 저장된 탭 폭으로는 뒤 글자가 옮겨진다.
         ends = []
         while i < len(visible) and visible[i].char == "\t":
             cached = _number(visible[i].node, "width")
@@ -90,6 +106,7 @@ def balance(layout, paragraph, changes):
             ends.append(old_x)
             i += 1
         if start in targets and lost:
+            steady = False
             warnings.append(f"{paragraph.key}: {targets[start]} — 앞 이름표의 탭 위치를 맞추지 못해 이 이름표의 탭도 원래대로 두었습니다.")
         elif start in targets:
             # 실제 탭 요소의 width가 있으면 원본 글꼴로 저장된 거리다.
@@ -97,12 +114,21 @@ def balance(layout, paragraph, changes):
             # 글자가 바로 이어지면 다음번에 뒤 이름표의 이름을 복원할 수 없다.
             joins_label = passed == len(ends) and i < len(text) and text[i].isalnum()
             if supported and new_x <= ends[-1] and not joins_label:
+                if passed and new_x - ends[passed - 1] < EDGE:
+                    # 추정으로만 겨우 넘은 탭: 한글은 넘기지 않으므로 탭을 그대로 두고 탭 위치를 다시 계산하게 한다.
+                    steady = False
+                    warnings.append(f"{paragraph.key}: {targets[start]} — 채운 값의 끝이 탭 위치와 거의 같아, "
+                                    "보는 프로그램에 따라 뒤 이름표가 탭 한 칸 옮겨 보일 수 있습니다.")
+                    new_x = old_x
+                    continue
                 if passed:
                     places.append((start, start + passed, ""))
                 if passed < len(ends):
                     node = visible[start + passed].node
                     if node is not None and node.hasAttribute("width"):
                         node.setAttribute("width", str(max(1, round(ends[passed] - new_x))))
+                    else:
+                        steady = False
                 # 값 끝이 탭 위치와 거의 같으면 글자 폭을 조금 다르게 재는 프로그램에서 뒤 이름표가 탭 한 칸 옮겨진다.
                 if any(abs(end - new_x) < EDGE for end in ends):
                     warnings.append(f"{paragraph.key}: {targets[start]} — 채운 값의 끝이 탭 위치와 거의 같아, "
@@ -111,9 +137,13 @@ def balance(layout, paragraph, changes):
                 continue
             warnings.append(f"{paragraph.key}: {targets[start]} — 뒤 이름표의 탭 위치를 맞출 수 없어 원래 탭을 유지했습니다.")
             lost = True
+            steady = False
         if aligned:
             new_x = old_x
         else:
             for _ in ends:
                 new_x = _next_stop(new_x, stops, interval)
-    return places, warnings
+    # 마지막 탭 뒤의 값은 줄 끝만 늘린다. 한 줄 안에 들어야 저장된 줄 배치가 맞다.
+    if steady and new_x > old_x and new_x > limit:
+        steady = False
+    return places, warnings, steady

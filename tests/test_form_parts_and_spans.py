@@ -111,7 +111,7 @@ def test_fill_preserves_runs_tab_and_unselected_text(tmp_path):
     assert [p["name"] for p in remaining["s0.p1"]["parts"]] == ["전화"]
     assert [p["name"] for p in remaining["s0.p2"]["parts"]] == ["월"]
     again = server.edit_hwpx(done["path"], [{"id": "s0.p1", "fill": {"전화": "000-1234"}}], out_path=str(tmp_path / "second.hwpx"))
-    assert server.read_hwpx(again["path"], query="전화")["paragraphs"][0]["text"] == "성 명：가상  \t전화:000-1234(서명)"
+    assert server.read_hwpx(again["path"], query="전화")["paragraphs"][0]["text"] == "성 명：가상  \t전화: 000-1234(서명)"
 
 
 @pytest.mark.parametrize(("edit", "message"), [
@@ -214,7 +214,8 @@ def test_printed_anchors_remain_through_partial_fills(tmp_path, template, names)
                                   str(tmp_path / f"part-{i}.hwpx"))
         start, end = remaining[0]["start"], remaining[0]["end"]
         padding = "  " if name == "대리인" else ""
-        text = text[:start] + "1234" + padding + text[end:]
+        lead = " " if text[start - 1] == ":" else ""   # 쌍점 뒤 빈칸은 한 칸 남긴다
+        text = text[:start] + lead + "1234" + padding + text[end:]
         path = result["path"]
         assert server.read_hwpx(path)["paragraphs"][0]["text"] == text
     assert not fields(path)
@@ -259,12 +260,17 @@ def test_tab_only_fill_retains_original_stops_and_style(tmp_path, value, widths,
         assert "s0.p1: 성명" in result["warnings"][0]
 
 
-@pytest.mark.parametrize(("value", "widths", "edge"), [
-    ("가나다라", ["4000"], True),        # 값 끝(4800)이 둘째 탭 위치(4800)와 같음
-    ("가나다", ["1200", "4000"], False),  # 값 끝 3600, 가까운 탭 위치와 1200 떨어짐
+@pytest.mark.parametrize(("value", "tabs", "widths", "edge"), [
+    ("가나다라", (800, 4000, 4000), ["800", "4000", "4000"], True),    # 값 끝(4800)이 둘째 탭 위치(4800)와 같음
+    ("가나다", (800, 4000, 4000), ["1200", "4000"], False),            # 값 끝 3600, 가까운 탭 위치와 1200 떨어짐
+    # 한글(맥)에서 본 두 서식을 같은 거리로 옮긴 것.
+    # 별지27 법인명: 값 끝이 탭 위치를 0.04pt 넘음 → 한글은 다음 탭으로 넘기지 않으므로 탭을 그대로 둔다.
+    ("가나다라", (796, 4000, 4000), ["796", "4000", "4000"], True),
+    # 별지13 생년월일: 6.84pt 넘음 → 한글도 다음 탭으로 넘기므로 넘은 탭을 빼고 남은 거리로 맞춘다.
+    ("가나다라", (116, 4000, 4000, 4000), ["3316", "4000"], False),
 ])
-def test_warns_when_value_ends_at_a_tab_stop(tmp_path, value, widths, edge):
-    tabs = "".join(f'<hp:tab width="{n}"/>' for n in (800, 4000, 4000))
+def test_warns_when_value_ends_at_a_tab_stop(tmp_path, value, tabs, widths, edge):
+    tabs = "".join(f'<hp:tab width="{n}"/>' for n in tabs)
     path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명:</hp:t></hp:run>'
                 f'<hp:run charPrIDRef="3"><hp:t>{tabs}전화:  </hp:t></hp:run></hp:p>')
     replace_header(path, '<h:charProperties><h:charPr id="3" height="1200"/></h:charProperties>')
@@ -343,3 +349,39 @@ def test_refusal_points_to_text_or_find_replace(tmp_path):
     path = form(tmp_path, para("우    주소                    /홈페이지 주소"))
     with pytest.raises(ValueError, match=r"\{find, replace\}"):
         server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"주소": "세종"}}], str(tmp_path / "unused.hwpx"))
+
+
+LINE = '<hp:linesegarray><hp:lineseg textpos="0" horzpos="0" horzsize="{size}"/>{more}</hp:linesegarray>'
+
+
+@pytest.mark.parametrize(("blank", "tabs", "value", "size", "more", "kept"), [
+    # 뒤 이름표가 원래 자리에 남는 채움은 한글이 저장된 탭 폭을 쓰도록 줄 배치를 둔다(별지13 위임장).
+    ("    ", (900, 4000), "가나", 40000, "", True),          # 빈칸과 같은 폭의 값
+    ("", (1800, 4000), "가", 40000, "", True),               # 남은 탭 폭을 고친 값
+    ("", (4116, 4000, 4000, 4000), "가나다라", 40000, "", True),  # 넘은 탭을 빼고 남은 폭을 고친 값(별지13 생년월일)
+    # 아래는 한글이 탭 위치를 다시 계산해야 하므로 줄 배치를 지운다.
+    ("", (4796, 4000, 4000), "가나다라", 40000, "", False),  # 추정으로만 0.04pt 넘어 탭을 그대로 둔 값(별지27 법인명)
+    ("", (1800, 4000), "가", 40000, '<hp:lineseg textpos="9"/>', False),   # 두 줄 이상
+    ("", (1800, 4000), "가", 9000, "", False),               # 줄 끝 값이 저장된 줄 너비를 넘음
+])
+def test_keeps_stored_line_layout_only_when_later_labels_stay(tmp_path, blank, tabs, value, size, more, kept):
+    tab = "".join(f'<hp:tab width="{n}"/>' for n in tabs)
+    path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명：</hp:t></hp:run>'
+                f'<hp:run charPrIDRef="3"><hp:t>{blank}{tab}전화：  </hp:t></hp:run>{LINE.format(size=size, more=more)}</hp:p>')
+    replace_header(path, '<h:charProperties><h:charPr id="3" height="1200"/></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value, "전화": "010-0000-0000"}}],
+                              str(tmp_path / "line.hwpx"))
+    assert (decoded(result["path"]).find(".//{*}linesegarray") is not None) == kept
+
+
+@pytest.mark.parametrize(("text", "values", "after"), [
+    # 반각 쌍점 뒤 값은 한 칸 띄운다. 빈칸이 있으면 첫 칸을 남기고, 줄 끝에 붙은 자리면 한 칸을 넣는다.
+    ("◦ 성   명 :          ◦ 전화번호 :  ", {"성명": "신청인", "전화번호": "000"}, "◦ 성   명 : 신청인   ◦ 전화번호 : 000"),
+    ("◦ 자  격 :          ◦ 관  계 :", {"자격": "대리", "관계": "부"}, "◦ 자  격 : 대리     ◦ 관  계 : 부"),
+    # 전각 쌍점은 글자에 여백이 있어 띄우지 않는다(원본 '성 명：' 그대로).
+    ("◦ 성   명：          ◦ 전화번호：  ", {"성명": "신청인", "전화번호": "000"}, "◦ 성   명：신청인    ◦ 전화번호：000"),
+])
+def test_value_after_halfwidth_colon_keeps_one_space(tmp_path, text, values, after):
+    path = form(tmp_path, para(text))
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": values}], str(tmp_path / "colon.hwpx"))
+    assert result["changes"][0]["after"] == after
