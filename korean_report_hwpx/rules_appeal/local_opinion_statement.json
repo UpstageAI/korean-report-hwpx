@@ -1,0 +1,418 @@
+{
+  "source": {
+    "law": "지방세기본법 시행규칙",
+    "form": "별지 제60호서식",
+    "revision": "2026. 2. 5.",
+    "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169924357"
+  },
+  "title": "의견진술 신청서",
+  "recipients": ["지방자치단체의 장 또는 조세심판원장"],
+  "kind": "statement",
+  "fields": {
+    "case_number": {"label": "사건번호(접수번호)"},
+    "claimant.name": {"label": "성명(법인명)"},
+    "relationship": {"label": "사건 당사자와의 관계"},
+    "claimant.business": {"label": "상호(법인인 경우 대표자)"},
+    "claimant.id": {"label": "주민(법인, 외국인, 사업자)등록번호"},
+    "claimant.address": {"label": "주소(영업소)"},
+    "claimant.email": {"label": "전자우편주소"},
+    "claimant.phone": {"label": "전화번호"},
+    "claimant.mobile": {"label": "휴대전화"},
+    "statement": {"label": "진술하려는 내용의 개요"},
+    "date": {"label": "작성일", "type": "date"}
+  },
+  "required": ["case_number", "claimant.name", "statement", "date", "relationship"],
+  "pages": [
+    {
+      "left": 59.0,
+      "top": 56.0,
+      "columns": [7.2, 52.8, 18.6, 30.6, 49.8, 21.4, 30.6, 51.3, 22.8, 30.6, 1.9, 63.7, 22.7, 64.2, 9.6],
+      "rows": [
+        {
+          "height": 56.0,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"bottom": 0.36},
+              "lines": [
+                {
+                  "y": 6.4,
+                  "pt": 9,
+                  "runs": [
+                    {"x": 3.2, "text": "[별지 제60호서식]", "width": 69.4, "pt": 8},
+                    {"x": 76.6, "text": "<개정 2026. 2. 5.>", "width": 84.2, "color": "#0000FF"}
+                  ]
+                },
+                {"y": 18.0, "pt": 19, "runs": [{"x": 175.0, "text": "의견진술 신청서", "width": 124.6}]},
+                {
+                  "y": 43.9,
+                  "pt": 8,
+                  "runs": [{"x": 3.2, "text": "※ 색상이 어두운 난은 신청인이 작성하지 않습니다.", "width": 195.9, "font": "돋움체"}]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 15.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 5,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 3.3, "text": "접수번호", "width": 36.0}]}]
+            },
+            {
+              "col": 5,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.24, "right": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 2.9, "text": "접수일", "width": 27.0}]}]
+            },
+            {
+              "col": 11,
+              "colspan": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.24},
+              "fill": "#D6D6D6",
+              "lines": [{"y": 1.4, "pt": 9, "runs": [{"x": 3.1, "text": "처리기간 3일", "width": 59.2}]}]
+            }
+          ]
+        },
+        {"height": 4.9, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 0.36, "bottom": 0.36}}]},
+        {
+          "height": 38.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 4.3, "pt": 11, "runs": [{"x": 7.1, "text": "사건번호", "width": 44.0, "font": "돋움체"}]},
+                {"y": 22.8, "pt": 11, "runs": [{"x": 3.3, "text": "(접수번호)", "width": 51.6, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 2,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "case_number"}]}]
+            }
+          ]
+        },
+        {
+          "height": 29.9,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "rowspan": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 49.2, "pt": 11, "runs": [{"x": 7.1, "text": "의견진술", "width": 44.0, "font": "돋움체"}]},
+                {"y": 74.5, "pt": 11, "runs": [{"x": 12.6, "text": "신청인", "width": 33.0, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 2,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 2.5, "pt": 10, "runs": [{"x": 2.8, "text": "성명(법인명)", "width": 60.1, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "claimant.name"}]}
+              ]
+            },
+            {
+              "col": 8,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 2.5, "pt": 10, "runs": [{"x": 2.9, "text": "사건 당사자와의 관계", "width": 100.0, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "relationship"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 29.8,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 2.5, "pt": 10, "runs": [{"x": 2.8, "text": "상호(법인인 경우 대표자)", "width": 120.1, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "claimant.business"}]}
+              ]
+            },
+            {
+              "col": 8,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 2.5, "pt": 10, "runs": [{"x": 2.9, "text": "주민(법인, 외국인, 사업자)등록번호", "width": 170.0, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "claimant.id"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 29.9,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 13,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 2.6, "pt": 10, "runs": [{"x": 2.8, "text": "주소(영업소)", "width": 60.1, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "claimant.address"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 44.8,
+          "cells": [
+            {
+              "col": 2,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {
+                  "y": 2.6,
+                  "pt": 10,
+                  "runs": [{"x": 2.8, "text": "전화번호", "width": 40.0, "field": "claimant.phone", "format": "after", "font": "돋움체"}]
+                },
+                {
+                  "y": 15.5,
+                  "pt": 10,
+                  "runs": [
+                    {"x": 2.8, "text": "(휴대전화:", "width": 50.0, "font": "돋움체"},
+                    {"x": 52, "field": "claimant.mobile"},
+                    {"x": 187.8, "text": ")", "width": 5.0, "font": "돋움체"}
+                  ]
+                }
+              ]
+            },
+            {
+              "col": 8,
+              "colspan": 7,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {"y": 2.6, "pt": 10, "runs": [{"x": 2.9, "text": "전자우편주소", "width": 60.0, "font": "돋움체"}]},
+                {"y": 14, "pt": 9, "runs": [{"x": 3, "field": "claimant.email"}]}
+              ]
+            }
+          ]
+        },
+        {"height": 14.6, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 0.36, "bottom": 0.36}}]},
+        {
+          "height": 15.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [{"y": 3.3, "pt": 9, "runs": [{"x": 188.4, "text": "진술하려는 내용의 개요", "width": 98.9, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 205.0,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "statement"}], "value_pitch": 11}]
+            }
+          ]
+        },
+        {
+          "height": 114.5,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 2.04},
+              "lines": [
+                {
+                  "y": 20.6,
+                  "pt": 9,
+                  "runs": [
+                    {
+                      "x": 3.3,
+                      "text": "「지방세기본법」 제92조(제88조제8항에서 준용하는 경우를 포함한다) 및 같은 법 시행령 제62조제1항에 따라 위",
+                      "width": 469.2,
+                      "font": "돋움체"
+                    }
+                  ]
+                },
+                {"y": 41.3, "pt": 9, "runs": [{"x": 3.3, "text": "와 같이 의견진술을 신청합니다.", "width": 134.9, "font": "돋움체"}]},
+                {
+                  "y": 59.0,
+                  "pt": 9,
+                  "runs": [
+                    {
+                      "x": 382.7,
+                      "text": "년        월        일",
+                      "width": 89.8,
+                      "field": "date",
+                      "format": "written_date",
+                      "font": "돋움체"
+                    }
+                  ],
+                  "align": "RIGHT"
+                },
+                {
+                  "y": 81.1,
+                  "pt": 9,
+                  "runs": [{"x": 240.3, "text": "신청인", "width": 27.0, "font": "돋움체"}, {"x": 305, "field": "claimant.name"}]
+                },
+                {
+                  "y": 89.6,
+                  "pt": 9,
+                  "runs": [{"x": 411.8, "text": "(서명 또는 인)", "width": 60.7, "font": "돋움체", "color": "#808080"}],
+                  "align": "RIGHT"
+                },
+                {"y": 103.0, "pt": 9, "runs": [{"x": 3.3, "text": "지방자치단체의 장 또는 조세심판원장 귀하", "width": 180.0, "font": "돋움체"}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 35.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 2.04, "bottom": 0.36},
+              "fill": "#CCCCCC",
+              "lines": [{"y": 13.7, "pt": 9, "runs": [{"x": 221.3, "text": "처리절차", "width": 32.9, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {"height": 16.6, "cells": [{"col": 0, "colspan": 15, "edges": {"top": 0.36, "bottom": 0.36}}]},
+        {
+          "height": 24.1,
+          "cells": [
+            {"col": 0, "edges": {"right": 0.36}},
+            {
+              "col": 1,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.8, "pt": 8, "runs": [{"x": 13.7, "text": "신청서 작성", "width": 44.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 3,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.6, "pt": 10, "runs": [{"x": 10.0, "text": "è", "width": 10.6, "symbol": "➜"}]}]
+            },
+            {
+              "col": 4,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.8, "pt": 8, "runs": [{"x": 25.6, "text": "접 수", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 6,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.6, "pt": 10, "runs": [{"x": 10.1, "text": "è", "width": 10.6, "symbol": "➜"}]}]
+            },
+            {
+              "col": 7,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 3.5, "pt": 8, "runs": [{"x": 3.1, "text": "진술내용ㆍ출석여부", "width": 68.2, "font": "돋움체"}]},
+                {"y": 14.0, "pt": 8, "runs": [{"x": 23.2, "text": "검토 등", "width": 28.1, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 9,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.6, "pt": 10, "runs": [{"x": 10.1, "text": "è", "width": 10.6, "symbol": "➜"}]}]
+            },
+            {
+              "col": 10,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.8, "pt": 8, "runs": [{"x": 23.0, "text": "결 재", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 12,
+              "edges": {"left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.6, "pt": 10, "runs": [{"x": 6.2, "text": "è", "width": 10.6, "symbol": "➜"}]}]
+            },
+            {
+              "col": 13,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 8.8, "pt": 8, "runs": [{"x": 22.3, "text": "통 보", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {"col": 14, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 41.2,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [
+                {
+                  "y": 5.0,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 118.8, "text": "지방자치단체,", "width": 52.0, "font": "돋움체"},
+                    {"x": 222.2, "text": "지방자치단체,", "width": 52.0, "font": "돋움체"},
+                    {"x": 322.7, "text": "지방자치단체,", "width": 52.0, "font": "돋움체"},
+                    {"x": 410.3, "text": "지방자치단체,", "width": 52.0, "font": "돋움체"}
+                  ]
+                },
+                {"y": 9.0, "pt": 8, "runs": [{"x": 30.9, "text": "신청인", "width": 24.1, "font": "돋움체"}]},
+                {
+                  "y": 12.9,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 124.8, "text": "조세심판원", "width": 40.1, "font": "돋움체"},
+                    {"x": 228.2, "text": "조세심판원", "width": 40.1, "font": "돋움체"},
+                    {"x": 328.7, "text": "조세심판원", "width": 40.1, "font": "돋움체"},
+                    {"x": 416.3, "text": "조세심판원", "width": 40.1, "font": "돋움체"}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 16.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 15,
+              "edges": {"top": 0.36},
+              "lines": [
+                {
+                  "y": 7.6,
+                  "pt": 8,
+                  "runs": [{"x": 301.1, "text": "210mm×297mm[백상지(80g/㎡) 또는 중질지(80g/㎡)]", "width": 171.3, "font": "돋움체"}],
+                  "align": "RIGHT"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "reason_title": "의견진술 내용",
+  "example": {
+    "case_number": "접수 예시",
+    "claimant": {"name": "예시 법인"},
+    "statement": "거래명세서와 통지서의 금액을 대조하여 설명하겠습니다.",
+    "date": "2026-05-20",
+    "relationship": "사건 당사자"
+  }
+}

@@ -65,6 +65,8 @@ class Guide:
     press_facts: bool = False
     prompt_example: Callable[[str], dict] | None = None
     auto_text: int = 0
+    auto_schema: dict | None = None
+    auto_manuscript: dict | None = None
     auto_example: int = 0
     aggregate: bool = False
 
@@ -363,29 +365,36 @@ ANNEX = DocType(
 )
 
 
-def _appeal(key: str, label: str, *aliases: str) -> DocType:
+def _appeal(key: str, label: str, *aliases: str, auto_example: int = 0) -> DocType:
     form = appeal.load(key)
     return DocType(
         key=key, label=label, aliases=(label, *aliases), family="pages",
         build=Build(compose=partial(appeal.compose, form=form), compose_options=(), table_titles=False,
                     allowed_options=frozenset({"export_markdown"}),
                     option_error="불복 청구서에는 법정 서식과 export_markdown 옵션을 사용하세요."),
-        checks=Checks(normalize_document=partial(appeal.normalize, form=form), fields=appeal.warnings,
+        checks=Checks(normalize_document=partial(appeal.normalize, form=form), fields=partial(appeal.warnings, form=form),
                       blanks=partial(appeal.blanks, form=form)),
-        markdown=Markdown(lines=partial(appeal.markdown, form=form), number_body=True, omit_single_top=True),
+        markdown=Markdown(lines=partial(appeal.markdown, form=form)),
         load_rules=lambda ministry: deepcopy(form),
         guide=Guide(intro=(), sections=(appeal.guidance(form, key, label),), common_ending=False,
                     schema=appeal.schema(form), copy_schema=True, example=lambda ministry: deepcopy(form["example"]),
-                    auto_example=5),
+                    auto_example=auto_example, auto_schema=appeal.schema(form, overview=True) if auto_example else None,
+                    auto_manuscript=form.get("auto_example")),
     )
 
 
 APPEALS = (
-    _appeal("objection", "이의신청서(국세)", "이의신청서", "국세 이의신청서"),
-    _appeal("review_request", "심사청구서", "심사청구서(국세)", "국세 심사청구서"),
-    _appeal("tax_tribunal", "조세심판청구서", "국세 심판청구서"),
-    _appeal("local_objection", "이의신청서(지방세)", "지방세 이의신청서"),
-    _appeal("local_tribunal", "심판청구서(지방세)", "심판청구서", "지방세 심판청구서"),
+    _appeal("objection", "이의신청서(국세)", "이의신청서", "국세 이의신청서", auto_example=5),
+    _appeal("review_request", "심사청구서", "심사청구서(국세)", "국세 심사청구서", auto_example=5),
+    _appeal("tax_tribunal", "조세심판청구서", "국세 심판청구서", auto_example=5),
+    _appeal("local_objection", "이의신청서(지방세)", "지방세 이의신청서", auto_example=5),
+    _appeal("local_tribunal", "심판청구서(지방세)", "심판청구서", "지방세 심판청구서", auto_example=5),
+    _appeal("evidence_list", "증거목록"),
+    _appeal("pre_assessment_review", "과세전적부심사청구서", "국세 과세전적부심사청구서"),
+    _appeal("pre_assessment_review_nts", "과세전적부심사청구서(국세청용)", "국세청용 과세전적부심사청구서"),
+    _appeal("opinion_statement", "의견진술신청서", "국세 의견진술신청서", "의견진술 신청서"),
+    _appeal("local_pre_assessment_review", "과세전적부심사청구서(지방세)", "지방세 과세전적부심사청구서"),
+    _appeal("local_opinion_statement", "의견진술 신청서(지방세)", "의견진술신청서(지방세)", "지방세 의견진술신청서", "지방세 의견진술 신청서"),
 )
 
 

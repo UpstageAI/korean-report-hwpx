@@ -8,8 +8,10 @@
   "title": "조세심판청구서",
   "recipients": ["조세심판원장"],
   "reason_title": "조세심판청구 이유서",
+  "evidence_attachment": "evidence_list",
   "reason_width": 300,
   "reason_lines": 1,
+  "required": ["claimant.name", "authority", "notice_date", "disposition", "reason"],
   "fields": {
     "claimant.name": {"label": "성 명"},
     "claimant.id": {"label": "주민등록번호 (사업자등록번호)"},
@@ -978,7 +980,7 @@
       ]
     }
   ],
-  "example": {
+  "auto_example": {
     "claimant": {"name": "예시 법인"},
     "authority": "예시세무서장",
     "notice_date": "2026-05-07",
@@ -992,6 +994,31 @@
       {"type": "table", "rows": [["대조 자료", "확인 사항"], ["부과명세서", "같은 금액의 중복 반영"]]}
     ],
     "evidence": ["부과명세서 사본"],
+    "checks": {"preview": true, "statement": false}
+  },
+  "example": {
+    "claimant": {"name": "예시 법인"},
+    "authority": "예시세무서장",
+    "notice_date": "2026-05-07",
+    "disposition": {"tax": "법인세", "amount": "120,000(예시)", "year": "2025"},
+    "date": "2026-05-20",
+    "reason": "중복 반영된 금액에 대한 부과처분의 취소를 구합니다.",
+    "issues": "같은 거래가 두 번 과세표준에 포함되었는지 여부",
+    "grounds": [
+      {"law": "예시 법률", "article": "제○조(예시)", "summary": "과세표준에 반영할 거래의 범위(예시)"},
+      {"law": "예시 시행령", "article": "제○항(예시)", "summary": "거래 금액을 확인하는 기준(예시)"}
+    ],
+    "arguments": ["거래명세서에는 한 건이 기록되어 있고 부과명세서에는 같은 거래가 두 번 기재되어 있습니다."],
+    "precedents": [
+      {"type": "심판례", "number": "조심 0000서0000(예시)", "date": "2026-01-07", "summary": "중복 반영분을 대조한 사례(예시)", "relation": "두 명세서의 거래일과 금액이 일치합니다."},
+      {"type": "판례", "number": "대법원 0000두0000(예시)", "date": "2026-02-10", "summary": "거래의 동일성을 살핀 사례(예시)", "relation": "같은 거래처가 작성한 자료로 거래 건수를 확인할 수 있습니다."}
+    ],
+    "conclusion": "중복 반영분에 해당하는 처분의 취소를 구합니다.",
+    "evidence_header": {"case_number": "접수 ○○(예시)", "submitter": "청구인", "date": "2026-05-20"},
+    "evidence": [
+      {"name": "거래명세서 사본", "date": "2026-05-01", "author": "예시 법인", "purpose": "실제 거래 건수를 확인합니다."},
+      {"name": "부과명세서 사본", "date": "2026-05-07", "author": "예시세무서", "purpose": "중복 기재된 두 항목을 대조합니다."}
+    ],
     "checks": {"preview": true, "statement": false}
   }
 }

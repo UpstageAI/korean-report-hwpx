@@ -1,0 +1,579 @@
+{
+  "source": {
+    "law": "국세기본법 시행규칙",
+    "form": "별지 제26호서식",
+    "revision": "2024. 3. 22.",
+    "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162782199"
+  },
+  "title": "의견진술신청서",
+  "recipients": [],
+  "kind": "statement",
+  "fields": {
+    "case_number": {"label": "사건번호(접수번호)"},
+    "claimant.name": {"label": "성명(처분청인 경우 명칭)"},
+    "claimant.id": {"label": "주민등록번호(사업자등록번호)"},
+    "claimant.address": {"label": "주소 또는 영업소(처분청인 경우 소재지)"},
+    "claimant.phone": {"label": "전화번호(휴대전화)"},
+    "claimant.business": {"label": "상호"},
+    "request_date": {"label": "신청 또는 청구일자", "type": "date"},
+    "request_hour": {"label": "시", "type": "quantity"},
+    "statement": {"label": "의견진술의 요지"},
+    "date": {"label": "작성일", "type": "date"},
+    "recipient": {"label": "귀하 앞 받는 기관"}
+  },
+  "required": ["case_number", "claimant.name", "statement", "date", "recipient", "request_date"],
+  "pages": [
+    {
+      "left": 57.3,
+      "top": 56.0,
+      "columns": [108.3, 44.2, 68.8, 94.9, 33.0, 132.3],
+      "rows": [
+        {
+          "height": 87.7,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 6,
+              "edges": {"bottom": 0.24},
+              "lines": [
+                {
+                  "y": 4.8,
+                  "pt": 9,
+                  "runs": [
+                    {"x": 3.5, "text": "■ 국세기본법 시행규칙 [별지 제26호서식]", "width": 180.4},
+                    {"x": 188.5, "text": "<개정 2024. 3. 22.>", "width": 85.7, "font": "돋움체", "color": "#0000FF"}
+                  ]
+                },
+                {"y": 36.0, "pt": 19, "runs": [{"x": 182.1, "text": "의견진술신청서", "width": 116.8}]},
+                {"y": 77.0, "pt": 8, "runs": [{"x": 451.1, "text": "(앞쪽)", "width": 22.0}]}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 18.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 2,
+              "edges": {"top": 0.24, "bottom": 0.36, "right": 0.36},
+              "fill": "#B2B2B2",
+              "lines": [{"y": 2.9, "pt": 9, "runs": [{"x": 3.5, "text": "접수번호", "width": 32.9, "font": "돋움체"}]}]
+            },
+            {
+              "col": 2,
+              "colspan": 3,
+              "edges": {"top": 0.24, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "fill": "#B2B2B2",
+              "lines": [{"y": 2.9, "pt": 9, "runs": [{"x": 3.0, "text": "접수일", "width": 24.7, "font": "돋움체"}]}]
+            },
+            {
+              "col": 5,
+              "edges": {"top": 0.24, "bottom": 0.36, "left": 0.36},
+              "fill": "#B2B2B2",
+              "lines": [{"y": 2.9, "pt": 9, "runs": [{"x": 3.1, "text": "처리기간", "width": 32.9, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {"height": 6.6, "cells": [{"col": 0, "colspan": 6, "edges": {"top": 0.36, "bottom": 0.48}}]},
+        {
+          "height": 30.0,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.48, "bottom": 0.48, "right": 0.36},
+              "lines": [
+                {"y": 3.0, "pt": 11, "runs": [{"x": 33.1, "text": "사건번호", "width": 43.1, "font": "돋움체"}]},
+                {"y": 17.3, "pt": 10, "runs": [{"x": 29.9, "text": "(접수번호)", "width": 49.3, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 1,
+              "colspan": 5,
+              "edges": {"top": 0.48, "bottom": 0.48, "left": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "case_number"}]}]
+            }
+          ]
+        },
+        {
+          "height": 63.9,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.48, "bottom": 0.36, "right": 0.36},
+              "lines": [
+                {
+                  "y": 3.0,
+                  "pt": 11,
+                  "runs": [
+                    {"x": 38.7, "text": "성", "width": 10.6, "font": "돋움체"},
+                    {"x": 59.9, "text": "명", "width": 10.6, "font": "돋움체"}
+                  ]
+                },
+                {"y": 28.2, "pt": 10, "runs": [{"x": 11.1, "text": "(의견진술 신청인이", "width": 86.9, "font": "돋움체"}]},
+                {"y": 51.3, "pt": 10, "runs": [{"x": 8.6, "text": "처분청인 경우 명칭)", "width": 91.9, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 1,
+              "colspan": 2,
+              "edges": {"top": 0.48, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.name"}]}]
+            },
+            {
+              "col": 3,
+              "edges": {"top": 0.48, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 13.9, "pt": 11, "runs": [{"x": 15.6, "text": "주민등록번호", "width": 63.7, "font": "돋움체"}]},
+                {"y": 39.2, "pt": 11, "runs": [{"x": 5.0, "text": "(사업자등록번호)", "width": 85.1, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 4,
+              "colspan": 2,
+              "edges": {"top": 0.48, "bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.id"}]}]
+            }
+          ]
+        },
+        {
+          "height": 63.9,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.36, "bottom": 0.24, "right": 0.36},
+              "lines": [
+                {"y": 3.0, "pt": 11, "runs": [{"x": 12.1, "text": "주소 또는 영업소", "width": 85.1, "font": "돋움체"}]},
+                {"y": 28.4, "pt": 10, "runs": [{"x": 11.1, "text": "(의견진술 신청인이", "width": 86.9, "font": "돋움체"}]},
+                {"y": 51.3, "pt": 10, "runs": [{"x": 7.6, "text": "처분청인 경우 소재지)", "width": 93.9, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 1,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.24, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.address"}]}]
+            },
+            {
+              "col": 3,
+              "edges": {"top": 0.36, "bottom": 0.24, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 14.0, "pt": 11, "runs": [{"x": 26.3, "text": "전화번호", "width": 42.5, "font": "돋움체"}]},
+                {"y": 39.3, "pt": 11, "runs": [{"x": 20.9, "text": "(휴대전화)", "width": 53.2, "font": "돋움체"}]}
+              ]
+            },
+            {
+              "col": 4,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.24, "left": 0.36},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.phone"}]}]
+            }
+          ]
+        },
+        {
+          "height": 28.3,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.24, "bottom": 0.48, "right": 0.24},
+              "lines": [
+                {
+                  "y": 8.9,
+                  "pt": 11,
+                  "runs": [
+                    {"x": 38.7, "text": "상", "width": 10.6, "font": "돋움체"},
+                    {"x": 59.9, "text": "호", "width": 10.6, "font": "돋움체"}
+                  ]
+                }
+              ]
+            },
+            {
+              "col": 1,
+              "colspan": 5,
+              "edges": {"top": 0.24, "bottom": 0.48, "left": 0.24},
+              "lines": [{"y": 3, "pt": 9, "runs": [{"x": 3, "field": "claimant.business"}]}]
+            }
+          ]
+        },
+        {"height": 6.7, "cells": [{"col": 0, "colspan": 6, "edges": {"top": 0.48, "bottom": 0.48}}]},
+        {
+          "height": 30.4,
+          "cells": [
+            {
+              "col": 0,
+              "edges": {"top": 0.48, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 10.0, "pt": 11, "runs": [{"x": 6.8, "text": "신청 또는 청구일자", "width": 95.6, "font": "돋움체"}]}]
+            },
+            {
+              "col": 1,
+              "colspan": 5,
+              "edges": {"top": 0.48, "bottom": 0.36, "left": 0.36},
+              "lines": [
+                {
+                  "y": 10.5,
+                  "pt": 10,
+                  "runs": [
+                    {
+                      "x": 116.3,
+                      "text": "년      월     일",
+                      "width": 96.6,
+                      "field": "request_date",
+                      "format": "written_date",
+                      "end_x": 212.9,
+                      "font": "돋움체"
+                    },
+                    {
+                      "x": 247.0,
+                      "text": "시",
+                      "width": 9.5,
+                      "field": "request_hour",
+                      "format": "before_unit",
+                      "unit": "시",
+                      "font": "돋움체"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 266.8,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 6,
+              "edges": {"top": 0.36, "bottom": 0.48},
+              "lines": [
+                {"y": 10.1, "pt": 11, "runs": [{"x": 8.9, "text": "의견진술의 요지", "width": 79.7, "underline": true, "font": "돋움체"}]},
+                {"y": 27, "pt": 9, "runs": [{"x": 9, "field": "statement"}], "value_pitch": 11}
+              ]
+            }
+          ]
+        },
+        {
+          "height": 84.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 6,
+              "edges": {"top": 0.48, "bottom": 2.04},
+              "lines": [
+                {
+                  "y": 11.9,
+                  "pt": 10,
+                  "runs": [{"x": 18.5, "text": "「국세기본법」 제58조 및 같은 법 시행령 제47조제1항에 따라 위와 같이 신청합니다.", "width": 400.0, "font": "돋움체"}]
+                },
+                {
+                  "y": 36.1,
+                  "pt": 9,
+                  "runs": [
+                    {
+                      "x": 398.8,
+                      "text": "년      월     일",
+                      "width": 71.9,
+                      "field": "date",
+                      "format": "written_date",
+                      "font": "돋움체"
+                    }
+                  ],
+                  "align": "RIGHT"
+                },
+                {
+                  "y": 52.1,
+                  "pt": 8,
+                  "runs": [
+                    {"x": 205.5, "text": "신청인", "width": 30.0, "pt": 10, "font": "돋움체"},
+                    {"x": 305, "field": "claimant.name"},
+                    {"x": 414.7, "text": "(서명 또는 인)", "width": 56.0, "font": "돋움체", "color": "#808080"}
+                  ]
+                },
+                {
+                  "y": 69.3,
+                  "pt": 10,
+                  "runs": [{"x": 10, "field": "recipient"}, {"x": 122.2, "text": "귀하", "width": 19.9, "font": "돋움체"}]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "height": 73.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 6,
+              "edges": {"top": 2.04},
+              "lines": [
+                {
+                  "y": 64.6,
+                  "pt": 8,
+                  "runs": [{"x": 330.2, "text": "210㎜×297㎜(백상지 80g/㎡(재활용품))", "width": 148.0, "font": "돋움체"}],
+                  "align": "RIGHT"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "left": 57.3,
+      "top": 56.0,
+      "columns": [20.7, 39.9, 39.9, 19.9, 153.9, 29.4, 64.9, 64.9, 48.7],
+      "rows": [
+        {
+          "height": 24.1,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 9,
+              "edges": {"bottom": 2.04},
+              "lines": [{"y": 9.0, "pt": 8, "runs": [{"x": 458.2, "text": "(뒤쪽)", "width": 20.8}]}]
+            }
+          ]
+        },
+        {"height": 323.0, "cells": [{"col": 0, "colspan": 9, "edges": {"top": 2.04, "bottom": 2.04}}]},
+        {
+          "height": 26.0,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 9,
+              "edges": {"top": 2.04, "bottom": 0.36},
+              "fill": "#B2B2B2",
+              "lines": [{"y": 8.4, "pt": 10, "runs": [{"x": 221.2, "text": "처리절차", "width": 40.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 40.3,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 9,
+              "edges": {"top": 0.36, "bottom": 0.36},
+              "lines": [{"y": 16.7, "pt": 8, "runs": [{"x": 3.5, "text": "이 신청서는 아래와 같이 처리됩니다.", "width": 140.1, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 17.6,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 4,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36},
+              "lines": [{"y": 14.2, "pt": 8, "runs": [{"x": 44.7, "text": "신 청 인", "width": 32.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 5.3, "pt": 8, "runs": [{"x": 55.1, "text": "경 유 기 관", "width": 44.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 5,
+              "colspan": 4,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 5.3, "pt": 8, "runs": [{"x": 81.8, "text": "처 리 기 관", "width": 44.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 17.8,
+          "cells": [
+            {"col": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 5, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 17.6,
+          "cells": [
+            {"col": 0, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36}},
+            {
+              "col": 4,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 22.2, "pt": 8, "runs": [{"x": 67.1, "text": "송 부", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {"col": 5, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 16.2,
+          "cells": [
+            {"col": 0, "rowspan": 2, "edges": {"right": 0.36}},
+            {
+              "col": 1,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 12.6, "pt": 8, "runs": [{"x": 18.0, "text": "신청서 작성", "width": 44.0, "font": "돋움체"}]}]
+            },
+            {"col": 3, "edges": {"bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 5, "edges": {"bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {
+              "col": 6,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 12.6, "pt": 8, "runs": [{"x": 55.0, "text": "접 수", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {"col": 8, "rowspan": 2, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 16.3,
+          "cells": [
+            {"col": 3, "edges": {"top": 0.36, "left": 0.36, "right": 0.36}},
+            {
+              "col": 4,
+              "rowspan": 11,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 197.1, "pt": 8, "runs": [{"x": 67.1, "text": "통 지", "width": 20.0, "font": "돋움체"}]}]
+            },
+            {
+              "col": 5,
+              "edges": {"top": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 0, "pt": 8, "runs": [{"x": 17.2, "text": "▶", "width": 8.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 13.5,
+          "cells": [
+            {
+              "col": 0,
+              "colspan": 4,
+              "edges": {"top": 0.36, "right": 0.36},
+              "lines": [{"y": 3.3, "pt": 8, "runs": [{"x": 56.7, "text": "▲", "width": 8.0, "font": "돋움체"}]}]
+            },
+            {"col": 5, "colspan": 2, "rowspan": 2, "edges": {"top": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 7, "colspan": 2, "rowspan": 2, "edges": {"top": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 4.1,
+          "cells": [
+            {"col": 0, "colspan": 2, "rowspan": 9, "edges": {"right": 0.36}},
+            {"col": 2, "colspan": 2, "rowspan": 9, "edges": {"bottom": 0.36, "left": 0.36, "right": 0.36}}
+          ]
+        },
+        {
+          "height": 14.7,
+          "cells": [
+            {
+              "col": 5,
+              "colspan": 4,
+              "edges": {"bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 3.9, "pt": 8, "runs": [{"x": 90.4, "text": "▼", "width": 8.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 34.7,
+          "cells": [
+            {"col": 5, "edges": {"left": 0.36, "right": 0.36}},
+            {
+              "col": 6,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [{"y": 14.0, "pt": 8, "runs": [{"x": 43.0, "text": "조 사 확 인", "width": 44.0, "font": "돋움체"}]}]
+            },
+            {"col": 8, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 17.6,
+          "cells": [
+            {"col": 5, "colspan": 2, "edges": {"top": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 7, "colspan": 2, "edges": {"top": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 17.6,
+          "cells": [
+            {
+              "col": 5,
+              "colspan": 4,
+              "edges": {"bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 5.5, "pt": 8, "runs": [{"x": 90.4, "text": "▼", "width": 8.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 36.9,
+          "cells": [
+            {"col": 5, "edges": {"left": 0.36, "right": 0.36}},
+            {
+              "col": 6,
+              "colspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 6.0, "pt": 8, "runs": [{"x": 55.0, "text": "결 재", "width": 20.0, "font": "돋움체"}]},
+                {"y": 24.3, "pt": 8, "runs": [{"x": 49.0, "text": "(기관장)", "width": 32.1, "font": "돋움체"}]}
+              ]
+            },
+            {"col": 8, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 17.7,
+          "cells": [
+            {"col": 5, "colspan": 2, "edges": {"top": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 7, "colspan": 2, "edges": {"top": 0.36, "left": 0.36}}
+          ]
+        },
+        {
+          "height": 20.3,
+          "cells": [
+            {
+              "col": 5,
+              "colspan": 4,
+              "edges": {"bottom": 0.36, "left": 0.36},
+              "lines": [{"y": 6.8, "pt": 8, "runs": [{"x": 90.4, "text": "▼", "width": 8.0, "font": "돋움체"}]}]
+            }
+          ]
+        },
+        {
+          "height": 13.7,
+          "cells": [
+            {"col": 5, "edges": {"bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {
+              "col": 6,
+              "colspan": 2,
+              "rowspan": 2,
+              "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36},
+              "lines": [
+                {"y": 6.1, "pt": 8, "runs": [{"x": 27.4, "text": "승 인", "width": 20.0, "font": "돋움체"}]},
+                {"y": 15.2, "pt": 8, "runs": [{"x": 77.6, "text": "통지", "width": 16.0, "font": "돋움체"}]},
+                {"y": 24.4, "pt": 8, "runs": [{"x": 25.4, "text": "불승인", "width": 24.1, "font": "돋움체"}]}
+              ]
+            },
+            {"col": 8, "rowspan": 2, "edges": {"left": 0.36}}
+          ]
+        },
+        {
+          "height": 23.3,
+          "cells": [
+            {"col": 0, "colspan": 4, "rowspan": 2, "edges": {"top": 0.36, "bottom": 0.36, "right": 0.36}},
+            {"col": 4, "rowspan": 2, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36, "right": 0.36}},
+            {"col": 5, "edges": {"top": 0.36, "left": 0.36, "right": 0.36}}
+          ]
+        },
+        {"height": 14.6, "cells": [{"col": 5, "colspan": 4, "edges": {"top": 0.36, "bottom": 0.36, "left": 0.36}}]}
+      ]
+    }
+  ],
+  "reason_title": "의견진술 내용",
+  "example": {
+    "case_number": "접수 예시",
+    "claimant": {"name": "예시 법인"},
+    "statement": "거래명세서와 통지서의 금액을 대조하여 설명하겠습니다.",
+    "date": "2026-05-20",
+    "recipient": "예시세무서장",
+    "request_date": "2026-05-07",
+    "request_hour": 10
+  }
+}
