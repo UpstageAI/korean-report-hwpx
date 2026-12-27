@@ -259,6 +259,20 @@ def test_tab_only_fill_retains_original_stops_and_style(tmp_path, value, widths,
         assert "s0.p1: 성명" in result["warnings"][0]
 
 
+@pytest.mark.parametrize(("value", "widths", "edge"), [
+    ("가나다라", ["4000"], True),        # 값 끝(4800)이 둘째 탭 위치(4800)와 같음
+    ("가나다", ["1200", "4000"], False),  # 값 끝 3600, 가까운 탭 위치와 1200 떨어짐
+])
+def test_warns_when_value_ends_at_a_tab_stop(tmp_path, value, widths, edge):
+    tabs = "".join(f'<hp:tab width="{n}"/>' for n in (800, 4000, 4000))
+    path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명:</hp:t></hp:run>'
+                f'<hp:run charPrIDRef="3"><hp:t>{tabs}전화:  </hp:t></hp:run></hp:p>')
+    replace_header(path, '<h:charProperties><h:charPr id="3" height="1200"/></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value}}], str(tmp_path / "edge.hwpx"))
+    assert [tab.get("width") for tab in decoded(result["path"]).findall(".//{*}tab")] == widths
+    assert any("거의 같아" in w for w in result.get("warnings", [])) == edge
+
+
 def replace_header(path, styles):
     with ZipFile(path) as package:
         files = {name: package.read(name) for name in package.namelist()}
