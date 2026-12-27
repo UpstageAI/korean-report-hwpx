@@ -35,7 +35,9 @@ def test_dependency_floor_job_installs_and_tests():
 
     assert 'python-version: "3.10"' in floor_job
     install = floor_job.index(f'pip install -c {FLOOR_CONSTRAINTS} -e ".[test]"')
-    test = floor_job.index("python -m pytest -q tests")
+    command = "run: python -m pytest -q tests -n auto"
+    assert command in workflow.split("\n  dependency-floors:\n", 1)[0]
+    test = floor_job.index(command)
     assert install < test
 
 
