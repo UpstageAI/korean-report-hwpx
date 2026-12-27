@@ -103,8 +103,9 @@ class Paragraph:
         homes = [slot.home for slot in visible[start:end]]
         return Counter(homes).most_common(1)[0][0]
 
-    def replace(self, text, changes=None):
-        """바뀐 글자만 갈아 끼운다. changes는 (시작, 끝, 새 글) 목록이고, 없으면 견주어 구한다."""
+    def replace(self, text, changes=None, keep_line=False):
+        """바뀐 글자만 갈아 끼운다. changes는 (시작, 끝, 새 글) 목록이고, 없으면 견주어 구한다.
+        keep_line: 뒤 글자가 모두 원래 자리에 남는 한 줄 문단이면 이 문단의 저장된 줄 배치를 둔다."""
         old = self.text
         if text == old:
             return
@@ -160,11 +161,14 @@ class Paragraph:
                     buffer = ""
                 if slot is not None:
                     home.appendChild(slot.node)
-        self.forget_layout()
+        self.forget_layout(keep_line)
 
-    def forget_layout(self):
-        """저장돼 있던 줄 배치를 지워 한글이 다시 계산하게 한다(이 문단과 이 문단이 든 표의 문단)."""
+    def forget_layout(self, keep_line=False):
+        """저장돼 있던 줄 배치를 지워 한글이 다시 계산하게 한다(이 문단과 이 문단이 든 표의 문단).
+        keep_line이면 줄이 하나뿐인 이 문단의 줄 배치는 둔다(감싼 표의 문단 것은 지움)."""
         node = self.element
+        if keep_line and sum(len(list(_children(layout, "lineseg"))) for layout in _children(node, "linesegarray")) == 1:
+            node = node.parentNode
         while node is not None and node.nodeType == Node.ELEMENT_NODE:
             if node.namespaceURI == PARAGRAPH_NS and node.localName == "p":
                 for layout in list(_children(node, "linesegarray")):
@@ -327,11 +331,11 @@ class Document(Form):
             if "fill" in edit:
                 if set(edit) != {"id", "fill"} or not isinstance(edit["fill"], dict) or not edit["fill"]:
                     raise ValueError(f"edits[{index}]: 이름표를 채우려면 {{id, fill: {{이름: 값}}}}으로 적으세요")
-                text, places, warnings = _fill_parts(paragraph, edit["fill"], index, layout)
+                text, places, warnings, steady = _fill_parts(paragraph, edit["fill"], index, layout)
                 self.warnings.extend(warnings)
                 if text != before:
                     written = _budget(written, sum(len(value) for value in edit["fill"].values()))
-                    paragraph.replace(text, places)
+                    paragraph.replace(text, places, keep_line=steady)
                     note(paragraph, before, paragraph.text, "바꿈")
                 continue
             if "delete" in edit:
@@ -591,7 +595,8 @@ def _fill_parts(paragraph, values, index, layout):
             raise ValueError(f"edits[{index}].fill 값에는 줄바꿈을 넣을 수 없음")
         if value:
             changes.append((fields[name], parts.replacement(before, fields[name], value)))
-    places, warnings = tab_fill.balance(layout, paragraph, changes)
+    # steady: 뒤 이름표가 모두 원래 자리에 있어 저장된 줄 배치를 둬도 되는 채움(tab_fill.balance 참고).
+    places, warnings, steady = tab_fill.balance(layout, paragraph, changes)
     places.sort()
     pieces, offset = [], 0
     for start, end, value in places:
@@ -600,7 +605,7 @@ def _fill_parts(paragraph, values, index, layout):
     pieces.append(before[offset:])
     if sum(map(len, pieces)) > max(MAX_TEXT, len(before)):
         raise ValueError(f"{paragraph.key}: 채운 문단이 {MAX_TEXT:,}자를 넘음")
-    return "".join(pieces), places, warnings
+    return "".join(pieces), places, warnings, steady
 
 
 def read(file, root, query, include_empty, start, limit, blanks=False):
