@@ -142,8 +142,8 @@ korean-report-hwpx
 | `build_from_structure` | `build_document`의 별칭(이전 이름, 인자 같음) |
 | `list_ministries` | 지원 기관과 문서 종류별 지원 여부(보고서: 기관 규칙/공통 규칙, 보도자료: 본문 방식, 기안문: 공통 서식) |
 | `get_rules` | 기관·문서 종류별 서식 규칙값(계층별 기호·글꼴·크기·내어쓰기·빈 줄, 제목 상자·표 머리, 기안문은 rules_official/_공통.json) |
-| `read_form` | 기존 HWPX의 이름 있는 표 칸과 왼쪽 제목으로 식별되는 빈 표 칸·체크 칸의 ID·이름·현재 값 반환. 비어 있거나 ○○○만 적힌 칸은 `remaining_fields`로 따로 반환 |
-| `read_hwpx` | 받은 HWPX의 문단을 ID·글·위치(표 몇 행 몇 열, 왼쪽 칸 이름, 머리말 등)로 보여 줌. `query`로 찾고 `include_empty=True`로 빈칸까지 봄. `blanks=True`면 채울 칸만(이름 있는 빈칸, 명단 표의 열 이름과 행별 칸) |
+| `read_form` | 기존 HWPX·HWP 5.x의 이름 있는 표 칸과 왼쪽 제목으로 식별되는 빈 표 칸·체크 칸의 ID·이름·현재 값 반환. 비어 있거나 ○○○만 적힌 칸은 `remaining_fields`로 따로 반환 |
+| `read_hwpx` | 받은 HWPX·HWP 5.x의 문단을 ID·글·위치(표 몇 행 몇 열, 왼쪽 칸 이름, 머리말 등)로 보여 줌. `query`로 찾고 `include_empty=True`로 빈칸까지 봄. `blanks=True`면 채울 칸만(이름 있는 빈칸, 명단 표의 열 이름과 행별 칸) |
 | `edit_hwpx` | 받은 HWPX에서 지정한 글만 고쳐 새 파일로 저장. 문단 바꾸기·뒤에 넣기·지우기·전체 찾아 바꾸기, 표에 같은 모양의 행 더하기. 글자 모양·표·그림은 원본 그대로이고, 바꾼 곳의 전·후와 옛 날짜·수량이 남은 곳을 돌려줌 |
 | `fill_form` | 이름이나 ID에 한 줄 값 또는 체크 상태를 입력해 새 HWPX로 저장. 없는 칸은 찾지 못함으로 반환. 글이 넘칠 것으로 예상되는 칸은 `warnings`에 ID와 이름을 표시. 입력 뒤에도 남은 빈칸은 `remaining_fields`로 반환 |
 
@@ -375,7 +375,7 @@ korean-report-hwpx --http          # http://127.0.0.1:8002/mcp
 - 인증: 환경변수 `KOREAN_REPORT_HWPX_HTTP_TOKEN`에 토큰을 넣으면 Bearer 인증이 켜집니다. 127.0.0.1·localhost 밖으로 열거나 `--allow-host`를 쓰면 토큰이 있어야 실행됩니다.
 - 외부 주소(터널 주소 등)로 접속받으려면 `--allow-host <호스트>`로 허용합니다.
 - 다운로드 링크: `--public-url` 또는 환경변수 `KOREAN_REPORT_HWPX_PUBLIC_URL`에 외부에서 닿는 주소를 주면 결과에 만료되는 파일별 `download_url`이 붙습니다.
-- 원격 실행에서 로고·그림은 환경변수 `KOREAN_REPORT_HWPX_ASSET_DIR` 폴더 안의 파일만 읽습니다. `read_form`·`fill_form`·`read_hwpx`·`edit_hwpx`는 저장 폴더의 .hwpx 파일만 다룹니다.
+- 원격 실행에서 로고·그림은 환경변수 `KOREAN_REPORT_HWPX_ASSET_DIR` 폴더 안의 파일만 읽습니다. `read_form`·`read_hwpx`는 저장 폴더의 .hwpx 및 .hwp(HWP 5.x) 파일을 읽습니다. .hwp를 고치거나 채우려면 한글에서 HWPX로 저장한 뒤 `edit_hwpx`·`fill_form`을 쓰세요.
 
 </details>
 

@@ -225,8 +225,8 @@ def _row_cells(model):
 
 
 class Document(Form):
-    def __init__(self, data):
-        super().__init__(data)
+    def __init__(self, data, *, legacy=False):
+        super().__init__(data, legacy=legacy)
         self.warnings, self.replaced = [], {}
         self._borders, self._inner = None, {}
         self._index()
@@ -600,10 +600,9 @@ def _fill_parts(paragraph, values, index):
 
 
 def read(file, root, query, include_empty, start, limit, blanks=False):
-    _, data = _source(file, root)
-    if blanks:
-        return slots.describe(Document(data))
-    return Document(data).listing(query, include_empty, start, limit)
+    document = Document.open_for_read(file, root)
+    result = slots.describe(document) if blanks else document.listing(query, include_empty, start, limit)
+    return {**result, **document.source_info}
 
 
 def edit(file, edits, out_path, root, default_dir, blanks=False):
