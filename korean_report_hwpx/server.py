@@ -21,13 +21,19 @@
   press_draft.py(보도자료 초안), markdown_export.py(.md 내보내기), engine/(HWPX 조립·읽기·고치기)
 """
 from copy import deepcopy
+import functools
+import inspect
 import json
 import re
 from pathlib import Path
+from typing import Any
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.types import CallToolResult, InputRequiredResult, TextContent
 
 from . import __version__, doctypes, format_check, http_security, letter_forms, local_files, press_draft, settings
+from .errors import INPUT, OUT_OF_SCOPE, ClassifiedValueError
 
 from .engine import annex4 as A4, minutes as M, official as O, pages, plans as PL  # noqa: F401 — 기존 import 경로
 from .engine import compose as C
@@ -60,7 +66,35 @@ from .markdown_export import (  # noqa: F401 — 옮긴 이름을 예전처럼 s
     _export_markdown, _number_official_body_for_md, _prepare_simplified_for_md,
 )
 
-mcp = MCPServer(
+
+class _InputError(ClassifiedValueError, ToolError):
+    """직접 호출은 ValueError로 잡고 MCP 호출은 SDK가 만든 오류 글을 받는다."""
+
+
+def _is_tool_request(context: Context | None) -> bool:
+    try:
+        return context is not None and context.request_context.method == "tools/call"
+    except ValueError:  # 요청 밖에서 직접 만든 SDK Context
+        return False
+
+
+class _ReportServer(MCPServer):
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context | None = None,
+    ) -> CallToolResult | InputRequiredResult:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if isinstance(exc, UnexpectedToolError) or not _is_tool_request(context):
+                raise
+            cause = exc.__cause__
+            kind = cause.kind if isinstance(cause, _InputError) else INPUT
+            text = str(exc)
+            return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True,
+                                  structured_content={"error": text, "오류 종류": kind})
+
+
+mcp = _ReportServer(
     "korean-report-hwpx", title="Korean Government Documents (공문서 HWPX — 보고서·보도자료·기안문·민원 회신문)", version=__version__,
     instructions=(
         "보고서·기안문·민원 회신문·보도자료(보도참고자료·설명자료·해명자료) 등 한글 HWPX는 직접 만들지 말고 이 로컬 도구를 쓴다.\n"
@@ -69,18 +103,11 @@ mcp = MCPServer(
         "세금 불복은 get_writing_guide(doc_type=서식 키)를 먼저 불러 세법 MCP와 이어 쓰는 순서를 확인한다.\n"
         "받은 파일 수정: read_hwpx → edit_hwpx. 빈 서식 채우기: read_form → fill_form.\n"
         "보고서는 기관을 생략하면 공통 서식이다. 목표 쪽수는 점검·생성 때 target_pages로 준다. "
-        "warnings를 고쳐 다시 만들고 blanks는 사용자에게 묻는다. 원고에 없는 사실·숫자·담당자를 지어내지 않는다."
+        "warnings를 고쳐 다시 만들고 blanks는 사용자에게 묻는다. 원고에 없는 사실·숫자·담당자를 지어내지 않는다.\n"
+        "오류 종류가 '입력'이면 인자를 고쳐 다시 부르고, '범위 밖'이면 다른 방법을 안내한다."
     ),
 )
 
-
-from mcp.server.mcpserver.exceptions import ToolError
-import functools
-import inspect
-
-
-class _InputError(ToolError, ValueError):
-    """입력 오류: MCP 클라이언트에는 메시지가 그대로 가고(ToolError), 파이썬에서 직접 부를 때는 기존처럼 ValueError로 잡힌다."""
 
 # 자주 쓰는 기관 약칭 → 정식 이름(52개 기관 이름)
 _MINISTRY_ALIAS = {"과기정통부": "과학기술정보통신부", "과기부": "과학기술정보통신부", "행안부": "행정안전부", "복지부": "보건복지부",
@@ -103,7 +130,8 @@ def _tool(*, details=""):
             try:
                 return fn(*a, **kw)
             except (ValueError, TypeError, KeyError, FileNotFoundError, json.JSONDecodeError) as e:
-                raise _InputError(str(e)) from e
+                kind = e.kind if isinstance(e, ClassifiedValueError) else INPUT
+                raise _InputError(str(e), kind=kind) from e
             except AttributeError as e:   # 구조의 한 조각이 기대한 객체가 아닐 때(문자열·목록) — 스택 추적 대신 스키마 안내
                 raise _InputError(f"입력 형식 오류({e}) — 구조 JSON의 각 조각이 get_writing_guide(doc_type=...)의 schema·example과 같은 형태(객체/배열)인지 확인") from e
         description = inspect.getdoc(fn) or ""
@@ -191,7 +219,7 @@ def check_official_format(hwpx_path: str, agency: str = "", doc_type: str = "", 
     결과는 규칙별 결과(잰 값·기준값·판정·위치)와 틀린 규칙 수."""
     path = Path(hwpx_path).expanduser()
     if path.suffix.lower() == ".hwp":
-        raise ValueError(form.HWP_READ_ONLY)
+        raise ClassifiedValueError(form.HWP_READ_ONLY, kind=OUT_OF_SCOPE)
     if path.suffix.lower() != ".hwpx":
         raise ValueError("hwpx_path에는 .hwpx 파일을 지정해야 함")
     if http_security.current_http.get() is not None:
@@ -348,7 +376,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     remote = http_security.current_http.get()
     if remote is not None:
         if polish:
-            raise ValueError("HTTP 모드에서는 polish를 사용할 수 없음")
+            raise ClassifiedValueError("HTTP 모드에서는 polish를 사용할 수 없음", kind=OUT_OF_SCOPE)
         for image in (logo_path, slogan_path):
             if image:
                 http_security.asset_path(image)
@@ -362,7 +390,7 @@ def build_document(structure: dict | str, doc_type: str = "", ministry: str = ""
     selected_options = dict(polish=polish, logo_path=logo_path, slogan_path=slogan_path, export_markdown=export_markdown,
                             style=style != "standard", report_kind=report_kind != "standard", target_pages=target_pages)
     if any(value and name not in build.allowed_options for name, value in selected_options.items()):
-        raise ValueError(build.option_error)
+        raise ClassifiedValueError(build.option_error, kind=OUT_OF_SCOPE)
     spec.check_ministry(ministry)
     if build.prepare:
         w.extend(build.prepare(s, ministry))

@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from .doctypes import OFFICIAL_HWPX_TITLES
+from .engine.zip_limits import read_entry
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 HH = "{http://www.hancom.co.kr/hwpml/2011/head}"
@@ -68,10 +69,7 @@ def _load(source, *, with_header=False):
                 raise ValueError("검사할 HWPX XML은 합계 32 MiB 이하여야 함")
 
             def read(info):
-                try:
-                    data = package.read(info)
-                except RuntimeError:  # zipfile raises this for encryption or unavailable compression.
-                    raise ValueError("HWPX XML 항목의 압축 또는 암호화를 읽을 수 없음") from None
+                data = read_entry(package, info, "HWPX XML 항목의 압축 또는 암호화를 읽을 수 없음")
                 return ET.fromstring(data)
 
             title = (read(metadata[0]).findtext(f"{OPF}metadata/{OPF}title") or "") if metadata else ""

@@ -2,6 +2,8 @@
 
 from struct import iter_unpack, unpack_from
 
+from ..errors import OUT_OF_SCOPE, ClassifiedValueError
+
 SIGNATURE = bytes.fromhex("d0cf11e0a1b11ae1")
 FREE = 0xFFFFFFFF
 END = 0xFFFFFFFE
@@ -18,7 +20,7 @@ def _words(data):
 class CompoundFile:
     def __init__(self, data):
         if data.startswith(b"HWP Document File V"):
-            raise ValueError("HWP 3.x 이하 문서는 지원하지 않습니다. HWP 5.x 문서를 지정하세요.")
+            raise ClassifiedValueError("HWP 3.x 이하 문서는 지원하지 않습니다. HWP 5.x 문서를 지정하세요.", kind=OUT_OF_SCOPE)
         if len(data) < 512 or not data.startswith(SIGNATURE):
             raise _invalid()
         version, endian, shift, mini_shift = unpack_from("<4H", data, 26)

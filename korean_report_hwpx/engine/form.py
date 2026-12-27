@@ -17,9 +17,11 @@ from xml.parsers.expat import ExpatError
 from zipfile import BadZipFile, ZipFile
 
 from .. import http_security
+from ..errors import OUT_OF_SCOPE, ClassifiedValueError
 from ..format_check import HP, SECTION
 from . import fit
 from .xml import PT, _INVALID_XML
+from .zip_limits import read_entry
 
 HWP_READ_ONLY = "이 HWP 파일은 읽기만 됩니다. 고치거나 채우려면 한글에서 HWPX로 저장한 뒤 edit_hwpx·fill_form을 쓰세요."
 MAX_PACKAGE = 64 * 1024 * 1024
@@ -33,7 +35,7 @@ TEXT_NODES = {Node.TEXT_NODE, Node.CDATA_SECTION_NODE}
 
 class SectionParser(ExpatBuilderNS):
     def start_doctype_decl_handler(self, *args):
-        raise ValueError("DTD가 포함된 HWPX 본문 XML은 지원하지 않음")
+        raise ClassifiedValueError("DTD가 포함된 HWPX 본문 XML은 지원하지 않음", kind=OUT_OF_SCOPE)
 
 
 def _elements(node):
@@ -189,7 +191,7 @@ def _source(file, root, *, read_only=False):
     path = Path(file).expanduser()
     suffix = path.suffix.lower()
     if suffix == ".hwp" and not read_only:
-        raise ValueError(HWP_READ_ONLY)
+        raise ClassifiedValueError(HWP_READ_ONLY, kind=OUT_OF_SCOPE)
     if suffix not in (".hwp", ".hwpx"):
         raise ValueError("입력은 .hwpx 파일이어야 함")
     if root is not None:
@@ -232,26 +234,27 @@ class Form:
 
     def _package_sections(self):
         sections = {}
+        read_error = "HWPX 파일 또는 본문 XML을 읽을 수 없음"
         try:
             with ZipFile(BytesIO(self.data)) as package:
                 entries = package.infolist()
                 if (len(entries) > 4096 or len(package.namelist()) != len(set(package.namelist()))
                         or sum(entry.file_size for entry in entries) > MAX_PACKAGE):
                     raise ValueError("HWPX 항목이 중복되었거나 압축 해제 크기 제한을 초과함")
-                if package.read("mimetype").strip() != b"application/hwp+zip":
+                if read_entry(package, "mimetype", read_error).strip() != b"application/hwp+zip":
                     raise ValueError("HWPX 문서가 아님")
                 names = sorted(
                     (name for name in package.namelist() if SECTION.fullmatch(name)),
                     key=lambda name: (int(SECTION.fullmatch(name)[1]), name),
                 )
                 for name in names:
-                    section = SectionParser().parseString(package.read(name))
+                    section = SectionParser().parseString(read_entry(package, name, read_error))
                     root = section.documentElement
                     if root.namespaceURI != SECTION_NS or root.localName != "sec":
-                        raise ValueError("지원하지 않는 HWPX 본문 XML")
+                        raise ClassifiedValueError("지원하지 않는 HWPX 본문 XML", kind=OUT_OF_SCOPE)
                     sections[name] = section
-        except (BadZipFile, KeyError, ExpatError, OSError, RuntimeError, NotImplementedError):
-            raise ValueError("HWPX 파일 또는 본문 XML을 읽을 수 없음") from None
+        except (BadZipFile, KeyError, ExpatError, OSError, RuntimeError):
+            raise ValueError(read_error) from None
         if not sections:
             raise ValueError("HWPX 본문 구역을 찾을 수 없음")
         return sections
@@ -328,6 +331,7 @@ class Form:
         return result
 
     def _save(self, destination, changed, replaced=None):
+        save_error = "새 HWPX 파일을 저장할 수 없음"
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(dir=destination.parent) as directory:
@@ -338,15 +342,17 @@ class Form:
                         name = entry.filename
                         if name in changed:
                             data = self.sections[name].toxml(encoding="UTF-8")
+                        elif replaced and name in replaced:
+                            data = replaced[name]
                         else:
-                            data = (replaced or {}).get(name) if name in (replaced or {}) else source.read(entry)
+                            data = read_entry(source, entry, save_error)
                         target.writestr(copy(entry), data)
                 temporary.chmod(0o600)
                 os.link(temporary, destination)
         except FileExistsError:
             raise ValueError("out_path가 이미 존재함. 새 .hwpx 파일 이름을 지정하세요") from None
-        except (BadZipFile, OSError, RuntimeError, NotImplementedError):
-            raise ValueError("새 HWPX 파일을 저장할 수 없음") from None
+        except (BadZipFile, OSError, RuntimeError):
+            raise ValueError(save_error) from None
 
 
 def read(file, root):
