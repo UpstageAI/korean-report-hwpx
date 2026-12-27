@@ -66,6 +66,7 @@ def balance(layout, paragraph, changes):
     old_x = new_x = 0.0
     i = skip = 0
     warnings = []
+    lost = False   # 앞 이름표의 탭을 못 맞추면 그 뒤 글자의 위치는 추정할 수 없다.
     while i < len(visible):
         if i in insertions:
             skip, value = insertions[i]
@@ -88,7 +89,9 @@ def balance(layout, paragraph, changes):
             old_x = old_x + cached if cached > 0 else _next_stop(old_x, stops, interval)
             ends.append(old_x)
             i += 1
-        if start in targets:
+        if start in targets and lost:
+            warnings.append(f"{paragraph.key}: {targets[start]} — 앞 이름표의 탭 위치를 맞추지 못해 이 이름표의 탭도 원래대로 두었습니다.")
+        elif start in targets:
             # 실제 탭 요소의 width가 있으면 원본 글꼴로 저장된 거리다.
             passed = bisect_right(ends, new_x)
             # 글자가 바로 이어지면 다음번에 뒤 이름표의 이름을 복원할 수 없다.
@@ -107,6 +110,7 @@ def balance(layout, paragraph, changes):
                 new_x = old_x
                 continue
             warnings.append(f"{paragraph.key}: {targets[start]} — 뒤 이름표의 탭 위치를 맞출 수 없어 원래 탭을 유지했습니다.")
+            lost = True
         if aligned:
             new_x = old_x
         else:

@@ -579,7 +579,8 @@ def _fill_parts(paragraph, values, index, layout):
     """문단 원문 좌표로 고칠 범위를 먼저 모두 확인한다. 다른 이름표의 모양과 위치는 건드리지 않는다."""
     fields = {part.name: part for part in slots.paragraph_parts(paragraph)}
     if not fields:
-        raise ValueError(f"{paragraph.key}: 이름표별 빈자리를 구분할 수 없거나 이미 채운 문단임")
+        raise ValueError(f"{paragraph.key}: 이름표별 빈자리를 구분할 수 없거나 이미 채운 문단임"
+                         " — 인쇄된 자리표시 글자(주소, (직위/직급) 등)를 바꾸려면 {id, text}나 {find, replace}로 고치세요")
     before = paragraph.text
     changes = []
     for name, value in values.items():
