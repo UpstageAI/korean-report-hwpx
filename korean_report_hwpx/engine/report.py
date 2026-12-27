@@ -102,34 +102,6 @@ class ReportComposer(C.Composer):
             out["line"] = self.line_spacing if self.line_spacing is not None else 150
         return out
 
-    def gap(self, a, b):
-        """문단 간격. 간소화 모드일 때는 기본 간격 대신 지정된 간격 사용.
-        - caption 앞: 10pt (표 제목 위, 고정)
-        - l1/l2/l3/note/ref/p 앞: para_space_before 옵션 (기본 5pt)
-        - h 앞: 10pt (소제목 위, 고정)
-        - 그 외: 기본 gap_pt 사용
-        pt 값은 paraPr의 prev(앞 간격) 값으로 반영되어 옵션 변경 시 다른 paraPr 생성.
-        """
-        if self.style == "simplified":
-            if b == "caption":
-                pt = 10.0  # 표 제목 위 10pt (고정)
-            elif b in ("l1", "l2", "l3", "p"):
-                pt = self.para_space_before if self.para_space_before is not None else 5.0
-            elif b in ("note", "ref"):
-                pt = 3.0  # 간소화 각주·참고는 3pt (고정)
-            elif b == "h":
-                pt = 10.0  # 소제목 위 10pt (고정)
-            else:
-                pt = self.gap_pt(a, b)  # 기본 간격
-        else:
-            pt = self.gap_pt(a, b)
-        if pt is None:
-            return None
-        L_ = self.level("p" if self.R.get("style") == "para" else "l1")
-        # pt를 prev 값으로 반영한 paraPr 사용 (간격 옵션이 paraPr의 prev로 반영됨)
-        pid = self.para_pr("JUSTIFY", L_["line"], prev=int(pt * X.PT))
-        return self.p(pid, [(self.char(L_["font"], pt), "")])
-
     # ── 보고서 머리 ──
     def title_box(self, doc):
         """제목 상자: 1행 1칸 표, 위·아래 굵은 선(기관 상자 색), 제목 서체(상자 라벨 서체) +4pt 가운데.

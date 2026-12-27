@@ -227,10 +227,6 @@ def _document_blanks(s, doc_type):
     return blanks
 
 
-def _letter_form_checks(s, doc_type, form):
-    return letter_form_checks(s, form, civil=doctypes.get(doc_type).disposition)
-
-
 @letter_forms.snapshot
 def check(structure, doc_type="report", style="standard", ministry="", report_kind="standard"):
     spec, doc, warnings = checked_document(structure, doc_type, style, ministry, report_kind)

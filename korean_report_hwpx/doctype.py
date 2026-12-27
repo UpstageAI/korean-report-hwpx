@@ -1,16 +1,11 @@
 """문서 종류 호환 이름, 조사와 날짜."""
-from . import doctypes
-from .doctypes import LABEL as LABEL, check_ministry as _check_ministry, is_letter as _is_letter, label as _label  # noqa: F401
+from .doctypes import LABEL as LABEL, is_letter as _is_letter, label as _label  # noqa: F401
 from .document_dates import _today as _today, _정규화날짜 as _정규화날짜
 from .guide_content import BLANKS_GUIDANCE as BLANKS_GUIDANCE, PRESS_GUIDE as PRESS_GUIDE, ROOT as ROOT
 
 
 STYLES = ("standard", "simplified")
 REPORT_KINDS = ("standard", "internal")
-
-
-def _norm_type(doc_type):
-    return doctypes.get(doc_type).document_key
 
 
 def _josa(word, pair="은/는"):

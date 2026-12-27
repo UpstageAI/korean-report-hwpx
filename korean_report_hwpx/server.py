@@ -39,7 +39,7 @@ from .doctypes import press_example as _press_example  # noqa: F401
 from .document_checks import _official_draft_warnings as _official_draft_warnings
 from .document_dates import _normalize_official_dates as _normalize_official_dates
 from .doctype import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
-    BLANKS_GUIDANCE, LABEL, PRESS_GUIDE, REPORT_KINDS, ROOT, STYLES, _check_ministry, _is_letter, _josa, _label, _norm_type, _today, _정규화날짜,
+    BLANKS_GUIDANCE, LABEL, PRESS_GUIDE, REPORT_KINDS, ROOT, STYLES, _is_letter, _josa, _label, _today, _정규화날짜,
 )
 from .guide import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     ANNEX4_EXAMPLE, ANNEX4_GUIDE, ANNEX4_SCHEMA, CHOOSE, COMMON_RULES, EXAMPLE_REPORT, OFFICIAL_COMMON, OFFICIAL_EXAMPLE, OFFICIAL_RULES,
@@ -48,7 +48,7 @@ from .guide import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에�
 from .structure_check import (  # noqa: F401 — 옮긴 이름을 예전처럼 server에서도 쓸 수 있게
     ALL_TYPES, DASH, LEAD, LETTER_LEAD, TEXT_TYPES, VERB_END, _APPROVAL_SHAPE, _CIVIL_AMOUNT, _CIVIL_END, _LETTER_MARKDOWN, _NOT_SENTENCE_DOT,
     _PLACEHOLDER, _SENTENCE_END, _TEXT_TYPES_PRESS, _as_structure, _block_shape_error, _block_text, _check_number_units, _check_simplified_structure,
-    _civil_draft_warnings, _civil_inline_end, _contact_warnings, _count_sentences, _document_blanks, _infer_doc_type, _is_unit_ok, _letter_form_checks,
+    _civil_draft_warnings, _civil_inline_end, _contact_warnings, _count_sentences, _document_blanks, _infer_doc_type, _is_unit_ok,
     _letter_markdown_warnings, _normalize, _placeholder_blanks, _press_release_checks, _size_warnings, _style_warnings, _valid_disclosure,
     _validate_approval, _validate_decision, _validate_official, _validate_review_marks, _validate_sender_acting, _walk, check, checked_document,
 )

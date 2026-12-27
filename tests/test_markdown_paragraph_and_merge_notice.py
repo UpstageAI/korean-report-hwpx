@@ -1,7 +1,8 @@
 """마크다운 내보내기의 기사체 문단(p)과 간소화 모드 표 병합 알림."""
 from pathlib import Path
 
-from korean_report_hwpx.markdown_export import _blocks_to_md
+from korean_report_hwpx import doctypes
+from korean_report_hwpx.markdown_lines import block_lines
 from korean_report_hwpx.server import build_document, check_structure
 
 
@@ -23,13 +24,13 @@ def test_press_paragraph_text_is_exported(tmp_path):
 
 
 def test_minutes_paragraph_text_is_exported():
-    assert _blocks_to_md([{"type": "h", "text": "안건 1"}, {"type": "p", "text": "요약 문단입니다."}], "minutes") == [
+    assert block_lines([{"type": "h", "text": "안건 1"}, {"type": "p", "text": "요약 문단입니다."}], doctypes.get("minutes")) == [
         "## 안건 1", "", "요약 문단입니다."]
 
 
 def test_letter_and_plain_paragraphs_keep_their_text_as_is():
-    assert _blocks_to_md([{"type": "p", "text": " 본문 "}], "official") == [" 본문 "]
-    assert _blocks_to_md([{"type": "l2", "text": "가"}, {"type": "plain", "text": " 그대로 "}], "report") == ["  가", "   그대로 "]
+    assert block_lines([{"type": "p", "text": " 본문 "}], doctypes.get("official")) == [" 본문 "]
+    assert block_lines([{"type": "l2", "text": "가"}, {"type": "plain", "text": " 그대로 "}], doctypes.get("report")) == ["  가", "   그대로 "]
 
 
 def test_simplified_merge_notice_once_per_table():

@@ -43,6 +43,17 @@ def test_blanks_lists_named_cells_gaps_and_roster(form):
     assert ids[r["lists"][0]["rows"][1][1]]["where"].startswith("표 3행 2열")
 
 
+def test_blank_rows_take_names_from_the_column_above(tmp_path):
+    rows = [["담당 부서", "접수 날짜"], ["", ""], ["", ""], ["연락처", ""]]
+    doc = {"title": "접수 내역", "body": [{"type": "table", "rows": rows}]}
+    path = server.build_document(doc, "report", out_path=str(tmp_path / "blank-rows.hwpx"))["hwpx"]
+
+    slots = server.read_hwpx(path, blanks=True)["slots"]
+    assert [slot["name"] for slot in slots] == ["담당 부서", "접수 날짜", "담당 부서", "접수 날짜", "연락처"]
+    fields = server.read_form(path)["fields"]
+    assert [(field["name"], field["value"]) for field in fields] == [("연락처", "")]
+
+
 def test_fill_all_at_once_and_report_what_is_left(form):
     r = server.read_hwpx(form, blanks=True)
     roster = r["lists"][0]["rows"]

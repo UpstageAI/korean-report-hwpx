@@ -1,10 +1,23 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(Path(__file__).parent)]   # 패키지 루트 + 샘플 모듈(tests/)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def block_hancom_commands():
+    from korean_report_hwpx.engine import hancom
+
+    def unexpected(command, **kwargs):
+        pytest.fail(f"가짜 응답을 지정하지 않은 한글 제어 명령: {command}")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(hancom, "subprocess", SimpleNamespace(run=unexpected))
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)

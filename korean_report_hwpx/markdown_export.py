@@ -2,7 +2,6 @@
 from pathlib import Path
 
 from . import doctypes
-from .markdown_lines import block_lines
 from .engine.blank import OUTLINE_LEVELS
 from .engine.report import _add_table_numbers, _simplify_numbers, _strip_existing_number, _unroll_table_merges
 
@@ -60,10 +59,6 @@ def _number_official_body_for_md(s, *, omit_single_top=False, include_appendix=F
     if include_appendix:
         s_md["appendix"] = [dict(a, body=_process(a.get("body") or [])) for a in s.get("appendix") or []]
     return s_md
-
-
-def _blocks_to_md(bs, doc_type, level=0):
-    return block_lines(bs, doctypes.get(doc_type), level)
 
 
 def _export_markdown(s, hwpx_path, style="standard", doc_type="report"):

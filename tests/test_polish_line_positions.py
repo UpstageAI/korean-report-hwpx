@@ -1,8 +1,10 @@
 from types import SimpleNamespace
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 import pytest
 
-from korean_report_hwpx.engine import hancom, polish
+from korean_report_hwpx.engine import hancom, polish, report
 
 
 def paragraph(p_attrs, second_line_attrs):
@@ -48,3 +50,23 @@ def test_polish_uses_reordered_line_positions_to_choose_spacing(monkeypatch, tmp
     dst = tmp_path / "report.hwpx"
     assert polish.polish("", {}, dst, build=build) == (dst, {"12": (-1, 100)}, {})
     assert spacing_trials == [(0, 100), (-1, 100), (-1, 100)]
+
+
+def test_auto_override_saves_word_spacing(tmp_path):
+    sentence = "기록물 이관 계획을 확인하고 담당 부서에 처리 결과를 제출한다."
+    text = f"{sentence} {sentence}"
+    doc = {"title": "기록물 이관", "body": [{"type": "p", "text": text}]}
+    paragraph_id, = report.compose("", doc, None).items
+    dst = tmp_path / "word-spacing.hwpx"
+    report.compose("", doc, dst, override={paragraph_id: (0, 100, "auto")})
+
+    with ZipFile(dst) as package:
+        header = ET.fromstring(package.read("Contents/header.xml"))
+        section = ET.fromstring(package.read("Contents/section0.xml"))
+    paragraph = section.find(f".//{{*}}p[@id='{paragraph_id}']")
+    run = next(r for r in paragraph.findall("{*}run") if r.findtext("{*}t") == text)
+    char = header.find(f".//{{*}}charPr[@id='{run.get('charPrIDRef')}']")
+    para = header.find(f".//{{*}}paraPr[@id='{paragraph.get('paraPrIDRef')}']")
+    assert char.find("{*}spacing").get("hangul") == "-6"
+    assert char.find("{*}ratio").get("hangul") == "100"
+    assert para.find("{*}breakSetting").get("breakNonLatinWord") == "BREAK_WORD"

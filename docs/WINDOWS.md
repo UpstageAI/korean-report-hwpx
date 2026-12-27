@@ -24,7 +24,6 @@ korean-report-hwpx는 기본적으로 Windows에서도 동작합니다. 다만 �
 - `ioreg` — 사용자 입력 대기 시간 확인
 - `pgrep` — 한글 프로세스 확인
 - `open -a` — 맥 앱 실행
-- `screencapture` — 화면 캡처
 - `/Applications/Hancom Office HWP.app` 경로
 
 ### Hancom Office HWP 필요
