@@ -209,6 +209,11 @@ def test_hwp_limits(tmp_path, monkeypatch):
     monkeypatch.setattr(hwp, "MAX_RECORDS", 20)
     with pytest.raises(ValueError, match="레코드 수"):
         server.read_hwpx(str(path))
+    # 줄바꿈 같은 한 글자 제어는 요소를 하나씩 만들므로 글자 수와 따로 막는다(작은 파일로 큰 메모리 쓰기 방지).
+    path.write_bytes(document(body=paragraph(0, "가\n" * 30)))
+    monkeypatch.setattr(hwp, "MAX_INLINE", 10)
+    with pytest.raises(ValueError, match="제어 문자 수"):
+        server.read_hwpx(str(path))
 
 
 @pytest.mark.parametrize("tool,args", [(server.edit_hwpx, ([],)), (server.fill_form, ({},)),

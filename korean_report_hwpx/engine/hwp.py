@@ -14,6 +14,7 @@ PARA_HEADER, PARA_TEXT, CTRL_HEADER, LIST_HEADER, TABLE = 66, 67, 71, 72, 77
 MAX_RECORDS = 200_000
 MAX_DEPTH = 64
 MAX_CHARACTERS = 2_000_000
+MAX_INLINE = 200_000   # 탭·줄바꿈 같은 제어는 글자마다 DOM 요소가 하나씩 생기므로 따로 묶는다
 MAX_CELL_AREA = 500_000
 REGIONS = {b"tbl ": "tbl", b"head": "header", b"foot": "footer", b"fn  ": "footNote",
            b"en  ": "endNote", b"gso ": "drawText", b"tcmt": "hiddenComment"}
@@ -29,7 +30,7 @@ def _damaged(part):
 
 class _Budget:
     def __init__(self):
-        self.bytes = self.records = self.characters = self.area = 0
+        self.bytes = self.records = self.characters = self.area = self.inline = 0
 
     def unpack(self, raw, compressed):
         limit = min(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - self.bytes)
@@ -72,7 +73,7 @@ class _Budget:
             pos += size
 
 
-def _paragraph_text(run, payload):
+def _paragraph_text(run, payload, budget):
     # 제어 안에는 임의의 이진 값이 들어간다. 정렬된 WCHAR 경계에서 제어를
     # 건너뛰고, 실제 글 구간만 UTF-16으로 읽어 보충 평면 문자도 보존한다.
     data = payload.tobytes()
@@ -88,6 +89,9 @@ def _paragraph_text(run, payload):
                 text.appendChild(run.ownerDocument.createTextNode(data[start:pos].decode("utf-16le")))
             code = data[pos]
             if code in INLINE:
+                budget.inline += 1
+                if budget.inline > MAX_INLINE:
+                    raise ValueError("HWP 탭·줄바꿈 등 제어 문자 수 상한을 초과했습니다.")
                 _child(text, INLINE[code])
             start = pos + (16 if code in LONG_CONTROL else 2)
             if start > len(data) or (code in LONG_CONTROL and data[start - 2:start] != match[0]):
@@ -182,7 +186,7 @@ def _section(records, budget):
             budget.characters += len(payload) // 2
             if budget.characters > MAX_CHARACTERS:
                 raise ValueError("HWP 문단 글자 수 상한을 초과했습니다.")
-            _paragraph_text(owner.run, payload)
+            _paragraph_text(owner.run, payload, budget)
         elif tag == CTRL_HEADER:
             if owner.run is None or len(payload) < 4:
                 raise _damaged("문단 제어")
