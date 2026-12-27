@@ -67,7 +67,11 @@ def _responses(work):
         listing = server.read_hwpx(source)
         yield listing
         yield server.read_hwpx(source, blanks=True)
-        yield server.read_form(source)
+        form = server.read_form(source)
+        yield form
+        empty = [field["id"] for field in form["fields"] if field["value"] == ""]
+        if empty:
+            yield server.fill_form(source, {empty[0]: "가나다"}, str(work / f"f{index}.hwpx"))
         paragraphs = listing["paragraphs"]
         yield server.edit_hwpx(source, [{"id": paragraphs[len(paragraphs) // 2]["id"], "text": "고친 문단"}],
                                str(work / f"e{index}.hwpx"), True)
