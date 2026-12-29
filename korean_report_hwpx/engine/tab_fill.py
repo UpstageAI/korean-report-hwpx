@@ -3,7 +3,7 @@
 from bisect import bisect_right
 from functools import cached_property
 
-from .fit import kind
+from .fit import W, kind
 from .form import HEAD_NS, PARAGRAPH_NS, _glyph_width, _number
 
 
@@ -78,11 +78,17 @@ SURE = frozenset({"hangul", "space", "wide"})
 # 그 밖의 글자(숫자·영문·문장부호)는 글꼴마다 폭이 다르다. 폭을 아는 글꼴은 아래 배율로 고쳐 탭 폭을 맞추고
 # 줄 배치를 남긴다. 모르는 글꼴은 오차를 SLACK(18%)로 어림해 EDGE에 이르면 줄 배치를 지운다.
 SLACK = 0.18
-# 글꼴별 실제 폭 ÷ 추정 폭. 렌더러에서 10pt·장평 100·자간 0으로 같은 글자 다섯 개 폭을 한글 다섯 개와 견줬다.
-# 바탕은 한글에서도 같은 쪽·같은 크기로 밀린 것을 확인했다(별지13 '1990-03-15': 0.13.3 +10pt, 0.13.4 −6pt).
+# 한글이 '바탕'을 그릴 때 쓰는 한컴 바탕(HBatang.TTF)의 반각 글자 폭(1000분의 1 em). 공백은 한글이 0.5em으로 그린다.
+# 한글에서 확인했다(별지20 '(A)-12'가 MS 바탕 폭으로는 5~6pt 오른쪽, 이 폭으로는 1px 안).
+_HANCOM_BATANG = {
+    250: "'", 291: ",.ijl", 333: "/:;\\", 375: "Ift", 416: '!"r', 458: "Jz", 500: "()*?[]_acs",
+    541: "bdeghknopquv", 583: "0123456789`xy{|}", 625: "$FLPSZ", 666: "BCERXY", 708: "DGOQV",
+    750: "AHKNTU", 791: "w~", 833: "#&+-<=>m", 916: "%M", 958: "W", 1000: "@^",
+}
+# 글꼴별 실제 폭 ÷ 추정 폭. 바탕은 위 글꼴 파일 값, 나머지는 렌더러에서 10pt·장평 100·자간 0으로 같은 글자
+# 다섯 개 폭을 한글 다섯 개와 견줘 잰 값이다.
 FACTORS = {
-    "바탕": {"digit": 1.20, "upper": 1.20, "latin": 1.09,
-             "-": 1.27, "/": 0.78, ".": 0.97, ",": 0.97, "(": 1.26, ")": 1.26},
+    "바탕": {ch: advance / 1000 / W[kind(ch)] for advance, chars in _HANCOM_BATANG.items() for ch in chars},
     # 아래 셋은 한글에서 '(주)가상 A-12'로 확인했다. 별지17(HCI Poppy)은 줄 배치를 지우면 6pt 어긋났고
     # 이 배율로 줄 배치를 남기면 1pt 안에서 맞았다. 별지27(한양신명조)·국세심사22(돋움)는 둘 다 맞아
     # 저장된 탭 폭이 탭 자리와 다른 다른 서식에서도 맞도록 같은 방식(배율·줄 배치 남김)으로 둔다.
@@ -106,6 +112,7 @@ def _children_of(node, *names):
 
 def _spare_spaces(layout, visible, i, insertions, over):
     """탭 바로 뒤 보통 공백 중 몇 개를 지우면 넘친 폭(over)을 EDGE 여유까지 받는지: (개수, 지운 폭) 또는 None.
+    여유가 모자라도 공백 뒤에 지우지 않는 빈칸(전각 공백 등)이 남아 있으면 넘친 폭만 받아도 쓴다.
     다른 빈자리와 겹치거나 전각 공백 등 요소로 된 칸에 닿으면 멈춘다."""
     spare, j = 0.0, i
     taken = {k for begin, (end, _) in insertions.items() for k in range(begin, max(end, begin + 1))}
@@ -114,7 +121,9 @@ def _spare_spaces(layout, visible, i, insertions, over):
         j += 1
         if spare >= over + EDGE:
             return j - i, spare
-    return None
+    # 공백이 다 돼 여유가 1.5pt보다 작아도 넘친 폭을 받으면 쓴다. 뒤에 남은 전각 공백 등이 값과 이름표를 띄운다(별지21-2).
+    gap_follows = j < len(visible) and visible[j].node is not None and visible[j].char == " "
+    return (j - i, spare) if j > i and spare - over >= 1 and gap_follows else None
 
 
 def _next_stop(x, stops, interval):
