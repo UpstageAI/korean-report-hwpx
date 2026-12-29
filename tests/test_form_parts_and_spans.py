@@ -399,17 +399,19 @@ def test_value_after_halfwidth_colon_keeps_one_space(tmp_path, text, values, aft
 
 
 @pytest.mark.parametrize(("face", "value", "widths", "kept"), [
-    # 바탕: 숫자가 추정보다 20% 넓다. 별지13 위임장 '1990-03-15'는 이 폭으로 고쳐야 한글에서 열이 맞는다.
-    ("바탕", "12", ["560", "4000", "4000"], True),
+    # 바탕: 한글이 그리는 한컴 바탕 폭. 숫자 0.583em → '12'는 1399 → 첫 탭 2000−1399.
+    ("바탕", "12", ["601", "4000", "4000"], True),
     ("바탕", "모름", ["3600", "4000"], True),                 # 별지13 한글값: 한글은 고치지 않는다
     # 바탕체(고정폭): 반각 글자가 꼭 0.5em이라 고치지 않고 줄 배치를 둔다(별지13-1 위임해지).
     ("바탕체", "12", ["800", "4000", "4000"], True),
     ("굴림체", "12", ["800", "4000", "4000"], True),
-    # 바탕의 소문자·문장부호는 글자별 배율로 고친다. 'a-1/2.'의 추정 폭은 0.5·0.5·0.5·0.5·0.5·0.3em,
-    # 고친 폭은 0.545·0.635·0.6·0.39·0.6·0.291em = 3.061em(12pt에서 3673) → 첫 탭 2000−3673+4000.
-    ("바탕", "a-1/2.", ["2327", "4000"], True),
-    # '(A)': 괄호 0.3em×1.26, 대문자 0.62em×1.20 → 1.5em(1800) → 첫 탭 2000−1800.
-    ("바탕", "(A)", ["200", "4000", "4000"], True),
+    # 바탕의 소문자·문장부호도 글자마다 한컴 바탕 폭이다. 'a-1/2.'는 0.5·0.833·0.583·0.333·0.583·0.291em
+    # = 3.123em(12pt에서 3748) → 첫 탭을 넘어 2000+4000−3748.
+    ("바탕", "a-1/2.", ["2252", "4000"], True),
+    # 별지20에서 한글로 확인한 괄호 0.5em: '(i)'는 0.5·0.291·0.5em = 1.291em(1549) → 첫 탭 2000−1549.
+    ("바탕", "(i)", ["451", "4000", "4000"], True),
+    # '(A)'는 1.75em(2100)이라 첫 탭을 1pt 넘는다. 1.5pt 안에서 넘은 탭은 원래대로 두고 줄 배치를 지운다.
+    ("바탕", "(A)", ["2000", "4000", "4000"], False),
     # 이름이 '체'로 끝나도 고정폭이 아닌 글꼴은 모르는 글꼴로 다룬다(공개 서식의 '휴먼편지체').
     ("휴먼편지체", "12", ["800", "4000", "4000"], False),
     # 폭을 모르는 글꼴: 숫자 두 자의 오차가 1.5pt에 이를 수 있어 줄 배치를 지운다(0.13.4와 같음).
@@ -453,3 +455,19 @@ def test_value_longer_than_tabs_uses_spaces_after(tmp_path, value, widths, space
     assert result["changes"][0]["after"] == "성명：" + value + "\t" * len(widths) + " " * spaces + "◦ 전화：  "
     assert (node.find(".//{*}linesegarray") is not None) == kept
     assert bool(result.get("warnings")) == warned
+
+
+def test_value_uses_all_spaces_when_fullwidth_space_follows(tmp_path):
+    # 별지21-2: 탭 뒤 보통 공백 다섯 칸(3000) 다음에 전각 공백이 있다. 값(7200)이 탭 칸(4424)보다 2776 길어
+    # 1.5pt 여유(2926)는 안 되지만 넘친 폭은 받으므로, 공백을 모두 지우고 탭 224로 메운다. 전각 공백이 둘을 띄운다.
+    path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명：</hp:t></hp:run>'
+                '<hp:run charPrIDRef="3"><hp:t><hp:tab width="424"/><hp:tab width="4000"/>     <hp:fwSpace/>◦ 전화：  </hp:t></hp:run>'
+                f'{LINE.format(size=40000, more="")}</hp:p>')
+    replace_header(path, '<h:fontfaces><h:fontface lang="LATIN"><h:font id="0" face="바탕"/></h:fontface></h:fontfaces>'
+                   '<h:charProperties><h:charPr id="3" height="1200"><h:fontRef hangul="0" latin="0"/></h:charPr></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": "가나다라마바"}}], str(tmp_path / "fw.hwpx"))
+    node = decoded(result["path"])
+    assert [t.get("width") for t in node.findall(".//{*}tab")] == ["224"]
+    assert len(node.findall(".//{*}fwSpace")) == 1
+    assert result["changes"][0]["after"] == "성명：가나다라마바\t ◦ 전화：  "
+    assert node.find(".//{*}linesegarray") is not None and not result.get("warnings")
