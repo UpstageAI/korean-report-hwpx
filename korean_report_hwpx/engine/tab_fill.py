@@ -56,7 +56,7 @@ class TabLayout:
         refs = [child for child in (style.childNodes if style is not None else ())
                 if child.nodeType == child.ELEMENT_NODE and child.localName == "fontRef"]
         face = self.latin_faces.get(refs[0].getAttribute("latin"), "") if refs else ""
-        factors = FIXED if face.endswith("체") else FACTORS.get(face, {})
+        factors = FIXED if face in FIXED_FACES else FACTORS.get(face, {})
         width = unsure = 0.0
         for ch in value:
             base = glyph(ch)
@@ -84,7 +84,9 @@ FACTORS = {
     "바탕": {"digit": 1.20, "upper": 1.20, "latin": 1.09,
              "-": 1.27, "/": 0.78, ".": 0.97, ",": 0.97, "(": 1.26, ")": 1.26},
 }
-# '바탕체'·'굴림체'처럼 '체'로 끝나는 글꼴은 고정폭이라 반각 글자가 모두 0.5em이다(별지13-1, 바탕체).
+# 고정폭 글꼴은 반각 글자가 모두 0.5em이다(별지13-1, 바탕체). 이름 끝의 '체'만으로 가리지 않는다.
+# '휴먼편지체'처럼 '체'로 끝나는 비례폭 글꼴이 공개 서식에 있다.
+FIXED_FACES = frozenset({"바탕체", "굴림체", "돋움체", "궁서체"})
 FIXED = {"digit": 1.0, "latin": 1.0, "punct": 1.0, "upper": 0.5 / 0.62, "narrow": 0.5 / 0.3}
 
 
