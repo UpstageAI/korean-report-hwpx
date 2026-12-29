@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from functools import cached_property
 
+from .fit import kind
 from .form import HEAD_NS, PARAGRAPH_NS, _glyph_width, _number
 
 
@@ -44,6 +45,11 @@ class TabLayout:
 # 한글(맥)에서 값 끝이 추정으로 탭 위치를 0.04pt 넘은 줄은 다음 탭으로 넘어가지 않았고(별지27 법인명),
 # 6.84pt 넘은 줄은 넘어갔다(별지13 생년월일). 이 거리 안에서 넘은 탭은 넘지 않은 것으로 보고 원래 탭을 둔다.
 EDGE = 150
+# 폭 추정이 한글과 맞는 글자 종류. 공개 서식 탭 줄에서 한글 값은 렌더러 실측과 0.3pt 안에서 맞았다.
+SURE = frozenset({"hangul", "space", "wide"})
+# 그 밖의 글자는 실제 폭이 추정보다 넓다. 별지13 '1990-03-15'(추정 51.5pt)가 렌더러에서 61.0pt로 18% 넓었고,
+# 한글에서도 같은 쪽으로 밀렸다.
+SLACK = 0.18
 
 
 def _next_stop(x, stops, interval):
@@ -64,7 +70,10 @@ def balance(layout, paragraph, changes):
 
     셋째 값(steady)은 저장된 줄 배치를 그대로 둬도 되는지다. 줄 배치가 있으면 탭의 저장된 폭대로 그리고,
     지우면 탭 위치를 다시 계산해 뒤 이름표가 원본보다 몇 pt 옮겨진다(별지13 위임장, 한글·렌더러에서 같음).
-    그래서 탭 뒤 글자가 모두 원래 자리에 있고 줄이 한 줄 안에 들 때만 True다."""
+    그래서 탭 뒤 글자가 모두 원래 자리에 있고 줄이 한 줄 안에 들 때만 True다.
+    탭 앞에 넣은 숫자·영문·문장부호의 폭 추정 오차가 EDGE에 이르면 False다. 이런 글자는 실제 폭이 추정보다
+    넓어서 저장된 탭 폭을 쓰면 뒤 이름표가 밀린다(별지13 생년월일 '1990-03-15': 한글·렌더러 모두 약 10pt).
+    13pt에서 이런 글자 두 개부터 지운다. 마지막 탭 뒤의 값(전화번호 '000-…')은 뒤 이름표를 옮기지 않는다."""
     text = paragraph.text
     places = [place for _, place in changes]
     if "\t" not in text:
@@ -81,12 +90,15 @@ def balance(layout, paragraph, changes):
     i = skip = 0
     warnings = []
     lost = False   # 앞 이름표의 탭을 못 맞추면 그 뒤 글자의 위치는 추정할 수 없다.
+    uncertain = 0.0   # 넣은 숫자·영문 등의 폭 추정 오차 합(HWPUNIT)
     while i < len(visible):
         if i in insertions:
             skip, value = insertions[i]
             # 바꾸는 공백이 여러 글자 모양에 걸치면 Paragraph.replace와 같은 모양을 쓴다.
             home = paragraph.insertion_home(visible, i, skip)
             new_x += sum(map(layout.glyph(home), value))
+            glyph = layout.glyph(home)
+            uncertain += sum(SLACK * glyph(ch) for ch in value if kind(ch) not in SURE)
         slot = visible[i]
         if slot.char != "\t":
             width = layout.glyph(slot.home)(slot.char)
@@ -97,6 +109,8 @@ def balance(layout, paragraph, changes):
             continue
         start = i
         aligned = new_x == old_x
+        if uncertain >= EDGE:
+            steady = False   # 이 탭 뒤 글자의 실제 자리는 추정과 1.5pt 넘게 다를 수 있다.
         if abs(new_x - old_x) >= 1 and start not in targets:
             steady = False   # 저장된 탭 폭으로는 뒤 글자가 옮겨진다.
         ends = []
