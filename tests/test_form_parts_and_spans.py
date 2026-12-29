@@ -414,7 +414,12 @@ def test_value_after_halfwidth_colon_keeps_one_space(tmp_path, text, values, aft
     ("휴먼편지체", "12", ["800", "4000", "4000"], False),
     # 폭을 모르는 글꼴: 숫자 두 자의 오차가 1.5pt에 이를 수 있어 줄 배치를 지운다(0.13.4와 같음).
     ("신명 태명조", "12", ["800", "4000", "4000"], False),
-    ("돋움", "A-12", None, False),                          # 국세심사22 분류기호 'A-1234'
+    # HCI Poppy·한양신명조·돋움: 한글에서 '(주)가상 A-12'로 확인한 배율. 줄 배치를 남긴다.
+    # 'A-12' 돋움: 대문자 0.62×1.09, '-'는 배율 없음(0.5em, 오차 어림 108 < 150), 숫자 0.5×1.19×2
+    # → 2.3658em(2839) → 첫 탭(2000)을 넘어 2000+4000−2839.
+    ("돋움", "A-12", ["3161", "4000"], True),               # 국세심사22 분류기호 'A-1234'
+    ("HCI Poppy", "12", ["788", "4000", "4000"], True),     # 별지17: 숫자 1.01
+    ("한양신명조", "12", ["788", "4000", "4000"], True),     # 별지27: 숫자 1.01
 ])
 def test_digit_width_by_font(tmp_path, face, value, widths, kept):
     tabs = "".join(f'<hp:tab width="{n}"/>' for n in (2000, 4000, 4000))
@@ -427,3 +432,24 @@ def test_digit_width_by_font(tmp_path, face, value, widths, kept):
     if widths is not None:
         assert [t.get("width") for t in node.findall(".//{*}tab")] == widths
     assert (node.find(".//{*}linesegarray") is not None) == kept
+
+
+@pytest.mark.parametrize(("value", "widths", "spaces", "kept", "warned"), [
+    # 별지20 대표자(성명): 탭 두 개(424+4000) 뒤에 공백이 열 칸 있다. 값(7200)이 탭 칸보다 2776 길어도
+    # 공백 다섯 칸(3000)을 지우면 1.5pt 여유를 두고 들어가므로, 마지막 탭만 남겨 224로 메운다.
+    ("가나다라마바", ["224"], 5, True, False),
+    # 공백 열 칸으로도 모자라면 0.13.5처럼 원래 탭을 두고 알린다.
+    ("가나다라마바사아자차", ["424", "4000"], 10, False, True),
+])
+def test_value_longer_than_tabs_uses_spaces_after(tmp_path, value, widths, spaces, kept, warned):
+    tabs = '<hp:tab width="424"/><hp:tab width="4000"/>'
+    path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명：</hp:t></hp:run>'
+                f'<hp:run charPrIDRef="3"><hp:t>{tabs}{" " * 10}◦ 전화：  </hp:t></hp:run>{LINE.format(size=40000, more="")}</hp:p>')
+    replace_header(path, '<h:fontfaces><h:fontface lang="LATIN"><h:font id="0" face="바탕"/></h:fontface></h:fontfaces>'
+                   '<h:charProperties><h:charPr id="3" height="1200"><h:fontRef hangul="0" latin="0"/></h:charPr></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value}}], str(tmp_path / "long.hwpx"))
+    node = decoded(result["path"])
+    assert [t.get("width") for t in node.findall(".//{*}tab")] == widths
+    assert result["changes"][0]["after"] == "성명：" + value + "\t" * len(widths) + " " * spaces + "◦ 전화：  "
+    assert (node.find(".//{*}linesegarray") is not None) == kept
+    assert bool(result.get("warnings")) == warned

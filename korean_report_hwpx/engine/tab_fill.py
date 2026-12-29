@@ -83,6 +83,12 @@ SLACK = 0.18
 FACTORS = {
     "바탕": {"digit": 1.20, "upper": 1.20, "latin": 1.09,
              "-": 1.27, "/": 0.78, ".": 0.97, ",": 0.97, "(": 1.26, ")": 1.26},
+    # 아래 셋은 한글에서 '(주)가상 A-12'로 확인했다. 별지17(HCI Poppy)은 줄 배치를 지우면 6pt 어긋났고
+    # 이 배율로 줄 배치를 남기면 1pt 안에서 맞았다. 별지27(한양신명조)·국세심사22(돋움)는 둘 다 맞아
+    # 저장된 탭 폭이 탭 자리와 다른 다른 서식에서도 맞도록 같은 방식(배율·줄 배치 남김)으로 둔다.
+    "HCI Poppy": {"digit": 1.01, "upper": 1.26, "latin": 1.01, "-": 0.79, "(": 1.14, ")": 1.14, ".": 0.85},
+    "한양신명조": {"digit": 1.01, "upper": 1.30, "latin": 1.03, "-": 1.10, "/": 0.81, "(": 1.31, ")": 1.31, ".": 0.84},
+    "돋움": {"digit": 1.19, "upper": 1.09, "latin": 1.19, "/": 0.84, "(": 1.25, ")": 1.25, ".": 1.21},
 }
 # 고정폭 글꼴은 반각 글자가 모두 0.5em이다(별지13-1, 바탕체). 이름 끝의 '체'만으로 가리지 않는다.
 # '휴먼편지체'처럼 '체'로 끝나는 비례폭 글꼴이 공개 서식에 있다.
@@ -96,6 +102,19 @@ def _children_of(node, *names):
         nodes = [child for parent in nodes for child in parent.childNodes
                  if child.nodeType == child.ELEMENT_NODE and child.namespaceURI == HEAD_NS and child.localName == name]
     return nodes
+
+
+def _spare_spaces(layout, visible, i, insertions, over):
+    """탭 바로 뒤 보통 공백 중 몇 개를 지우면 넘친 폭(over)을 EDGE 여유까지 받는지: (개수, 지운 폭) 또는 None.
+    다른 빈자리와 겹치거나 전각 공백 등 요소로 된 칸에 닿으면 멈춘다."""
+    spare, j = 0.0, i
+    taken = {k for begin, (end, _) in insertions.items() for k in range(begin, max(end, begin + 1))}
+    while j < len(visible) and visible[j].char == " " and visible[j].node is None and j not in taken:
+        spare += layout.glyph(visible[j].home)(" ")
+        j += 1
+        if spare >= over + EDGE:
+            return j - i, spare
+    return None
 
 
 def _next_stop(x, stops, interval):
@@ -118,7 +137,8 @@ def balance(layout, paragraph, changes):
     지우면 탭 위치를 다시 계산해 뒤 이름표가 원본보다 몇 pt 옮겨진다(별지13 위임장, 한글·렌더러에서 같음).
     그래서 탭 뒤 글자가 모두 원래 자리에 있고 줄이 한 줄 안에 들 때만 True다.
     넣은 값의 숫자·영문·문장부호는 글꼴별 배율로 폭을 고친다(TabLayout.value_width). 폭을 모르는 글꼴이면
-    오차 어림이 EDGE에 이를 때 False다(13pt에서 이런 글자 두 개부터). 마지막 탭 뒤의 값은 뒤 이름표를 옮기지 않는다."""
+    오차 어림이 EDGE에 이를 때 False다(13pt에서 이런 글자 두 개부터). 마지막 탭 뒤의 값은 뒤 이름표를 옮기지 않는다.
+    값이 탭 칸보다 길면 탭 바로 뒤 공백을 넘친 만큼 지우고 마지막 탭 폭으로 메운다(_spare_spaces). 그래도 모자랄 때만 알린다."""
     text = paragraph.text
     places = [place for _, place in changes]
     if "\t" not in text:
@@ -194,6 +214,19 @@ def balance(layout, paragraph, changes):
                     warnings.append(f"{paragraph.key}: {targets[start]} — 채운 값의 끝이 탭 위치와 거의 같아, "
                                     "보는 프로그램에 따라 뒤 이름표가 탭 한 칸 옮겨 보일 수 있습니다.")
                 new_x = old_x
+                continue
+            room = _spare_spaces(layout, visible, i, insertions, new_x - old_x)
+            last = visible[i - 1].node
+            if supported and room and not joins_label and last is not None and last.hasAttribute("width"):
+                # 값이 탭 칸보다 길어도 탭 뒤 빈칸 안에 들면(별지20 대표자) 그만큼 빈칸을 지우고 마지막 탭 폭으로
+                # 나머지를 메워 뒤 이름표를 원래 자리에 둔다.
+                count, spare = room
+                if len(ends) > 1:
+                    places.append((start, i - 1, ""))
+                places.append((i, i + count, ""))
+                last.setAttribute("width", str(max(1, round(old_x + spare - new_x))))
+                old_x = new_x = old_x + spare
+                i += count
                 continue
             warnings.append(f"{paragraph.key}: {targets[start]} — 뒤 이름표의 탭 위치를 맞출 수 없어 원래 탭을 유지했습니다.")
             lost = True
