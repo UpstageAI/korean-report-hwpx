@@ -171,12 +171,15 @@ def locate(text):
 def replacement(text, part, value):
     """값 너비만큼의 빈 글자만 교체한다. 단위 앞의 값은 오른쪽에 붙인다.
     반각 쌍점(:) 바로 뒤의 값은 한 칸 띄운다('전화번호 : 000'). 전각 쌍점(：)은 글자에 여백이 있어 띄우지 않고,
-    탭으로 자리를 잡는 빈자리도 탭 계산을 바꾸지 않게 띄우지 않는다."""
+    탭으로 자리를 잡는 빈자리도 탭 계산을 바꾸지 않게 띄우지 않는다.
+    빈칸이 한 칸뿐인 '사업자등록번호 : '는 그 한 칸이 띄움이므로 값을 그 뒤에 붙인다(글이 한 칸 길어짐)."""
     start, end = part.start, part.end
     floor = start
     if start and text[start - 1] == ":":
-        if start < end and text[start] == " ":
-            floor = start + 1      # 빈칸의 첫 칸은 남긴다.
+        if start < end and (text[start] in " \u00a0" or part.before_unit):
+            floor = start + 1      # 빈칸의 첫 칸은 남긴다(단위 앞 값은 오른쪽에 붙으므로 전각 공백도 그대로).
+        elif start < end:
+            value = " " + value    # 전각 공백 빈칸: 반각 한 칸으로 띄우고 전각 공백부터 바꾼다.
         elif start == end and text[end:end + 1] != "\t":
             value = " " + value    # 빈칸 없이 쌍점에 붙은 자리(줄 끝 '관  계 :')
     width = sum(2 if east_asian_width(ch) in "WF" else 1 for ch in value)

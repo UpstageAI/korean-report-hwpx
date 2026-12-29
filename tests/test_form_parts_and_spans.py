@@ -140,7 +140,7 @@ def test_partial_fill_after_a_long_value_and_full_width_spaces(tmp_path):
     long_value = "가나다" * 200
     first = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": long_value}}], str(tmp_path / "long.hwpx"))
     assert [f["name"] for f in fields(first["path"])["s0.p1"]["parts"]] == ["전화"]
-    assert first["changes"][0]["after"] == "성명:" + long_value + "  전화:  "
+    assert first["changes"][0]["after"] == "성명: " + long_value + "  전화:  "   # 전각 공백 빈칸도 반각 한 칸 띄움
     result = server.edit_hwpx(first["path"], [{"id": "s0.p1", "fill": {"전화": "1"}}], str(tmp_path / "last.hwpx"))
     assert not fields(result["path"])
 
@@ -261,7 +261,8 @@ def test_tab_only_fill_retains_original_stops_and_style(tmp_path, value, widths,
 
 
 @pytest.mark.parametrize(("value", "tabs", "widths", "edge"), [
-    ("가나다라", (800, 4000, 4000), ["800", "4000", "4000"], True),    # 값 끝(4800)이 둘째 탭 위치(4800)와 같음
+    ("가나다라", (800, 4000, 4000), ["800", "4000", "4000"], True),    # 값 끝(4800)이 둘째 탭 위치(4800)와 꼭 같음(0)
+    ("가나다라", (804, 4000, 4000), ["4", "4000"], True),               # 탭 위치 4 앞에서 끝남 → 남은 폭 4로 같은 자리
     ("가나다", (800, 4000, 4000), ["1200", "4000"], False),            # 값 끝 3600, 가까운 탭 위치와 1200 떨어짐
     # 한글(맥)에서 본 두 서식을 같은 거리로 옮긴 것.
     # 별지27 법인명: 값 끝이 탭 위치를 0.04pt 넘음 → 한글은 다음 탭으로 넘기지 않으므로 탭을 그대로 둔다.
@@ -378,6 +379,12 @@ def test_keeps_stored_line_layout_only_when_later_labels_stay(tmp_path, blank, t
     # 반각 쌍점 뒤 값은 한 칸 띄운다. 빈칸이 있으면 첫 칸을 남기고, 줄 끝에 붙은 자리면 한 칸을 넣는다.
     ("◦ 성   명 :          ◦ 전화번호 :  ", {"성명": "신청인", "전화번호": "000"}, "◦ 성   명 : 신청인   ◦ 전화번호 : 000"),
     ("◦ 자  격 :          ◦ 관  계 :", {"자격": "대리", "관계": "부"}, "◦ 자  격 : 대리     ◦ 관  계 : 부"),
+    # 줄 끝 빈칸이 한 칸뿐이면 그 칸이 띄움이다. 값은 그 뒤에 붙고 글이 한 칸 길어진다.
+    # (줄 가운데의 한 칸은 이름표 빈자리로 나누지 않는다.)
+    ("◦ 성명 :      ◦ 사업자등록번호 : ", {"성명": "홍", "사업자등록번호": "000"}, "◦ 성명 : 홍   ◦ 사업자등록번호 : 000"),
+    # 전각 공백 빈칸은 반각 한 칸으로 띄우고 전각 공백부터 바꾼다. 줄바꿈 없는 공백(U+00A0)은 공백처럼 남긴다.
+    ("성명:\u3000\u3000\u3000 전화:  ", {"성명": "홍"}, "성명: 홍\u3000 전화:  "),
+    ("성명:\u00a0    전화:  ", {"성명": "홍"}, "성명:\u00a0홍  전화:  "),
     # 전각 쌍점은 글자에 여백이 있어 띄우지 않는다(원본 '성 명：' 그대로).
     ("◦ 성   명：          ◦ 전화번호：  ", {"성명": "신청인", "전화번호": "000"}, "◦ 성   명：신청인    ◦ 전화번호：000"),
 ])
