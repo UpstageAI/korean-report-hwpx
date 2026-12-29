@@ -122,7 +122,7 @@ def _spare_spaces(layout, visible, i, insertions, over):
         if spare >= over + EDGE:
             return j - i, spare
     # 공백이 다 돼 여유가 1.5pt보다 작아도 넘친 폭을 받으면 쓴다. 뒤에 남은 전각 공백 등이 값과 이름표를 띄운다(별지21-2).
-    gap_follows = j < len(visible) and visible[j].node is not None and visible[j].char == " "
+    gap_follows = j < len(visible) and visible[j].node is not None and visible[j].char == " " and j not in taken
     return (j - i, spare) if j > i and spare - over >= 1 and gap_follows else None
 
 
