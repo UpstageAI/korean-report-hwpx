@@ -361,10 +361,10 @@ LINE = '<hp:linesegarray><hp:lineseg textpos="0" horzpos="0" horzsize="{size}"/>
     ("", (1800, 4000), "가", 40000, "", True),               # 남은 탭 폭을 고친 값
     ("", (4116, 4000, 4000, 4000), "가나다라", 40000, "", True),  # 넘은 탭을 빼고 남은 폭을 고친 값(별지13 생년월일)
     # 아래는 한글이 탭 위치를 다시 계산해야 하므로 줄 배치를 지운다.
-    # 탭 앞 값에 숫자·영문이 들면 폭 추정이 한글보다 좁다. 별지13 생년월일 '1990-03-15'는 줄 배치를 남기면
-    # 한글에서 사업자등록번호가 윗줄보다 글자 한 칸쯤 오른쪽으로 밀렸다(0.13.3).
+    # 글꼴 폭을 모르는 탭 앞 숫자·영문 값은 오차가 1.5pt에 이를 수 있어 줄 배치를 지운다(글꼴 없는 시험 서식).
+    # 바탕·바탕체는 아래 test_digit_width_by_font에서 본다.
     ("", (4116, 4000, 4000, 4000), "1990-03-15", 40000, "", False),
-    ("    ", (900, 4000), "A123", 40000, "", False),         # 빈칸과 같은 폭으로 추정돼도 마찬가지
+    ("    ", (900, 4000), "A123", 40000, "", False),
     ("", (4796, 4000, 4000), "가나다라", 40000, "", False),  # 추정으로만 0.04pt 넘어 탭을 그대로 둔 값(별지27 법인명)
     ("", (1800, 4000), "가", 40000, '<hp:lineseg textpos="9"/>', False),   # 두 줄 이상
     ("", (1800, 4000), "가", 9000, "", False),               # 줄 끝 값이 저장된 줄 너비를 넘음
@@ -396,3 +396,26 @@ def test_value_after_halfwidth_colon_keeps_one_space(tmp_path, text, values, aft
     path = form(tmp_path, para(text))
     result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": values}], str(tmp_path / "colon.hwpx"))
     assert result["changes"][0]["after"] == after
+
+
+@pytest.mark.parametrize(("face", "value", "widths", "kept"), [
+    # 바탕: 숫자가 추정보다 20% 넓다. 별지13 위임장 '1990-03-15'는 이 폭으로 고쳐야 한글에서 열이 맞는다.
+    ("바탕", "12", ["560", "4000", "4000"], True),
+    ("바탕", "모름", ["3600", "4000"], True),                 # 별지13 한글값: 한글은 고치지 않는다
+    # 바탕체(고정폭): 반각 글자가 꼭 0.5em이라 고치지 않고 줄 배치를 둔다(별지13-1 위임해지).
+    ("바탕체", "12", ["800", "4000", "4000"], True),
+    # 폭을 모르는 글꼴: 숫자 두 자의 오차가 1.5pt에 이를 수 있어 줄 배치를 지운다(0.13.4와 같음).
+    ("신명 태명조", "12", ["800", "4000", "4000"], False),
+    ("돋움", "A-12", None, False),                          # 국세심사22 분류기호 'A-1234'
+])
+def test_digit_width_by_font(tmp_path, face, value, widths, kept):
+    tabs = "".join(f'<hp:tab width="{n}"/>' for n in (2000, 4000, 4000))
+    path = form(tmp_path, '<hp:p><hp:run charPrIDRef="3"><hp:t>성명：</hp:t></hp:run>'
+                f'<hp:run charPrIDRef="3"><hp:t>{tabs}전화：  </hp:t></hp:run>{LINE.format(size=40000, more="")}</hp:p>')
+    replace_header(path, f'<h:fontfaces><h:fontface lang="LATIN"><h:font id="0" face="{face}"/></h:fontface></h:fontfaces>'
+                   '<h:charProperties><h:charPr id="3" height="1200"><h:fontRef hangul="0" latin="0"/></h:charPr></h:charProperties>')
+    result = server.edit_hwpx(path, [{"id": "s0.p1", "fill": {"성명": value}}], str(tmp_path / "face.hwpx"))
+    node = decoded(result["path"])
+    if widths is not None:
+        assert [t.get("width") for t in node.findall(".//{*}tab")] == widths
+    assert (node.find(".//{*}linesegarray") is not None) == kept

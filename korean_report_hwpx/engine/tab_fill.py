@@ -40,6 +40,34 @@ class TabLayout:
             self.widths[key] = _glyph_width(self.document._char_styles.get(key))
         return self.widths[key]
 
+    @cached_property
+    def latin_faces(self):
+        """영문 글꼴 번호 → 글꼴 이름."""
+        faces = {}
+        for group in _children_of(self.document._style_header, "refList", "fontfaces", "fontface"):
+            if group.getAttribute("lang") == "LATIN":
+                faces.update({font.getAttribute("id"): font.getAttribute("face") for font in _children_of(group, "font")})
+        return faces
+
+    def value_width(self, home, value):
+        """넣은 값의 폭과, 폭을 모르는 글자의 오차 어림(HWPUNIT)."""
+        glyph = self.glyph(home)
+        style = self.document._char_styles.get(home.parentNode.getAttribute("charPrIDRef"))
+        refs = [child for child in (style.childNodes if style is not None else ())
+                if child.nodeType == child.ELEMENT_NODE and child.localName == "fontRef"]
+        face = self.latin_faces.get(refs[0].getAttribute("latin"), "") if refs else ""
+        factors = FIXED if face.endswith("체") else FACTORS.get(face, {})
+        width = unsure = 0.0
+        for ch in value:
+            base = glyph(ch)
+            sort = kind(ch)
+            factor = 1.0 if sort in SURE else factors.get(ch, factors.get(sort))
+            if factor is None:
+                factor = 1.0
+                unsure += SLACK * base
+            width += base * factor
+        return width, unsure
+
 
 # 글자 폭 추정과 실제 그리기의 차이로 탭 칸이 갈릴 수 있는 거리(HWPUNIT, 1.5pt).
 # 한글(맥)에서 값 끝이 추정으로 탭 위치를 0.04pt 넘은 줄은 다음 탭으로 넘어가지 않았고(별지27 법인명),
@@ -47,9 +75,25 @@ class TabLayout:
 EDGE = 150
 # 폭 추정이 한글과 맞는 글자 종류. 공개 서식 탭 줄에서 한글 값은 렌더러 실측과 0.3pt 안에서 맞았다.
 SURE = frozenset({"hangul", "space", "wide"})
-# 그 밖의 글자는 실제 폭이 추정보다 넓다. 별지13 '1990-03-15'(추정 51.5pt)가 렌더러에서 61.0pt로 18% 넓었고,
-# 한글에서도 같은 쪽으로 밀렸다.
+# 그 밖의 글자(숫자·영문·문장부호)는 글꼴마다 폭이 다르다. 폭을 아는 글꼴은 아래 배율로 고쳐 탭 폭을 맞추고
+# 줄 배치를 남긴다. 모르는 글꼴은 오차를 SLACK(18%)로 어림해 EDGE에 이르면 줄 배치를 지운다.
 SLACK = 0.18
+# 글꼴별 실제 폭 ÷ 추정 폭. 렌더러에서 10pt·장평 100·자간 0으로 같은 글자 다섯 개 폭을 한글 다섯 개와 견줬다.
+# 바탕은 한글에서도 같은 쪽·같은 크기로 밀린 것을 확인했다(별지13 '1990-03-15': 0.13.3 +10pt, 0.13.4 −6pt).
+FACTORS = {
+    "바탕": {"digit": 1.20, "upper": 1.20, "latin": 1.09,
+             "-": 1.27, "/": 0.78, ".": 0.97, ",": 0.97, "(": 1.26, ")": 1.26},
+}
+# '바탕체'·'굴림체'처럼 '체'로 끝나는 글꼴은 고정폭이라 반각 글자가 모두 0.5em이다(별지13-1, 바탕체).
+FIXED = {"digit": 1.0, "latin": 1.0, "punct": 1.0, "upper": 0.5 / 0.62, "narrow": 0.5 / 0.3}
+
+
+def _children_of(node, *names):
+    nodes = [node] if node is not None else []
+    for name in names:
+        nodes = [child for parent in nodes for child in parent.childNodes
+                 if child.nodeType == child.ELEMENT_NODE and child.namespaceURI == HEAD_NS and child.localName == name]
+    return nodes
 
 
 def _next_stop(x, stops, interval):
@@ -71,9 +115,8 @@ def balance(layout, paragraph, changes):
     셋째 값(steady)은 저장된 줄 배치를 그대로 둬도 되는지다. 줄 배치가 있으면 탭의 저장된 폭대로 그리고,
     지우면 탭 위치를 다시 계산해 뒤 이름표가 원본보다 몇 pt 옮겨진다(별지13 위임장, 한글·렌더러에서 같음).
     그래서 탭 뒤 글자가 모두 원래 자리에 있고 줄이 한 줄 안에 들 때만 True다.
-    탭 앞에 넣은 숫자·영문·문장부호의 폭 추정 오차가 EDGE에 이르면 False다. 이런 글자는 실제 폭이 추정보다
-    넓어서 저장된 탭 폭을 쓰면 뒤 이름표가 밀린다(별지13 생년월일 '1990-03-15': 한글·렌더러 모두 약 10pt).
-    13pt에서 이런 글자 두 개부터 지운다. 마지막 탭 뒤의 값(전화번호 '000-…')은 뒤 이름표를 옮기지 않는다."""
+    넣은 값의 숫자·영문·문장부호는 글꼴별 배율로 폭을 고친다(TabLayout.value_width). 폭을 모르는 글꼴이면
+    오차 어림이 EDGE에 이를 때 False다(13pt에서 이런 글자 두 개부터). 마지막 탭 뒤의 값은 뒤 이름표를 옮기지 않는다."""
     text = paragraph.text
     places = [place for _, place in changes]
     if "\t" not in text:
@@ -90,15 +133,15 @@ def balance(layout, paragraph, changes):
     i = skip = 0
     warnings = []
     lost = False   # 앞 이름표의 탭을 못 맞추면 그 뒤 글자의 위치는 추정할 수 없다.
-    uncertain = 0.0   # 넣은 숫자·영문 등의 폭 추정 오차 합(HWPUNIT)
+    unsure = 0.0   # 폭을 모르는 글꼴의 숫자·영문 등을 넣은 오차 어림
     while i < len(visible):
         if i in insertions:
             skip, value = insertions[i]
             # 바꾸는 공백이 여러 글자 모양에 걸치면 Paragraph.replace와 같은 모양을 쓴다.
             home = paragraph.insertion_home(visible, i, skip)
-            new_x += sum(map(layout.glyph(home), value))
-            glyph = layout.glyph(home)
-            uncertain += sum(SLACK * glyph(ch) for ch in value if kind(ch) not in SURE)
+            width, error = layout.value_width(home, value)
+            new_x += width
+            unsure += error
         slot = visible[i]
         if slot.char != "\t":
             width = layout.glyph(slot.home)(slot.char)
@@ -109,7 +152,7 @@ def balance(layout, paragraph, changes):
             continue
         start = i
         aligned = new_x == old_x
-        if uncertain >= EDGE:
+        if unsure >= EDGE:
             steady = False   # 이 탭 뒤 글자의 실제 자리는 추정과 1.5pt 넘게 다를 수 있다.
         if abs(new_x - old_x) >= 1 and start not in targets:
             steady = False   # 저장된 탭 폭으로는 뒤 글자가 옮겨진다.
