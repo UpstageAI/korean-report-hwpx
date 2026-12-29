@@ -215,7 +215,8 @@ def balance(layout, paragraph, changes):
                                     "보는 프로그램에 따라 뒤 이름표가 탭 한 칸 옮겨 보일 수 있습니다.")
                 new_x = old_x
                 continue
-            room = _spare_spaces(layout, visible, i, insertions, new_x - old_x)
+            # 폭을 모르는 글자의 오차 어림만큼 여유를 더 둔다.
+            room = _spare_spaces(layout, visible, i, insertions, new_x - old_x + unsure)
             last = visible[i - 1].node
             if supported and room and not joins_label and last is not None and last.hasAttribute("width"):
                 # 값이 탭 칸보다 길어도 탭 뒤 빈칸 안에 들면(별지20 대표자) 그만큼 빈칸을 지우고 마지막 탭 폭으로
