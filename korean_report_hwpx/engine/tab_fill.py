@@ -114,8 +114,9 @@ def balance(layout, paragraph, changes):
             # 글자가 바로 이어지면 다음번에 뒤 이름표의 이름을 복원할 수 없다.
             joins_label = passed == len(ends) and i < len(text) and text[i].isalnum()
             if supported and new_x <= ends[-1] and not joins_label:
+                # 추정으로만 겨우 넘은 탭(값 끝이 탭 위치와 꼭 같은 0 포함): 한글은 넘기지 않으므로 탭을 그대로 두고
+                # 탭 위치를 다시 계산하게 한다. 탭 위치 바로 앞에서 끝나면(아래) 남은 폭만 줄여 같은 자리에 둔다.
                 if passed and new_x - ends[passed - 1] < EDGE:
-                    # 추정으로만 겨우 넘은 탭: 한글은 넘기지 않으므로 탭을 그대로 두고 탭 위치를 다시 계산하게 한다.
                     steady = False
                     warnings.append(f"{paragraph.key}: {targets[start]} — 채운 값의 끝이 탭 위치와 거의 같아, "
                                     "보는 프로그램에 따라 뒤 이름표가 탭 한 칸 옮겨 보일 수 있습니다.")
