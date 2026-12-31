@@ -33,7 +33,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import CallToolResult, InputRequiredResult, TextContent
 
 from . import __version__, doctypes, format_check, http_security, letter_forms, local_files, press_draft, settings
-from .errors import INPUT, OUT_OF_SCOPE, ClassifiedValueError
+from .errors import INPUT, ISSUE_GUIDE, OUT_OF_SCOPE, ClassifiedValueError
 
 from .engine import annex4 as A4, minutes as M, official as O, pages, plans as PL  # noqa: F401 — 기존 import 경로
 from .engine import compose as C
@@ -90,8 +90,13 @@ class _ReportServer(MCPServer):
             cause = exc.__cause__
             kind = cause.kind if isinstance(cause, _InputError) else INPUT
             text = str(exc)
-            return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True,
-                                  structured_content={"error": text, "오류 종류": kind})
+            texts = [text]
+            structured = {"error": text, "오류 종류": kind}
+            if kind == OUT_OF_SCOPE:
+                texts.append(ISSUE_GUIDE)
+                structured["알릴 곳"] = ISSUE_GUIDE
+            return CallToolResult(content=[TextContent(type="text", text=part) for part in texts], is_error=True,
+                                  structured_content=structured)
 
 
 mcp = _ReportServer(
@@ -104,7 +109,7 @@ mcp = _ReportServer(
         "받은 파일 수정: read_hwpx → edit_hwpx. 빈 서식 채우기: read_form → fill_form.\n"
         "보고서는 기관을 생략하면 공통 서식이다. 목표 쪽수는 점검·생성 때 target_pages로 준다. "
         "warnings를 고쳐 다시 만들고 blanks는 사용자에게 묻는다. 원고에 없는 사실·숫자·담당자를 지어내지 않는다.\n"
-        "오류 종류가 '입력'이면 인자를 고쳐 다시 부르고, '범위 밖'이면 다른 방법을 안내한다."
+        "오류 종류가 '입력'이면 인자를 고쳐 다시 부르고, '범위 밖'이면 다른 방법을 안내하고 '알릴 곳'도 사용자에게 전한다."
     ),
 )
 

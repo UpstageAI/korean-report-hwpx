@@ -13,6 +13,14 @@ from mcp.types import TextContent
 from korean_report_hwpx import doctypes, http_security, letter_forms, server
 
 
+def assert_error(result, text, kind):
+    """'범위 밖'에만 이슈 안내가 새 칸과 둘째 글로 붙고, 나머지는 예전 모양 그대로다."""
+    guide = [server.ISSUE_GUIDE] if kind == "범위 밖" else []
+    assert result.is_error
+    assert result.content == [TextContent(type="text", text=part) for part in [text, *guide]]
+    assert result.structured_content == {"error": text, "오류 종류": kind, **{"알릴 곳": part for part in guide}}
+
+
 def test_stdio_error_results(tmp_path, monkeypatch):
     monkeypatch.delenv(letter_forms.LETTERS_DIR_ENV, raising=False)
     choices = "·".join(repr(key) for key in (*doctypes.BUILTINS, *letter_forms.current()))
@@ -40,9 +48,7 @@ def test_stdio_error_results(tmp_path, monkeypatch):
             for name, arguments, kind, detail in cases:
                 expected = f"Error executing tool {name}: {detail}"
                 result = await client.call_tool(name, arguments)
-                assert result.is_error
-                assert result.content == [TextContent(type="text", text=expected)]
-                assert result.structured_content == {"error": expected, "오류 종류": kind}
+                assert_error(result, expected, kind)
 
     asyncio.run(check())
 
@@ -66,9 +72,7 @@ def test_same_archive_error_text_has_different_causes(tmp_path, monkeypatch):
     unsupported = asyncio.run(call_in_process("read_form", arguments))
     text = "Error executing tool read_form: HWPX 파일 또는 본문 XML을 읽을 수 없음"
     for result, kind in [(missing_entry, "입력"), (unsupported, "범위 밖")]:
-        assert result.is_error
-        assert result.content == [TextContent(type="text", text=text)]
-        assert result.structured_content == {"error": text, "오류 종류": kind}
+        assert_error(result, text, kind)
 
 
 def test_http_polish_alias_preserves_direct_exception():
@@ -87,7 +91,7 @@ def test_http_polish_alias_preserves_direct_exception():
         http_security.current_http.reset(token)
     text = f"Error executing tool build_from_structure: {message}"
     assert str(sdk_error.value) == text
-    assert result.structured_content == {"error": text, "오류 종류": "범위 밖"}
+    assert_error(result, text, "범위 밖")
 
 
 def test_unexpected_exception_stays_with_sdk(monkeypatch):

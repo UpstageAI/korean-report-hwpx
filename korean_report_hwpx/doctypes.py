@@ -12,18 +12,21 @@ from . import guide_content as G
 from . import letter_forms, markdown_lines
 from .document_dates import _normalize_official_dates, _today
 from .engine import annex4, appeal, compose, minutes, official, pages, plans, report
+from .errors import OUT_OF_SCOPE, ClassifiedValueError
 from .structure_limits import validate_structure
 
 
 def _common_ministry(ministry: str) -> None:
     if ministry and ministry != "공통" and ministry not in compose.ministries():
-        raise ValueError(f"지원하지 않는 기관: {ministry} (list_ministries 참고, 비우면 공통 서식)")
+        raise ClassifiedValueError(f"지원하지 않는 기관: {ministry} (list_ministries 참고, 비우면 공통 서식)", kind=OUT_OF_SCOPE)
 
 
 def _press_ministry(ministry: str) -> None:
     if ministry not in compose.ministries():
         if ministry:
-            raise ValueError(f"지원하지 않는 기관: {ministry} (list_ministries에서 기관을 하나 골라 주세요)")
+            raise ClassifiedValueError(
+                f"지원하지 않는 기관: {ministry} (list_ministries에서 기관을 하나 골라 주세요)", kind=OUT_OF_SCOPE
+            )
         raise ValueError(
             f"보도자료는 기관 지정이 필요합니다(52개 중 하나, list_ministries 참고): {ministry or '(없음)'}"
         )
