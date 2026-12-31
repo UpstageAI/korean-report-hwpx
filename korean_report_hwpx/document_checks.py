@@ -288,7 +288,7 @@ def _check_number_units(s, CK):
                     continue
             r = rest.lstrip(" ")
             # 정상(건너뜀) 조건 확인
-            if _is_unit_ok(rest, r, CK):
+            if _is_unit_ok(rest, r, CK, txt[:start]):
                 continue
             # 그 밖 → 경고
             if hit_count < 3 and id(txt) not in block_hit:
@@ -301,12 +301,56 @@ def _check_number_units(s, CK):
     return w
 
 
-def _is_unit_ok(rest, r, CK):
-    """숫자를 건너뛰어야 하는 경우(정상)인지 확인."""
+def _is_hangul(ch):
+    return "가" <= ch <= "힣"
+
+
+def _ends_word(after, last, CK, skip=(), extra=()):
+    """낱말 뒤 글(after)이 바로 끝나거나 조사 하나만 붙고 끝나는지. last는 낱말의 끝 글자(받침에 맞는 조사만 받는다)."""
+    if not after or not _is_hangul(after[0]):
+        return True
+    particles = CK["unit_particles"]
+    final = (ord(last) - ord("가")) % 28  # 받침 번호: 0 없음, 8 ㄹ
+    names = [*particles["any"], *particles["batchim" if final else "open"], *extra]
+    if final == 8:  # ㄹ 받침은 '으로'가 아니라 '로'
+        names = [n for n in names if n != "으로"] + ["로"]
+    return any(after.startswith(n) and not _is_hangul(after[len(n):len(n) + 1] or " ")
+               for n in names if n not in skip)
+
+
+def _is_bound_unit(rest, r, CK):
+    """다른 낱말과 겹치는 단위(벌금·선정·해당 등): 단위 뒤에서 낱말이 끝날 때만 단위로 본다."""
+    for u in CK["units_bound"]:
+        src = r if u in CK["units_bound_spaced"] else rest
+        if src.startswith(u) and _ends_word(src[len(u):], u[-1], CK, CK["units_bound_except"].get(u, ())):
+            return True
+    return False
+
+
+def _is_degree(rest, before, CK):
+    """숫자에 붙은 '도'가 온도·각도 단위인지. 조사 '도'와 글만으로 못 가르면 앞의 단서가 있을 때만 단위로 본다."""
+    if not rest.startswith("도"):
+        return False
+    D = CK["degree"]
+    after = rest[1:]
+    if after and (after[0].isspace() or after[0] == ","):
+        word = after.lstrip()
+        for w in D["range_words"]:
+            if after[0] != "," and word.startswith(w) and _ends_word(word[len(w):], w[-1], CK):
+                return True
+        sentence = re.split(r"[.!?]\s+", before)[-1]
+        return bool(re.search(D["cue_regex"], sentence) or re.search(D["cue_before_regex"], sentence))
+    return _ends_word(after, "도", CK, D["except"], D["extra"])
+
+
+def _is_unit_ok(rest, r, CK, before=""):
+    """숫자를 건너뛰어야 하는 경우(정상)인지 확인. before는 숫자 앞 글('도'를 가를 때만 쓴다)."""
     # units 중 하나로 시작하면 정상
     for u in sorted(CK["units"], key=len, reverse=True):
         if r.startswith(u):
             return True
+    if _is_bound_unit(rest, r, CK) or _is_degree(rest, before, CK):
+        return True
     # 첫 글자가 라틴 문자(A-Z, a-z) 또는 단위 기호
     if r and (('A' <= r[0].upper() <= 'Z') or r[0] in "%℃㎡㎢㎞㎏"):
         return True
