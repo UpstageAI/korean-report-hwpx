@@ -24,10 +24,15 @@ Do not attach original agency documents; describe the format difference in numbe
 | `korean_report_hwpx/doctype.py` | 조사와 기존 import 이름 |
 | `korean_report_hwpx/guide.py` | writing rules, schemas, examples returned by `get_writing_guide` (작성 규칙 글) |
 | `korean_report_hwpx/structure_check.py` | structure checks and normalization behind `check_structure` (구조 점검) |
+| `korean_report_hwpx/format_check.py` | read-only format checks of a finished HWPX package (완성 파일 서식 점검) |
+| `korean_report_hwpx/letter_forms.py` | loading JSON letter-style agency forms, fixed per request (공문형 서식 읽기) |
 | `korean_report_hwpx/press_draft.py` | `draft_press_structure` (보도자료 초안) |
 | `korean_report_hwpx/markdown_export.py` | `.md` export (마크다운 내보내기) |
 | `korean_report_hwpx/engine/compose.py`, `report.py`, `official.py`, `plans.py`, `minutes.py`, `annex4.py` | HWPX composers per document type (문서 종류별 조립) |
 | `korean_report_hwpx/engine/edit.py`, `form.py`, `slots.py` | reading and editing a received HWPX (받은 파일 읽기·고치기·채우기) |
+| `korean_report_hwpx/engine/tab_fill.py` | tab stops after labels in a received form, kept at the original alignment (받은 서식 탭 줄 맞춤) |
+| `korean_report_hwpx/engine/hwp.py`, `cfb.py` | reading HWP 5.x input into the same section·paragraph·table model (HWP 파일 읽기) |
+| `korean_report_hwpx/engine/appeal.py`, `appeal_evidence.py`, `appeal_reason.py` | statutory appeal forms, repeated evidence rows, appeal-reason body (불복 청구 서식·증거 목록·이유서) |
 | `korean_report_hwpx/engine/pages.py`, `fit.py` | page count estimate and line fitting (분량 예측, 줄 맞춤) |
 | `korean_report_hwpx/rules/`, `rules_report/`, `rules_official/`, `rules_letters/`, `templates/` | measured format values per agency (기관별 서식 값). Agency differences live here, not in code. |
 
