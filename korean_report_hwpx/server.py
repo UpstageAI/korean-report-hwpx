@@ -89,6 +89,8 @@ class _ReportServer(MCPServer):
                 raise
             cause = exc.__cause__
             kind = cause.kind if isinstance(cause, _InputError) else INPUT
+            if name not in {tool.name for tool in await self.list_tools()}:  # 찾는 도구가 이 서버에 없다
+                kind = OUT_OF_SCOPE
             text = str(exc)
             texts = [text]
             structured = {"error": text, "오류 종류": kind}

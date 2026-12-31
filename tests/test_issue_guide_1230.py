@@ -67,6 +67,19 @@ def test_unsupported_file_gets_the_fixed_guide(tmp_path):
                   "HWP 3.x 이하 문서는 지원하지 않습니다. HWP 5.x 문서를 지정하세요.")
 
 
+@pytest.mark.parametrize("name", ["translate_hwpx", FAKE])
+def test_unknown_tool_gets_the_fixed_guide(name):
+    result = call(name, {"file": FAKE})
+    text = f"Unknown tool: {name}"
+    assert result.is_error
+    assert result.content == [TextContent(type="text", text=text), TextContent(type="text", text=GUIDE)]
+    assert result.structured_content == {"error": text, "오류 종류": "범위 밖", "알릴 곳": GUIDE}
+    for guide in (result.content[1].text, result.structured_content["알릴 곳"]):
+        assert ISSUE_URL in guide
+        assert "개인정보·API 키는 넣지 마세요" in guide and "do not include personal data or API keys" in guide
+        assert name not in guide
+
+
 @pytest.mark.parametrize("name, arguments", [
     ("build_document", {"structure": SAMPLE, "doc_type": "press_release"}),   # 기관을 비운 보도자료
     ("draft_press_structure", {"facts": FACTS}),
