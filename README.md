@@ -16,6 +16,8 @@
 
 > 결과물은 초안입니다. 한글에서 확인한 뒤 쓰세요. 이 서버는 원고를 외부로 보내지 않습니다.
 
+필요한 기능이 없거나 잘 안 되는 점이 있으면 [이슈로 알려 주세요](https://github.com/UpstageAI/korean-report-hwpx/issues/new/choose). 개인정보·API 키는 넣지 마세요.
+
 ## 설치
 
 **Claude Code** — 한 줄: `claude mcp add korean-report-hwpx -- uvx korean-report-hwpx`

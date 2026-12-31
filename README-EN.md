@@ -16,6 +16,8 @@
 
 > Output is a draft — check it in Hangul before use. This server sends nothing anywhere.
 
+Missing a feature or stuck on something? [Tell us in an issue](https://github.com/UpstageAI/korean-report-hwpx/issues/new/choose). Do not include personal data or API keys.
+
 ## Install
 
 **Claude Code** — one line: `claude mcp add korean-report-hwpx -- uvx korean-report-hwpx`

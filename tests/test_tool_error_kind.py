@@ -11,6 +11,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
 from korean_report_hwpx import doctypes, http_security, letter_forms, server
+from test_issue_guide_1230 import GUIDE
+
+
+def take_guide_off(result, kind):
+    """'범위 밖' 답 끝에 더해진 이슈 안내를 고정 글자와 대조하고 떼어, 나머지가 안내를 넣기 전 답과 똑같은지 보게 한다."""
+    if kind != "범위 밖":
+        return result  # 안내가 잘못 붙으면 부른 쪽의 완전 일치 대조에서 걸린다
+    *content, guide = result.content
+    structured = dict(result.structured_content)
+    assert guide == TextContent(type="text", text=GUIDE)
+    assert structured.pop("알릴 곳") == GUIDE
+    return result.model_copy(update={"content": content, "structured_content": structured})
 
 
 def test_stdio_error_results(tmp_path, monkeypatch):
@@ -40,6 +52,7 @@ def test_stdio_error_results(tmp_path, monkeypatch):
             for name, arguments, kind, detail in cases:
                 expected = f"Error executing tool {name}: {detail}"
                 result = await client.call_tool(name, arguments)
+                result = take_guide_off(result, kind)
                 assert result.is_error
                 assert result.content == [TextContent(type="text", text=expected)]
                 assert result.structured_content == {"error": expected, "오류 종류": kind}
@@ -66,6 +79,7 @@ def test_same_archive_error_text_has_different_causes(tmp_path, monkeypatch):
     unsupported = asyncio.run(call_in_process("read_form", arguments))
     text = "Error executing tool read_form: HWPX 파일 또는 본문 XML을 읽을 수 없음"
     for result, kind in [(missing_entry, "입력"), (unsupported, "범위 밖")]:
+        result = take_guide_off(result, kind)
         assert result.is_error
         assert result.content == [TextContent(type="text", text=text)]
         assert result.structured_content == {"error": text, "오류 종류": kind}
@@ -87,6 +101,7 @@ def test_http_polish_alias_preserves_direct_exception():
         http_security.current_http.reset(token)
     text = f"Error executing tool build_from_structure: {message}"
     assert str(sdk_error.value) == text
+    result = take_guide_off(result, "범위 밖")
     assert result.structured_content == {"error": text, "오류 종류": "범위 밖"}
 
 
