@@ -55,6 +55,28 @@ def test_build_document_placeholder_only(tmp_path, doc_type, lv):
     assert build("○○", "a.hwpx").count("○○") == build("교육", "b.hwpx").count("○○") + 1
 
 
+# 띄어 쓴 같은 기호('○ ○ ○')는 항목 기호가 아니라 자리표시다: 앞쪽을 떼어 글자 수를 줄이지 않는다
+SPACED = [("○ ○", "○ ○"), ("○ ○ ○", "○ ○ ○"), ("○  ○", "○  ○"), ("○\u3000○", "○\u3000○"), ("□ ○ ○", "○ ○"), ("□ - ○ ○ ○", "○ ○ ○"),
+          ("○ ○○", "○○"), ("□ ○", "○"), ("□ □", "□ □")]
+SYMBOLS = ["○○○", "□○○", "ㅇㅇ", "◇◇", "□", "-", "---", "·", "●●", "△△", "※", "*", "**", "**○○**", "□ **○○**", "(○○)", "(목적) ○ ○"]
+
+
+@pytest.mark.parametrize("lv", LEVELS)
+@pytest.mark.parametrize("text, expected", SPACED)
+def test_spaced_placeholder_kept(lv, text, expected):
+    assert C.normalize(text, lv) == expected
+    c = R.ReportComposer("").render(_doc(lv, text))
+    assert list(c.items.values())[-1]["text"].endswith(" " + expected)
+
+
+@pytest.mark.parametrize("lv", LEVELS)
+@pytest.mark.parametrize("text", SYMBOLS)
+def test_symbol_only_item_kept(lv, text):
+    c = R.ReportComposer("").render(_doc(lv, text))
+    expected = re.sub(r"\*\*(.+?)\*\*", r"\1", text.removeprefix("□ "))
+    assert list(c.items.values())[-1]["text"].endswith(" " + expected)
+
+
 def test_pick_spacing_empty_text():
     c = R.ReportComposer("")
     assert c.pick_spacing("", c.level("l1"), 0) == (0, 100)
