@@ -50,7 +50,10 @@ def normalize(text, lv=None):
     """원고 텍스트 정리: 대시류 → '-', 계층 문단 앞에 붙은 기호·공백 제거, 숫자와 단위 사이 빈칸 → 묶음 빈칸(줄 끝에서 안 떨어짐).
     ref/lv='note'는 LEAD_MARK 기호(※, *)를 보존 — item()에서 마크 렌더링 시 중복 방지 위해 normalize 단계에서 유지."""
     text = DASHES.sub("-", text or "").strip()
-    if lv in ("l1", "l2", "l3"): text = LEAD_MARK.sub("", text)
+    if lv in ("l1", "l2", "l3"):
+        body = LEAD_MARK.sub("", text)
+        # 글 전체가 기호('○○' 자리표시 등)면 지우지 않는다: 앞 기호+빈칸만 떼고 마지막 덩이를 본문으로 남김
+        text = body or re.split(r"[\s\u00a0\u3000]+", text)[-1]
     elif lv in ("note", "ref") and text:   # Fix 3: ref/note 기호(※/*) 보존 — mark+공백 형식 유지, 그 외는 단순 strip
         if text[0] in ("※", "*") and len(text) > 1 and text[1] == " ":
             text = text[0] + text[2:].lstrip()   # "※  내용" → "※ 내용" (과도한 공백만 정리)
@@ -378,7 +381,10 @@ class Composer:
         lo = self.R.get("spacing_min", -8)
         rmin = max(95, int(self.R.get("ratio_min", 95)))
         best = None
+        if not txt.strip():   # 본문이 비면(라벨만 있는 문단 등) 나눌 줄이 없다: 기본값
+            return 0, 100
         def short(ls, sp, ra):
+            if not ls: return False
             last = ls[-1].strip()
             fill = F.width(last, L_["pt"], sp, ra, w) / (rest if len(ls) > 1 else first)
             return len(ls) > 1 and (fill < 0.3 or len(last.replace(" ", "")) <= 2)
