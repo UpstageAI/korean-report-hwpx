@@ -197,3 +197,20 @@ def test_report_family_accepts_without_ignore_warning(doc_type, style):
     doc = dict(copy.deepcopy(DOC), heading_style=style, heading_space_before=16)
     r = server.check_structure(doc, doc_type=doc_type)
     assert not any("무시" in w for w in r["warnings"]), (doc_type, r["warnings"])
+
+
+def test_band_multiline_title_stays_in_title_cell():
+    m = R._HEADING_NUMBER.match("Ⅰ. 추진 배경\n및 경과")
+    assert m and m.group(1) == "Ⅰ" and m.group(2) == "추진 배경\n및 경과"
+    doc = copy.deepcopy(DOC)
+    doc["body"][0]["text"] = "Ⅰ. 추진 배경\n및 경과"
+    t = _heading_tables(R.ReportComposer("").render(dict(doc, heading_style="band")).section)[0]
+    cells = re.findall(r"<hp:tc\b.*?</hp:tc>", t, re.S)
+    assert len(cells) == 3 and "Ⅰ" in cells[0] and "및 경과" in cells[2] and "Ⅰ" not in cells[2]
+
+
+@pytest.mark.parametrize("bad", [{"heading_style": "띠"}, {"heading_space_before": 99}])
+def test_press_release_bad_value_is_ignored_not_error(bad):
+    """보도자료는 이 값을 읽지 않으므로 잘못된 값이어도 막지 않고 '무시됨'만 알린다."""
+    r = server.check_structure(dict(copy.deepcopy(DOC), **bad), doc_type="press_release", ministry="행정안전부")
+    assert any("무시" in w for w in r["warnings"])

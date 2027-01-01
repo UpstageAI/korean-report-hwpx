@@ -45,9 +45,10 @@ def _normalize(structure, t):
     if not s["body"]: w.append("body가 비어 있음")
     if "heading_style" in s or "heading_space_before" in s:   # 장 제목 모양 선택지: 만들기 전에 값과 쓰이는 문서 종류를 알린다
         from .engine import report as report_engine
-        report_engine.heading_options(s)   # 잘못된 값은 만들기 전에 막는다(ValueError — 생성 단계와 같은 문구)
-        if spec.document_key != "report":   # 계획서·결과보고는 보고서의 갈래(variant_of="report")
+        if spec.document_key != "report":   # 계획서·결과보고는 보고서의 갈래(variant_of="report"). 그 밖의 문서는 값을 읽지 않으므로 검사 없이 알리기만
             w.append("heading_style·heading_space_before는 보고서·계획서·결과보고에서만 적용됨 — 이 문서 종류에서는 무시됨")
+        else:
+            report_engine.heading_options(s)   # 잘못된 값은 만들기 전에 막는다(ValueError — 생성 단계와 같은 문구)
     checks = spec.checks
     letter = spec.family == "letter"
     deep_items = checks.outline_levels if s.get("outline_numbering") is True else checks.deep_levels
