@@ -6,6 +6,9 @@ import pytest
 
 from korean_report_hwpx import server
 from korean_report_hwpx.engine import report as R
+from korean_report_hwpx.doctypes import VARIANTS
+
+R_PLAN_KEYS = sorted(VARIANTS)
 
 DOC = {
     "title": "민원 담당자 교육 실시계획(안)", "date": "2027. 1. 1.", "dept": "○○과",
@@ -185,3 +188,12 @@ def test_heading_direct_call_keeps_old_default(style, value):
     para = c.heading("Ⅰ. 추진 배경")
     pid = re.search(r'paraPrIDRef="(\d+)"', para).group(1)
     assert re.search(r'<hc:prev value="%s"' % value, _para_pr(c.header, pid))
+
+
+@pytest.mark.parametrize("doc_type", ["report", *R_PLAN_KEYS])
+@pytest.mark.parametrize("style", ["plain", "box", "band"])
+def test_report_family_accepts_without_ignore_warning(doc_type, style):
+    """보고서와 그 갈래(계획서·결과보고 등)는 선택지를 받고 '무시됨' 경고를 내지 않는다."""
+    doc = dict(copy.deepcopy(DOC), heading_style=style, heading_space_before=16)
+    r = server.check_structure(doc, doc_type=doc_type)
+    assert not any("무시" in w for w in r["warnings"]), (doc_type, r["warnings"])
