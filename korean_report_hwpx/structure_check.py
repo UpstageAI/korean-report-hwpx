@@ -43,6 +43,14 @@ def _normalize(structure, t):
     elif len(s["title"]) > 40: w.append(f"제목이 깁니다({len(s['title'])}자) — 40자 안쪽 권장(긴 제목은 두 줄·축소됨)")
     s.setdefault("body", [])
     if not s["body"]: w.append("body가 비어 있음")
+    if "heading_style" in s or "heading_space_before" in s:   # 장 제목 모양 선택지: 만들기 전에 값과 쓰이는 문서 종류를 알린다
+        from .engine import report as report_engine
+        try:
+            report_engine.heading_options(s)
+        except ValueError as e:
+            w.append(str(e))
+        if (spec.variant_of or spec).key != "report":
+            w.append("heading_style·heading_space_before는 보고서·계획서·결과보고에서만 적용됨 — 이 문서 종류에서는 무시됨")
     checks = spec.checks
     letter = spec.family == "letter"
     deep_items = checks.outline_levels if s.get("outline_numbering") is True else checks.deep_levels

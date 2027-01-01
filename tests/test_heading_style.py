@@ -1,0 +1,108 @@
+"""장 제목(Ⅰ. Ⅱ. …) 모양 선택지 structure.heading_style·heading_space_before 회귀 테스트."""
+import copy
+import re
+
+import pytest
+
+from korean_report_hwpx import server
+from korean_report_hwpx.engine import report as R
+
+DOC = {
+    "title": "민원 담당자 교육 실시계획(안)", "date": "2027. 1. 1.", "dept": "○○과",
+    "body": [
+        {"type": "h", "text": "Ⅰ. 추진 배경"},
+        {"type": "l1", "text": "회신문 1건 작성에 평균 95분이 걸림"},
+        {"type": "h", "text": "Ⅱ. 추진 개요"},
+        {"type": "l1", "text": "민원 담당자 60명 대상"},
+    ],
+}
+
+
+def _render(**opts):
+    doc = dict(copy.deepcopy(DOC), **opts)
+    c = R.ReportComposer("").render(doc)
+    return c, c.section
+
+
+def _stable(sec):
+    return re.sub(r'(id|instid|zOrder)="\d+"', r'\1=""', sec)
+
+
+def _heading_tables(sec):
+    return [t for t in re.findall(r"<hp:tbl\b.*?</hp:tbl>", sec, re.S) if "추진 배경" in t or "추진 개요" in t]
+
+
+def _para_pr(header, pid):
+    return re.search(r'<hh:paraPr id="%s".*?</hh:paraPr>' % pid, header, re.S).group(0)
+
+
+def test_default_is_plain_and_unchanged():
+    _, default = _render()
+    _, plain = _render(heading_style="plain")
+    assert _stable(default) == _stable(plain)
+    assert not _heading_tables(default)
+    assert "<hp:t>Ⅰ. 추진 배경</hp:t>" in default
+
+
+def test_band_splits_number_and_title():
+    c, sec = _render(heading_style="band")
+    tbls = _heading_tables(sec)
+    assert len(tbls) == 2
+    t = tbls[0]
+    assert t.count("<hp:tc") == 3 and 'colCnt="3"' in t
+    cells = re.findall(r"<hp:tc\b.*?</hp:tc>", t, re.S)
+    assert "<hp:t>Ⅰ</hp:t>" in cells[0] and "<hp:t>추진 배경</hp:t>" in cells[2]
+    assert "Ⅰ." not in t
+    # 번호 칸 글자는 흰색
+    cid = re.search(r'charPrIDRef="(\d+)"><hp:t>Ⅰ</hp:t>', cells[0]).group(1)
+    assert 'textColor="#FFFFFF"' in re.search(r'<hh:charPr id="%s".*?</hh:charPr>' % cid, c.header, re.S).group(0)
+
+
+def test_box_keeps_full_text_in_one_cell():
+    _, sec = _render(heading_style="box")
+    t = _heading_tables(sec)[0]
+    assert t.count("<hp:tc") == 1 and "<hp:t>Ⅰ. 추진 배경</hp:t>" in t
+
+
+def test_band_without_number_falls_back_to_box():
+    doc = copy.deepcopy(DOC)
+    doc["body"][0]["text"] = "추진 배경"
+    c = R.ReportComposer("").render(dict(doc, heading_style="band"))
+    t = _heading_tables(c.section)[0]
+    assert t.count("<hp:tc") == 1
+
+
+@pytest.mark.parametrize("style", ["plain", "box", "band"])
+def test_space_before_and_keep_with_next(style):
+    c, sec = _render(heading_style=style, heading_space_before=18)
+    start = sec.index("추진 배경")
+    para = [m for m in re.finditer(r'<hp:p\b[^>]*paraPrIDRef="(\d+)"[^>]*>', sec[:start])]
+    # 표를 품은 문단은 표 시작 바로 앞 문단, 일반 문단은 마지막 문단
+    target = para[-1]
+    if style != "plain":
+        tbl_at = sec.rindex("<hp:tbl", 0, start)
+        target = [m for m in para if m.start() < tbl_at][-1]
+    pp = _para_pr(c.header, target.group(1))
+    assert 'keepWithNext="1"' in pp
+    assert re.search(r'<hc:prev value="1800"', pp)
+
+
+def test_default_space_is_10pt():
+    c, sec = _render()
+    start = sec.index("Ⅰ. 추진 배경")
+    pid = re.findall(r'<hp:p\b[^>]*paraPrIDRef="(\d+)"', sec[:start])[-1]
+    assert re.search(r'<hc:prev value="1000"', _para_pr(c.header, pid))
+
+
+@pytest.mark.parametrize("bad", [{"heading_style": "띠"}, {"heading_space_before": 99},
+                                 {"heading_space_before": True}, {"heading_space_before": "16"}])
+def test_bad_values_rejected(bad):
+    with pytest.raises(ValueError):
+        R.heading_options(bad)
+    with pytest.raises(ValueError, match="heading_"):   # 점검 단계에서 한국어 오류로 막힘(파일을 만들기 전)
+        server.check_structure(dict(copy.deepcopy(DOC), **bad), doc_type="report")
+
+
+def test_press_release_warns_ignored():
+    r = server.check_structure(dict(copy.deepcopy(DOC), heading_style="band"), doc_type="press_release", ministry="행정안전부")
+    assert any("heading_style" in w and "무시" in w for w in r["warnings"])

@@ -17,6 +17,13 @@ ROOT = C.ROOT
 COMMON = "공통"
 STYLES = ("standard", "simplified")
 REPORT_KINDS = ("standard", "internal")
+# 장 제목(Ⅰ. Ⅱ. …, type "h") 모양 — structure.heading_style.
+# plain: 지금까지와 같은 일반 문단(기본값, 기존 출력 그대로).
+# box: 1행 1칸 표에 네 변 가는 선.
+# band: 1행 3칸 띠 = 번호 칸(제목 상자 색 바탕·흰 글자) | 좁은 간격 칸 | 제목 칸(네 변 가는 선). 참고·붙임 쪽 머리 실측과 같은 꼴.
+HEADING_STYLES = ("plain", "box", "band")
+HEADING_SPACE_MAX = 40.0   # structure.heading_space_before(pt) 상한
+_HEADING_NUMBER = re.compile(r"^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]|(?:X{0,3})(?:IX|IV|V?I{1,3}|V)|[1-9][0-9]?)\s*[.．]\s*(\S.*)$")
 
 
 def ministries():
@@ -199,9 +206,51 @@ class ReportComposer(C.Composer):
         # Fix 2: 표 다음 소제목은 prev 파라미터로 지정된 값 사용, 그 외는 기본 간소화/표준 값
         if prev is None:
             prev = 1000 if self.style == "simplified" else 0
+        space = getattr(self, "heading_space_before", None)
+        if space is not None:   # structure.heading_space_before(pt)가 있으면 모든 장 제목 위 간격을 그 값으로
+            prev = int(round(space * 100))
+        text = text.strip("* ")
+        shape = getattr(self, "heading_style", "plain")
+        if shape != "plain":
+            return self._heading_table(text, prev, hc, L_["pt"] + 1, shape)
         # 간소화 모드: 개요 수준 지정 안 함 (6차 수정)
         return self.p(self.para_pr("JUSTIFY", L_["line"], keep=True, prev=prev, heading_level=None),
-                      [(hc, text.strip("* "))], outline_level=None)
+                      [(hc, text)], outline_level=None)
+
+    def _heading_table(self, text, prev, hc, pt, shape):
+        """장 제목을 표로 감싼다(heading_style box·band). 표를 담은 문단에 위 간격(prev)과 '다음 문단과 같은 쪽'을 준다.
+        band는 'Ⅰ. 추진 배경'을 번호 칸 'Ⅰ'과 제목 칸 '추진 배경'으로 나눈다. 번호가 없으면 box로 그린다."""
+        tb = self.R["title_box"]
+        tw = self.text_w - X.TEXT_PAD
+        h = int(pt * X.PT * 1.25 + 800)
+        thin = "0.12 mm"
+        m = _HEADING_NUMBER.match(text) if shape == "band" else None
+        if m:
+            label, title = m.group(1), m.group(2).strip()
+            fill = tb.get("fill") or "#000080"
+            font = tb.get("font") or "HY헤드라인M"
+            wd = C.WIDTHS.get(font) or C.WIDTHS["바탕"]
+            w1 = max(int(tw * 0.08), int(C.F.width(label, pt, 0, 100, wd) * 1.15 + 600))
+            w2 = max(400, int(tw * 0.016)); w3 = tw - w1 - w2
+            lab = self.char(font, pt, 0, bool(tb.get("bold")), "#FFFFFF")
+            c1 = self.cell(0, 0, w1, h, self.p(self.para_pr("CENTER", 100), [(lab, label)]),
+                           self.border_sides({s: thin for s in X.SIDES}, color=fill, fill=fill))
+            c2 = self.cell(1, 0, w2, h, self.p(self.para_pr("CENTER", 100), [(self.char("바탕", 10.0), "")]),
+                           self.border(None, "NONE"), margin=X.NO_MARGIN)
+            c3 = self.cell(2, 0, w3, h, self.p(self.para_pr("LEFT", 100), [(hc, title)]),
+                           self.border_sides({s: thin for s in X.SIDES}), margin=(566, 141, 141, 141))
+            rows, ncol = [c1 + c2 + c3], 3
+        else:
+            c1 = self.cell(0, 0, tw, h, self.p(self.para_pr("LEFT", 100), [(hc, text)]),
+                           self.border_sides({s: thin for s in X.SIDES}), margin=(566, 566, 141, 141))
+            rows, ncol = [c1], 1
+        tbl = X.tbl_xml(C._rid(), self.border(None, "NONE"), 1, ncol, int(tw), h,
+                        "".join(f"<hp:tr>{r}</hp:tr>" for r in rows), align="LEFT")
+        return self.p_raw(self.para_pr("LEFT", 100, prev=prev, keep=True), self.char("바탕", 10.0), tbl) + self._heading_gap()
+
+    def _heading_gap(self):
+        """표로 그린 장 제목 뒤 4pt 빈 문단(다음 문단과 같은 쪽) — 표 바로 아래 □가 표 선에 붙지 않게."""
+        return self.p(self.para_pr("JUSTIFY", 100, prev=0, nxt=0, keep=True), [(self.char("바탕", 4.0), "")])
 
     def item(self, lv, text, *, heading_level=None):
         if heading_level is not None:
@@ -211,6 +260,7 @@ class ReportComposer(C.Composer):
     # ── 조립 ──
     def render(self, doc):
         """문서를 조립해 self.section(본문 XML)·self.preview를 채운다. 저장은 save() — 분량 예측이 저장 전 XML을 그대로 쓴다."""
+        self.heading_style, self.heading_space_before = heading_options(doc)
         outline = doc.get("outline_numbering") is True
         if outline:
             self.header = B.with_body_outline(self.header)
@@ -309,6 +359,20 @@ class ReportComposer(C.Composer):
             bf = _bf(top, bottom, left, right, fill)
             return re.sub(r'borderFillIDRef="[^"]*"', f'borderFillIDRef="{bf}"', tc_xml, count=1)
         return re.sub(r'<hp:tc\b[^>]*>.*?</hp:tc>', cell_repl, tbl_xml, flags=re.S)
+
+
+def heading_options(doc):
+    """structure의 장 제목 선택지 → (heading_style, heading_space_before pt 또는 None). 잘못된 값은 ValueError."""
+    shape = doc.get("heading_style")
+    shape = "plain" if shape in (None, "") else shape
+    if shape not in HEADING_STYLES:
+        raise ValueError(f"heading_style은 {' · '.join(HEADING_STYLES)} 중 하나: {shape!r}")
+    space = doc.get("heading_space_before")
+    if space is not None:
+        if isinstance(space, bool) or not isinstance(space, (int, float)) or not 0 <= space <= HEADING_SPACE_MAX:
+            raise ValueError(f"heading_space_before는 0~{HEADING_SPACE_MAX:g} 사이 숫자(pt): {space!r}")
+        space = float(space)
+    return shape, space
 
 
 # 기존 번호 접두사 제거용 정규식: 텍스트 앞에 이미 붙은 번호(Ⅰ. 1. 가. 1) 가) 등)를 제거
