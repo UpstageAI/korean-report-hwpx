@@ -407,10 +407,11 @@ Every document type (report, press release, draft approval document) uses A4 (21
 </details>
 
 <details>
-<summary><b>Authorship (Solar Pro 4, Claude, Codex) and review (Antigravity, Claude)</b></summary>
+<summary><b>Authorship (Solar Pro 4, Claude, Codex) and review (Codex, Claude)</b></summary>
 
-- Code: Anthropic Claude and OpenAI Codex write new features, fixes and cleanups on top of the original skeleton written by Upstage Solar Pro 4.
-- Code review: a model other than the one that wrote the change reviews it. Google Antigravity does this; when Antigravity is unavailable, a different Claude model than the author reviews it in a fresh session. Earlier versions were reviewed by CodeSolar (service since discontinued).
+- Code: the first releases (0.1.0–0.2.1) were written with Anthropic Claude. From 0.3.0 to 0.5.1 (October–November 2026), Upstage Solar Pro 4 (Solar Code CLI) wrote the feature skeletons and Claude fixed and tested them. Since then Claude and OpenAI Codex write new features, fixes and cleanups.
+- AI at run time: this server calls no generative AI. Your AI writes the text; the server only gives writing rules, checks the structure and builds the file.
+- Code review: a model other than the one that wrote the change reviews it. OpenAI Codex does this; when Codex wrote the change or is unavailable, a Claude model other than the author reviews it in a fresh session. Google Antigravity also reviewed in December 2026. Until early December 2026, CodeSolar, a Solar Pro 4-based PR review tool (since discontinued), did the review.
 - Merge conditions: the review passes and the full test suite passes. Changes that should not alter behavior are merged only when tool output and generated files match the previous version.
 - Answer keys and sources: format values come from measurements of original Korea.kr policy-briefing press releases and the Regulation on the Operation and Innovation of Administrative Affairs; page-count test answers come from documents measured in Hancom Office Hangul.
 - Per-version changes are in the [CHANGELOG](CHANGELOG.md).
