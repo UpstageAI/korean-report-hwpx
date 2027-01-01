@@ -77,39 +77,24 @@ def test_symbol_only_item_kept(lv, text):
     assert list(c.items.values())[-1]["text"].endswith(" " + expected)
 
 
-# 서로 다른 기호가 섞여도 글 전체가 기호면 줄이지 않는다. 떼는 것은 빈칸이 뒤따르는 한 글자 항목 기호뿐이다
-MIXED = [(t, t) for t in ["○○●●", "○●", "●○", "○○△△", "○×", "○/×", "○○, ○○", "○○(○○)", "○○~○○", "○○ ●●", "○○ / ○○", "○ / ○", "○ · ○",
-                          "○, ○", "● ○○", "※ ○○", "ㅇㅇ●●", "□□**○○**"]]
-MIXED += [("□ ○○●●", "○○●●"), ("- ○●", "○●"), ("□ ●●", "●●"), ("□ (○○)", "(○○)"), ("- ○○ - ○○", "○○ - ○○"), ("□ ○ / ○", "○ / ○")]
-# 기호 뒤에 글자·숫자가 이어지는 입력은 전과 같다
-WITH_WORDS = [("□[ㅇ]", "[ㅇ]"), ("○[ㅇ]", "[ㅇ]"), ("□ ㅇㅇ과", "과"), ("□추진 배경", "추진 배경"), ("□ - 추진 배경", "추진 배경"),("□ 3개", "3개"), ("●● 현황", "●● 현황")]
+# 종전 규칙(LEAD_MARK)이 글을 다 지우지 않는 입력은 0.14.0과 한 글자도 다르지 않다
+SAME_AS_OLD = ["○○●●", "○●", "●○", "○○△△", "○×", "○/×", "○○, ○○", "○○(○○)", "○○~○○", "○○ ●●", "○○ / ○○", "○ / ○", "○, ○", "● ○○",
+               "※ ○○", "ㅇㅇ●●", "ㅇㅇ?", "□□**○○**", "□ ○○●●", "- ○●", "□ ●●", "□ (○○)", "□ ○ / ○",
+               "□[ㅇ]", "○[ㅇ]", "ㅇ(ㅇ) 현황", "□ ㅇㅇ과", "○○시 민원", "□ 3개", "- ㅇ 가", "◇ A안", "●● 현황", "○ 추진 배경",
+               "□추진 배경", "□ - 추진 배경", "□ **○○**", "**○○**", "(○○)"]
+
+
+def _old(text):
+    return C.bind_units(C.LEAD_MARK.sub("", C.DASHES.sub("-", text).strip()))
 
 
 @pytest.mark.parametrize("lv", LEVELS)
-@pytest.mark.parametrize("text, expected", MIXED)
-def test_mixed_symbols_kept(lv, text, expected):
-    assert C.normalize(text, lv) == expected
-    c = R.ReportComposer("").render(_doc(lv, text))
-    assert list(c.items.values())[-1]["text"].endswith(" " + expected.replace("**", ""))
-
-
-@pytest.mark.parametrize("lv", LEVELS)
-@pytest.mark.parametrize("text, expected", WITH_WORDS)
-def test_mark_before_words_unchanged(lv, text, expected):
-    assert C.normalize(text, lv) == expected
+@pytest.mark.parametrize("text", SAME_AS_OLD)
+def test_nonempty_old_result_unchanged(lv, text):
+    assert _old(text), text   # 이 목록은 종전 규칙으로 빈 글이 되지 않는 입력만
+    assert C.normalize(text, lv) == _old(text)
 
 
 def test_pick_spacing_empty_text():
     c = R.ReportComposer("")
     assert c.pick_spacing("", c.level("l1"), 0) == (0, 100)
-
-
-# 앞 기호를 뗀 나머지에 글자·숫자가 있으면 0.14.0과 같은 결과(종전 LEAD_MARK만 뗌)
-OLD_RULE_INPUTS = ["□[ㅇ]", "○[ㅇ]", "ㅇ(ㅇ) 현황", "□ ㅇㅇ과", "○○시 민원", "□ 3개", "- ㅇ 가", "◇ A안", "●● 현황", "○ 추진 배경"]
-
-
-@pytest.mark.parametrize("lv", LEVELS)
-@pytest.mark.parametrize("text", OLD_RULE_INPUTS)
-def test_text_with_words_matches_old_rule(lv, text):
-    old = C.bind_units(C.LEAD_MARK.sub("", C.DASHES.sub("-", text).strip()))
-    assert C.normalize(text, lv) == old

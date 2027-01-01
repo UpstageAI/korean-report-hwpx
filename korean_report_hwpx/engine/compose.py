@@ -53,10 +53,9 @@ def normalize(text, lv=None):
     ref/lv='note'는 LEAD_MARK 기호(※, *)를 보존 — item()에서 마크 렌더링 시 중복 방지 위해 normalize 단계에서 유지."""
     text = DASHES.sub("-", text or "").strip()
     if lv in ("l1", "l2", "l3"):
-        # 글 전체가 기호(글자·숫자 없음: '○○', '○○●●', '○○, ○○' 등)면 자리표시로 보아 SPACED_MARK만 뗀다('□ ○○' → '○○')
-        # 앞 기호(LEAD_MARK)를 뗀 나머지에 글자·숫자가 하나라도 있으면 종전 규칙 그대로(0.14.0과 같은 결과)
-        symbols_only = not any(ch.isalnum() for ch in LEAD_MARK.sub("", text))
-        text = (SPACED_MARK if symbols_only else LEAD_MARK).sub("", text)
+        # 종전 규칙(LEAD_MARK)이 글 전체를 지우는 입력('○○' 자리표시 등)만 바꾼다: 빈칸이 뒤따르는 한 글자 항목 기호만 뗀다.
+        # 그 밖의 입력은 0.14.0과 같은 결과
+        text = LEAD_MARK.sub("", text) or SPACED_MARK.sub("", text)
     elif lv in ("note", "ref") and text:   # Fix 3: ref/note 기호(※/*) 보존 — mark+공백 형식 유지, 그 외는 단순 strip
         if text[0] in ("※", "*") and len(text) > 1 and text[1] == " ":
             text = text[0] + text[2:].lstrip()   # "※  내용" → "※ 내용" (과도한 공백만 정리)
