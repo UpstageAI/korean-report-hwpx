@@ -77,6 +77,28 @@ def test_symbol_only_item_kept(lv, text):
     assert list(c.items.values())[-1]["text"].endswith(" " + expected)
 
 
+# 서로 다른 기호가 섞여도 글 전체가 기호면 줄이지 않는다. 떼는 것은 빈칸이 뒤따르는 한 글자 항목 기호뿐이다
+MIXED = [(t, t) for t in ["○○●●", "○●", "●○", "○○△△", "○×", "○/×", "○○, ○○", "○○(○○)", "○○~○○", "○○ ●●", "○○ / ○○", "○ / ○", "○ · ○",
+                          "○, ○", "● ○○", "※ ○○", "ㅇㅇ●●", "□□**○○**"]]
+MIXED += [("□ ○○●●", "○○●●"), ("- ○●", "○●"), ("□ ●●", "●●"), ("□ (○○)", "(○○)"), ("- ○○ - ○○", "○○ - ○○"), ("□ ○ / ○", "○ / ○")]
+# 기호 뒤에 글자·숫자가 이어지는 입력은 전과 같다
+WITH_WORDS = [("□추진 배경", "추진 배경"), ("□ - 추진 배경", "추진 배경"),("□ 3개", "3개"), ("●● 현황", "●● 현황")]
+
+
+@pytest.mark.parametrize("lv", LEVELS)
+@pytest.mark.parametrize("text, expected", MIXED)
+def test_mixed_symbols_kept(lv, text, expected):
+    assert C.normalize(text, lv) == expected
+    c = R.ReportComposer("").render(_doc(lv, text))
+    assert list(c.items.values())[-1]["text"].endswith(" " + expected.replace("**", ""))
+
+
+@pytest.mark.parametrize("lv", LEVELS)
+@pytest.mark.parametrize("text, expected", WITH_WORDS)
+def test_mark_before_words_unchanged(lv, text, expected):
+    assert C.normalize(text, lv) == expected
+
+
 def test_pick_spacing_empty_text():
     c = R.ReportComposer("")
     assert c.pick_spacing("", c.level("l1"), 0) == (0, 100)

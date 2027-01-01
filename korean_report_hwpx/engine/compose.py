@@ -29,6 +29,8 @@ HU_MM = 283.465
 esc = lambda s: X.escape(s).replace("\u00a0", "<hp:nbSpace/>")   # 묶음 빈칸
 DASHES = re.compile("[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 LEAD_MARK = re.compile(r"^[\s\u00a0\u3000\-·•∙ㅇ○◦❍□■▪◇◆]+")
+# 빈칸이 뒤따르는 한 글자 항목 기호. 같은 기호가 한 글자씩 띄어 다시 나오면('○ ○ ○', '○ / ○') 항목 기호가 아니라 자리표시다
+SPACED_MARK = re.compile(r"^(?:([\-·•∙ㅇ○◦❍□■▪◇◆])\s+(?!\s|(?:\S\s+)*\1(?:\s|$)))+")
 UNIT = r"(?:\d|원|명|건|%|개|억|만|천|곳|대|종|배|년|월|일|시간|회|가구|세대|kg|km|㎡|㎞)"
 NUM_UNIT = re.compile(r"(\d[\d,.]*[천만억조]*)[ \t]+(?=" + UNIT + ")")
 
@@ -51,9 +53,9 @@ def normalize(text, lv=None):
     ref/lv='note'는 LEAD_MARK 기호(※, *)를 보존 — item()에서 마크 렌더링 시 중복 방지 위해 normalize 단계에서 유지."""
     text = DASHES.sub("-", text or "").strip()
     if lv in ("l1", "l2", "l3"):
-        # 글 전체가 기호('○○' 자리표시 등)면 지우지 않는다: 빈칸이 뒤따르는 한 글자 앞 기호만 뗀다('□ ○○' → '○○', '○○ ○○'는 그대로).
-        # 같은 기호가 띄어 이어지면('○ ○ ○') 앞 기호가 아니라 자리표시이므로 떼지 않는다
-        text = LEAD_MARK.sub("", text) or re.sub(r"^(?:(\S)\s+(?!\s*\1(?:\s|$)))+", "", text)
+        # 글 전체가 기호(글자·숫자 없음: '○○', '○○●●', '○○, ○○' 등)면 자리표시로 보아 SPACED_MARK만 뗀다('□ ○○' → '○○')
+        symbols_only = not any(ch.isalnum() and ch != "ㅇ" for ch in text)
+        text = (SPACED_MARK if symbols_only else LEAD_MARK).sub("", text)
     elif lv in ("note", "ref") and text:   # Fix 3: ref/note 기호(※/*) 보존 — mark+공백 형식 유지, 그 외는 단순 strip
         if text[0] in ("※", "*") and len(text) > 1 and text[1] == " ":
             text = text[0] + text[2:].lstrip()   # "※  내용" → "※ 내용" (과도한 공백만 정리)
