@@ -164,7 +164,7 @@ Save a file like the one below in that folder. `doc_type` is a unique ID that st
 | 1-page report rules | "The first page is the whole report": overview as a table, each □ compressed to one sentence, filled so nobody has to ask back, details in attachments (in the writing guide) |
 | Character spacing | Spacing and width are chosen per paragraph so the last line does not end with one or two characters. With macOS + Hangul, `polish=True` refines this against the real line layout |
 | Editable outline numbering | Set `"outline_numbering": true` in the document structure to let Hangul renumber report and official draft items when you insert, delete, or change their level. This also covers report appendices. |
-| Chapter heading box or band | Set `"heading_style": "band"` (number cell with a colored fill plus a title cell) or `"box"` (a ruled box) in the structure to set chapter headings (Ⅰ. Ⅱ. …) apart from the body. The default stays a plain paragraph (`"plain"`). To change only the space above, use `"heading_space_before"` (pt, default 10) |
+| Chapter heading box or band | Set `"heading_style": "band"` (number cell with a colored fill plus a title cell) or `"box"` (a ruled box) in the structure to set chapter headings (Ⅰ. Ⅱ. …) apart from the body. The default stays a plain paragraph (`"plain"`). To change only the space above, use `"heading_space_before"` (pt; body chapter headings default to 10) |
 | Three styles | Standard · internal approval (`report_kind="internal"`) · simplified (`style="simplified"`, with Markdown output) |
 
 </details>

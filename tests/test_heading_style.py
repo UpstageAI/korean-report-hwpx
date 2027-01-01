@@ -177,9 +177,11 @@ def test_gap_after_heading_table_keeps_with_next(style):
     assert 'height="400"' in re.search(r'<hh:charPr id="%s".*?</hh:charPr>' % cid, c.header, re.S).group(0)
 
 
-def test_heading_default_prev_is_10pt():
-    c = R.ReportComposer("")
+@pytest.mark.parametrize("style,value", [("standard", "0"), ("simplified", "1000")])
+def test_heading_direct_call_keeps_old_default(style, value):
+    """본문 조립 밖에서 prev 없이 부르면 옛 기본값(표준 0pt·간소화 10pt) 그대로."""
+    c = R.ReportComposer("", style=style)
     c.heading_style, c.heading_space_before = "plain", None
     para = c.heading("Ⅰ. 추진 배경")
     pid = re.search(r'paraPrIDRef="(\d+)"', para).group(1)
-    assert re.search(r'<hc:prev value="1000"', _para_pr(c.header, pid))
+    assert re.search(r'<hc:prev value="%s"' % value, _para_pr(c.header, pid))
