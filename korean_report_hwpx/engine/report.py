@@ -198,14 +198,14 @@ class ReportComposer(C.Composer):
 
     def heading(self, text, prev=None):
         """소제목(Ⅰ. 추진 배경 등): 상자 서체, □ 크기 +1pt, 다음 문단과 같은 쪽.
-        prev 지정 시 해당 문단 위(prev) 값을 사용 (표 다음 소제목 간격용 — Fix 2).
-        prev 미지정 시 간소화 모드는 10pt(1000), 표준은 0."""
+        prev 지정 시 해당 문단 위(prev) 값을 사용. 본문 조립(blocks)은 늘 10pt(1000)를 넘기고, 미지정도 10pt.
+        structure.heading_space_before가 있으면 그 값(pt)이 prev보다 앞선다."""
         L_ = self.level("l1"); tb = self.R["title_box"]
         hc = self.char(tb.get("font") or "HY헤드라인M", L_["pt"] + 1, -2, bool(tb.get("bold")))
         # 간소화 모드: 소제목 문단 위 10pt(prev=1000) 적용 (첫 소제목 포함)
         # Fix 2: 표 다음 소제목은 prev 파라미터로 지정된 값 사용, 그 외는 기본 간소화/표준 값
         if prev is None:
-            prev = 1000 if self.style == "simplified" else 0
+            prev = 1000
         space = getattr(self, "heading_space_before", None)
         if space is not None:   # structure.heading_space_before(pt)가 있으면 모든 장 제목 위 간격을 그 값으로
             prev = int(round(space * 100))

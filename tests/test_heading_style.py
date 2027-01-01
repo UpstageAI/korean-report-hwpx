@@ -137,7 +137,8 @@ def test_band_fill_and_borders():
     fill = c.R["title_box"].get("fill") or "#000080"
     assert re.search(r'faceColor="%s"' % fill, label, re.I)
     assert all(v == ("SOLID", "0.12 mm") for v in _sides(title).values()) and len(_sides(title)) == 4
-    assert "faceColor" not in title or 'faceColor="none"' in title.lower()
+    face = re.search(r'faceColor="([^"]*)"', title)
+    assert face is None or face.group(1).lower() == "none"   # 제목 칸은 채움 없음
 
 
 def test_box_four_thin_sides():
@@ -160,3 +161,25 @@ def test_default_space_10pt_everywhere(style, kind):
         start = sec.index(name)
         pid = re.findall(r'<hp:p\b[^>]*paraPrIDRef="(\d+)"', sec[:start])[-1]
         assert re.search(r'<hc:prev value="1000"', _para_pr(c.header, pid)), (style, kind, name)
+
+
+@pytest.mark.parametrize("style", ["box", "band"])
+def test_gap_after_heading_table_keeps_with_next(style):
+    """표로 그린 장 제목 바로 뒤 4pt 빈 문단이 있고, 그 문단도 다음 문단과 같은 쪽."""
+    c, sec = _render(heading_style=style)
+    end = sec.index("</hp:tbl>", sec.index("추진 배경")) + len("</hp:tbl>")
+    after = sec[end:sec.index("회신문 1건")]
+    gap = re.search(r'<hp:p\b[^>]*paraPrIDRef="(\d+)"[^>]*>.*?</hp:p>', after[after.index("<hp:p"):], re.S)
+    assert gap and "<hp:t>" not in gap.group(0).replace("<hp:t></hp:t>", "")
+    pp = _para_pr(c.header, gap.group(1))
+    assert 'keepWithNext="1"' in pp
+    cid = re.search(r'charPrIDRef="(\d+)"', gap.group(0)).group(1)
+    assert 'height="400"' in re.search(r'<hh:charPr id="%s".*?</hh:charPr>' % cid, c.header, re.S).group(0)
+
+
+def test_heading_default_prev_is_10pt():
+    c = R.ReportComposer("")
+    c.heading_style, c.heading_space_before = "plain", None
+    para = c.heading("Ⅰ. 추진 배경")
+    pid = re.search(r'paraPrIDRef="(\d+)"', para).group(1)
+    assert re.search(r'<hc:prev value="1000"', _para_pr(c.header, pid))
