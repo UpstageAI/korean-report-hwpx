@@ -54,7 +54,8 @@ def normalize(text, lv=None):
     text = DASHES.sub("-", text or "").strip()
     if lv in ("l1", "l2", "l3"):
         # 글 전체가 기호(글자·숫자 없음: '○○', '○○●●', '○○, ○○' 등)면 자리표시로 보아 SPACED_MARK만 뗀다('□ ○○' → '○○')
-        symbols_only = not any(ch.isalnum() and ch != "ㅇ" for ch in text)
+        # 앞 기호(LEAD_MARK)를 뗀 나머지에 글자·숫자가 하나라도 있으면 종전 규칙 그대로(0.14.0과 같은 결과)
+        symbols_only = not any(ch.isalnum() for ch in LEAD_MARK.sub("", text))
         text = (SPACED_MARK if symbols_only else LEAD_MARK).sub("", text)
     elif lv in ("note", "ref") and text:   # Fix 3: ref/note 기호(※/*) 보존 — mark+공백 형식 유지, 그 외는 단순 strip
         if text[0] in ("※", "*") and len(text) > 1 and text[1] == " ":

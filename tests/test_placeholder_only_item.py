@@ -82,7 +82,7 @@ MIXED = [(t, t) for t in ["○○●●", "○●", "●○", "○○△△", "�
                           "○, ○", "● ○○", "※ ○○", "ㅇㅇ●●", "□□**○○**"]]
 MIXED += [("□ ○○●●", "○○●●"), ("- ○●", "○●"), ("□ ●●", "●●"), ("□ (○○)", "(○○)"), ("- ○○ - ○○", "○○ - ○○"), ("□ ○ / ○", "○ / ○")]
 # 기호 뒤에 글자·숫자가 이어지는 입력은 전과 같다
-WITH_WORDS = [("□추진 배경", "추진 배경"), ("□ - 추진 배경", "추진 배경"),("□ 3개", "3개"), ("●● 현황", "●● 현황")]
+WITH_WORDS = [("□[ㅇ]", "[ㅇ]"), ("○[ㅇ]", "[ㅇ]"), ("□ ㅇㅇ과", "과"), ("□추진 배경", "추진 배경"), ("□ - 추진 배경", "추진 배경"),("□ 3개", "3개"), ("●● 현황", "●● 현황")]
 
 
 @pytest.mark.parametrize("lv", LEVELS)
@@ -102,3 +102,14 @@ def test_mark_before_words_unchanged(lv, text, expected):
 def test_pick_spacing_empty_text():
     c = R.ReportComposer("")
     assert c.pick_spacing("", c.level("l1"), 0) == (0, 100)
+
+
+# 앞 기호를 뗀 나머지에 글자·숫자가 있으면 0.14.0과 같은 결과(종전 LEAD_MARK만 뗌)
+OLD_RULE_INPUTS = ["□[ㅇ]", "○[ㅇ]", "ㅇ(ㅇ) 현황", "□ ㅇㅇ과", "○○시 민원", "□ 3개", "- ㅇ 가", "◇ A안", "●● 현황", "○ 추진 배경"]
+
+
+@pytest.mark.parametrize("lv", LEVELS)
+@pytest.mark.parametrize("text", OLD_RULE_INPUTS)
+def test_text_with_words_matches_old_rule(lv, text):
+    old = C.bind_units(C.LEAD_MARK.sub("", C.DASHES.sub("-", text).strip()))
+    assert C.normalize(text, lv) == old
