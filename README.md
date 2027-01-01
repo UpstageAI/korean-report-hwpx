@@ -407,10 +407,11 @@ korean-report-hwpx --http          # http://127.0.0.1:8002/mcp
 </details>
 
 <details>
-<summary><b>작성 주체(Solar Pro 4·Claude·Codex)와 검토(Antigravity·Claude)</b></summary>
+<summary><b>작성 주체(Solar Pro 4·Claude·Codex)와 검토(Codex·Claude)</b></summary>
 
-- 코드 작성: Upstage Solar Pro 4가 처음 짠 뼈대 위에 Anthropic Claude와 OpenAI Codex가 기능 추가·고침·정리를 씁니다.
-- 코드 검토: 만든 AI와 다른 모델이 검토합니다. Google Antigravity가 맡고, Antigravity를 쓸 수 없을 때는 만든 쪽과 다른 Claude 모델이 새 창에서 맡습니다. 예전 판은 CodeSolar(서비스 종료)가 검토했습니다.
+- 코드 작성: 처음 판(0.1.0~0.2.1)은 Anthropic Claude와 함께 짰고, 0.3.0~0.5.1(2026년 10~11월)은 Upstage Solar Pro 4(Solar Code CLI)가 기능 뼈대를 짜고 Claude가 고치고 시험했습니다. 그 뒤로는 Claude와 OpenAI Codex가 기능 추가·고침·정리를 씁니다.
+- 실행 중 AI: 이 서버는 생성형 AI를 부르지 않습니다. 글은 사용자 AI가 쓰고, 서버는 작성 규칙 안내·구조 점검·파일 생성만 합니다.
+- 코드 검토: 만든 AI와 다른 모델이 검토합니다. OpenAI Codex가 맡고, Codex가 만든 변경이거나 Codex를 쓸 수 없을 때는 만든 쪽과 다른 Claude 모델이 새 창에서 맡습니다. 2026년 12월에는 Google Antigravity도 검토했습니다. 2026년 12월 초까지는 Solar Pro 4 기반 PR 검토 도구 CodeSolar(서비스 종료)가 검토했습니다.
 - 합치는 조건: 검토 통과와 전체 시험 통과. 동작을 바꾸지 않는 정리는 이전 판과 도구 출력·만든 파일을 견줘 다른 곳이 없어야 합칩니다.
 - 정답·근거: 서식 규칙값은 정책브리핑 보도자료 원본 실측과 「행정업무의 운영 및 혁신에 관한 규정」에서, 쪽수 시험 정답은 한컴오피스 한글 실측 문서에서 가져옵니다.
 - 버전별 변경 내용은 [CHANGELOG](CHANGELOG.md)에 있습니다.
