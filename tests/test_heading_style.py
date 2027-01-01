@@ -106,3 +106,57 @@ def test_bad_values_rejected(bad):
 def test_press_release_warns_ignored():
     r = server.check_structure(dict(copy.deepcopy(DOC), heading_style="band"), doc_type="press_release", ministry="행정안전부")
     assert any("heading_style" in w and "무시" in w for w in r["warnings"])
+
+
+@pytest.mark.parametrize("text,label,title", [
+    ("X. 향후 계획", "X", "향후 계획"), ("IX. 행정 사항", "IX", "행정 사항"), ("XI. 붙임", "XI", "붙임"),
+    ("XIV. 기타", "XIV", "기타"), ("Ⅻ. 결론", "Ⅻ", "결론"), ("3. 추진 일정", "3", "추진 일정")])
+def test_band_number_forms(text, label, title):
+    m = R._HEADING_NUMBER.match(text)
+    assert m and (m.group(1), m.group(2)) == (label, title)
+
+
+@pytest.mark.parametrize("text", ["IT. 기반 구축", "추진 배경", "Ⅰ추진 배경"])
+def test_band_number_not_misread(text):
+    assert R._HEADING_NUMBER.match(text) is None
+
+
+def _bf(header, bf):
+    return re.search(r'<hh:borderFill id="%s".*?</hh:borderFill>' % bf, header, re.S).group(0)
+
+
+def _sides(block):
+    return dict((k, (t, w)) for k, t, w in re.findall(r'<hh:(left|right|top|bottom)Border type="(\w+)" width="([\d.]+ mm)"', block))
+
+
+def test_band_fill_and_borders():
+    c, sec = _render(heading_style="band")
+    cells = re.findall(r"<hp:tc\b.*?</hp:tc>", _heading_tables(sec)[0], re.S)
+    ids = [re.search(r'borderFillIDRef="(\d+)"', x).group(1) for x in cells]
+    label, title = _bf(c.header, ids[0]), _bf(c.header, ids[2])
+    fill = c.R["title_box"].get("fill") or "#000080"
+    assert re.search(r'faceColor="%s"' % fill, label, re.I)
+    assert all(v == ("SOLID", "0.12 mm") for v in _sides(title).values()) and len(_sides(title)) == 4
+    assert "faceColor" not in title or 'faceColor="none"' in title.lower()
+
+
+def test_box_four_thin_sides():
+    c, sec = _render(heading_style="box")
+    cell = re.findall(r"<hp:tc\b.*?</hp:tc>", _heading_tables(sec)[0], re.S)[0]
+    sides = _sides(_bf(c.header, re.search(r'borderFillIDRef="(\d+)"', cell).group(1)))
+    assert sides == {s: ("SOLID", "0.12 mm") for s in ("left", "right", "top", "bottom")}
+
+
+@pytest.mark.parametrize("style", ["standard", "simplified"])
+@pytest.mark.parametrize("kind", ["standard", "internal"])
+def test_default_space_10pt_everywhere(style, kind):
+    """옵션을 생략하면 서식·위치(첫 제목, □ 다음, 표 다음, 붙임 안)에 관계없이 장 제목 위 10pt."""
+    doc = copy.deepcopy(DOC)
+    doc["body"][2:2] = [{"type": "caption", "text": "현황"}, {"type": "table", "rows": [["구분", "내용"], ["대상", "60명"]]}]
+    doc["appendix"] = [{"title": "붙임 1", "heading": "세부", "body": [{"type": "h", "text": "Ⅲ. 세부 내용"}, {"type": "l1", "text": "세부"}]}]
+    c = R.ReportComposer("", style=style, report_kind=kind).render(doc)
+    sec = c.section
+    for name in ("추진 배경", "추진 개요", "세부 내용"):
+        start = sec.index(name)
+        pid = re.findall(r'<hp:p\b[^>]*paraPrIDRef="(\d+)"', sec[:start])[-1]
+        assert re.search(r'<hc:prev value="1000"', _para_pr(c.header, pid)), (style, kind, name)

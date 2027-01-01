@@ -23,7 +23,7 @@ REPORT_KINDS = ("standard", "internal")
 # band: 1행 3칸 띠 = 번호 칸(제목 상자 색 바탕·흰 글자) | 좁은 간격 칸 | 제목 칸(네 변 가는 선). 참고·붙임 쪽 머리 실측과 같은 꼴.
 HEADING_STYLES = ("plain", "box", "band")
 HEADING_SPACE_MAX = 40.0   # structure.heading_space_before(pt) 상한
-_HEADING_NUMBER = re.compile(r"^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]|(?:X{0,3})(?:IX|IV|V?I{1,3}|V)|[1-9][0-9]?)\s*[.．]\s*(\S.*)$")
+_HEADING_NUMBER = re.compile(r"^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]|X{1,3}(?:IX|IV|V?I{0,3})|(?:IX|IV|V?I{1,3}|V)|[1-9][0-9]?)\s*[.．]\s*(\S.*)$")
 
 
 def ministries():
