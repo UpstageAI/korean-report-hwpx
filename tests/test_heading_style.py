@@ -113,7 +113,7 @@ def test_press_release_warns_ignored():
 
 @pytest.mark.parametrize("text,label,title", [
     ("X. 향후 계획", "X", "향후 계획"), ("IX. 행정 사항", "IX", "행정 사항"), ("XI. 붙임", "XI", "붙임"),
-    ("XIV. 기타", "XIV", "기타"), ("Ⅻ. 결론", "Ⅻ", "결론"), ("3. 추진 일정", "3", "추진 일정")])
+    ("XIV. 기타", "XIV", "기타"), ("Ⅻ. 결론", "Ⅻ", "결론"), ("ⅩⅣ. 기타", "ⅩⅣ", "기타"), ("ⅩⅩ. 맺음", "ⅩⅩ", "맺음"), ("3. 추진 일정", "3", "추진 일정")])
 def test_band_number_forms(text, label, title):
     m = R._HEADING_NUMBER.match(text)
     assert m and (m.group(1), m.group(2)) == (label, title)
@@ -214,3 +214,11 @@ def test_press_release_bad_value_is_ignored_not_error(bad):
     """보도자료는 이 값을 읽지 않으므로 잘못된 값이어도 막지 않고 '무시됨'만 알린다."""
     r = server.check_structure(dict(copy.deepcopy(DOC), **bad), doc_type="press_release", ministry="행정안전부")
     assert any("무시" in w for w in r["warnings"])
+
+
+@pytest.mark.parametrize("text", ["XIV. 기타", "ⅩⅣ. 기타"])
+def test_band_fourteen_both_notations(text):
+    doc = copy.deepcopy(DOC)
+    doc["body"][0]["text"] = text
+    t = [x for x in re.findall(r"<hp:tbl\b.*?</hp:tbl>", R.ReportComposer("").render(dict(doc, heading_style="band")).section, re.S) if "기타" in x][0]
+    assert t.count("<hp:tc") == 3 and "<hp:t>기타</hp:t>" in t
