@@ -50,7 +50,9 @@ def normalize(text, lv=None):
     """원고 텍스트 정리: 대시류 → '-', 계층 문단 앞에 붙은 기호·공백 제거, 숫자와 단위 사이 빈칸 → 묶음 빈칸(줄 끝에서 안 떨어짐).
     ref/lv='note'는 LEAD_MARK 기호(※, *)를 보존 — item()에서 마크 렌더링 시 중복 방지 위해 normalize 단계에서 유지."""
     text = DASHES.sub("-", text or "").strip()
-    if lv in ("l1", "l2", "l3"): text = LEAD_MARK.sub("", text)
+    if lv in ("l1", "l2", "l3"):
+        # 글 전체가 기호('○○' 자리표시 등)면 지우지 않는다: 빈칸이 뒤따르는 한 글자 앞 기호만 뗀다('□ ○○' → '○○', '○○ ○○'는 그대로)
+        text = LEAD_MARK.sub("", text) or re.sub(r"^(?:\S\s+)+", "", text)
     elif lv in ("note", "ref") and text:   # Fix 3: ref/note 기호(※/*) 보존 — mark+공백 형식 유지, 그 외는 단순 strip
         if text[0] in ("※", "*") and len(text) > 1 and text[1] == " ":
             text = text[0] + text[2:].lstrip()   # "※  내용" → "※ 내용" (과도한 공백만 정리)
@@ -372,6 +374,8 @@ class Composer:
         """문단 자간·장평 고르기 → (자간, 장평). fixed(기호·라벨 접두)는 자간 0·장평 100 고정 폭으로 첫 줄에서 뺀다.
         ① 줄 수 최소(1~3자 넘치는 문단은 한 줄로) ② 마지막 줄 1~2자·30% 미만 방지 ③ 추정 오차(±2.5%)에도 안정
         ④ 장평 100 우선, 그다음 자간 0에 가까운 값. 장평 하한: 규칙 ratio_min 또는 95%."""
+        if not txt.strip():   # 본문이 비면(라벨만 있는 문단 등) 나눌 줄이 없다: 기본값
+            return 0, 100
         w = WIDTHS.get(L_["font"]) or WIDTHS.get("바탕")
         fw = F.width(fixed, L_["pt"], 0, 100, w) if fixed else 0
         first, rest = self.text_w - fw, self.text_w - hang
