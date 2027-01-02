@@ -20,7 +20,7 @@ def _common():
 _HANGUL_ORDER = "가나다라마바사아자차카타파하"
 
 
-_BOLD = re.compile(r"(?<!\*)\*\*(?!\*)(?=\S)([^\n]+?)(?<=\S)(?<!\*)\*\*(?!\*)")
+_BOLD = C.BOLD
 
 
 def plain_body_text(text):

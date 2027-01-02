@@ -72,6 +72,8 @@ def bind_units(text):
 
 
 PLACEHOLDER_CONTACT = {"dept": "○○과", "people": [["책임자", "과장", "이○○", "(044-000-0000)"], ["담당자", "사무관", "김○○", "(044-000-0000)"]]}
+# 짝이 맞는 굵게 표시(**글**). 줄을 넘거나 짝이 없는 별표는 글로 둔다.
+BOLD = re.compile(r"(?<!\*)\*\*(?!\*)(?=\S)([^\n]+?)(?<=\S)(?<!\*)\*\*(?!\*)")
 DEFAULT_CHAR = {"font": "돋움", "pt": 10.0, "bold": True, "color": "#000000", "spacing": 0, "ratio": 100}
 
 
@@ -598,14 +600,25 @@ class Composer:
             ws[-1] += total - sum(ws)
         return ws, tpt
 
+    def _cell_segments(self, text, normal, font, pt, spacing=0):
+        """표 칸 한 줄의 글자 조각. 굵게 표시(**글**)만 굵은 글자 속성으로 나눈다."""
+        parts = BOLD.split(text)
+        if len(parts) == 1:
+            return [(normal, text)]
+        bold = self.char(font, pt, spacing, bold=True)
+        return [(bold if i % 2 else normal, part) for i, part in enumerate(parts) if part]
+
     def table(self, rows, head=None, *, plain_text=None, cell_segments=None, gap_after=True, spans=None):
+        """plain_text는 폭·정렬을 정할 때 쓸 글(표시를 뗀 글), cell_segments는 칸에 그릴 글자 조각을 만든다.
+        따로 주지 않으면 굵게 표시만 처리한다."""
+        cell_segments = cell_segments or self._cell_segments
         spans = spans or {}
         covered = {(ri, ci) for ri, row in enumerate(rows) for ci, cell in enumerate(row) if cell is None} if spans else set()
         rows = [[PUA.sub(lambda m: PUA_MAP.get(m.group(0), ""), "" if (ri, ci) in covered else str(c))
                  for ci, c in enumerate(r)] for ri, r in enumerate(rows)]
         source_rows = rows
-        if plain_text is not None:
-            rows = [[plain_text(c) for c in r] for r in rows]
+        plain_text = plain_text or (lambda text: BOLD.sub(r"\1", text))
+        rows = [[plain_text(c) for c in r] for r in rows]
         if head is None: head = self._guess_head(rows)
         label_col = (not head) and max(len(r) for r in rows) >= 2 and all(len(r[0].replace("\n", "")) <= 8 for r in rows)
         ncol = max(len(r) for r in rows); total = self.text_w - X.TEXT_PAD
@@ -690,16 +703,12 @@ class Composer:
                     align = "RIGHT"
                 else:
                     align = "CENTER"
-                lines = v.split("\n") or [""]
-                if cell_segments is None:
-                    ps = "".join(self.p(self.para_pr(align, 130), [(cp, ln)]) for ln in lines)
-                else:
-                    source = source_rows[ri]
-                    lines = (source[ci] if ci < len(source) else "").split("\n")
-                    font = th.get("font") or "맑은 고딕"
-                    pt = tpt if is_head else min(tpt, 11.0)
-                    ps = "".join(self.p(self.para_pr(align, 130), cell_segments(ln, cp, font, pt, -2))
-                                 for ln in lines)
+                source = source_rows[ri]
+                lines = (source[ci] if ci < len(source) else "").split("\n")
+                font = th.get("font") or "맑은 고딕"
+                pt = tpt if is_head else min(tpt, 11.0)
+                ps = "".join(self.p(self.para_pr(align, 130), cell_segments(ln, cp, font, pt, -2))
+                             for ln in lines)
                 cw = sum(ws[ci:ci + colspan])
                 if spans:
                     cell_h = sum(row_heights[ri:ri + rowspan])
